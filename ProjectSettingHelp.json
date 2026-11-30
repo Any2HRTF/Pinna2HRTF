@@ -63,13 +63,8 @@
   {
     "id": "mesh2hrtf.ear_distance",
     "title": "Ear distance from head center",
-    "description": "Move both ears inward or outward by the same amount; head size follows. Reference: about 75 mm per side, based on a study of 21 adults.",
-    "publications": [
-      {
-        "title": "Gutierrez-Parera et al. (2022), Table 1",
-        "url": "https://doi.org/10.1186/s13636-022-00241-y"
-      }
-    ]
+    "description": "Positions the ear meshes, including PPM ears, relative to the head center. Both ears move inward or outward by the same amount, and head size follows. Usual values are around 75 mm.",
+    "publications": []
   },
   {
     "id": "head.radius_scale",
@@ -475,45 +470,25 @@
     "id": "torso.mode",
     "title": "Torso modelling",
     "description": "Off omits the torso. Geometric adds a neck and upper torso to the simulation mesh; Acoustic keeps that mesh torso-free and adds modelled reflection and shadow to the HRIRs, using the nearest simulated direction for reflection lookup. Geometric torso dimensions do not change the acoustic model.",
-    "publications": [
-      {
-        "title": "Algazi et al. (2001): The CIPIC HRTF Database",
-        "url": "https://escholarship.org/content/qt3d10j9jw/qt3d10j9jw.pdf"
-      }
-    ]
+    "publications": []
   },
   {
     "id": "torso.width",
     "title": "Torso width",
     "description": "Maximum left-to-right width of the capped half-ellipsoid. Default: 459.00 mm. Neck diameter is calculated as 77% of the head width before taper.",
-    "publications": [
-      {
-        "title": "Algazi et al. (2001): The CIPIC HRTF Database",
-        "url": "https://escholarship.org/content/qt3d10j9jw/qt3d10j9jw.pdf"
-      }
-    ]
+    "publications": []
   },
   {
     "id": "torso.depth",
     "title": "Torso depth",
     "description": "Maximum front-to-back depth of the capped half-ellipsoid. Default: 238.68 mm.",
-    "publications": [
-      {
-        "title": "Algazi et al. (2001): The CIPIC HRTF Database",
-        "url": "https://escholarship.org/content/qt3d10j9jw/qt3d10j9jw.pdf"
-      }
-    ]
+    "publications": []
   },
   {
     "id": "torso.height",
     "title": "Torso height",
-    "description": "Height from the flat bottom to the top of the torso. Default: 134.20 mm. The top stays 139.60 mm below the ear axis using fixed CIPIC head and neck proportions; the bottom and connecting neck are positioned automatically.",
-    "publications": [
-      {
-        "title": "Algazi et al. (2001): The CIPIC HRTF Database",
-        "url": "https://escholarship.org/content/qt3d10j9jw/qt3d10j9jw.pdf"
-      }
-    ]
+    "description": "Height from the flat bottom to the top of the torso. Default: 134.20 mm. The top stays 139.60 mm below the ear axis using fixed head and neck proportions; the bottom and connecting neck are positioned automatically.",
+    "publications": []
   },
   {
     "id": "acoustic_torso.gain",
