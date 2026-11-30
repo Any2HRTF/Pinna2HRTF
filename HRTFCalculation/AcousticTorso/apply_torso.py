@@ -217,6 +217,12 @@ def add_torso_reflection_to_sofa(
         if fs_values.size == 0 or not np.allclose(fs_values, fs_values[0]) or fs_values[0] <= 0:
             raise ValueError("A single positive Data.SamplingRate is required")
         fs = float(fs_values[0])
+        stored_delay = np.asarray(source.variables["Data.Delay"][:], dtype=float)
+        if stored_delay.shape not in ((1, r_count), (m_count, r_count)):
+            raise ValueError("Data.Delay must have shape 1 x R or M x R")
+        if not np.all(np.isfinite(stored_delay)):
+            raise ValueError("Data.Delay must be finite")
+        delay_samples = np.broadcast_to(stored_delay, (m_count, r_count))
         _constant_three_vector(source.variables["ListenerPosition"],
                                "ListenerPosition", np.array([0., 0., 0.]))
         _constant_three_vector(source.variables["ListenerView"],
@@ -275,7 +281,6 @@ def add_torso_reflection_to_sofa(
         if max_angular_distance_deg is None:
             max_angular_distance_deg = 12.0
         tree = cKDTree(unit)
-        peaks = np.argmax(np.abs(ir), axis=2)
         tasks: list[tuple[int, int, int, float]] = []
         shadow_tasks: list[tuple[int, int, np.ndarray, np.ndarray]] = []
         missing: list[tuple[int, int, float]] = []
@@ -311,7 +316,16 @@ def add_torso_reflection_to_sofa(
                 if angular > max_angular_distance_deg:
                     missing.append((measurement, receiver, angular))
                     continue
-                shift = float(peaks[measurement, receiver]) + estimate.delay_s * fs - float(peaks[index, receiver])
+                # Keep the donor's directional timing, including any delay
+                # stored separately from its samples. The output retains the
+                # target's Data.Delay, so add the donor-minus-target difference.
+                shift = (estimate.delay_s * fs
+                         + delay_samples[index, receiver]
+                         - delay_samples[measurement, receiver])
+                if shift < -1e-9:
+                    raise ValueError(
+                        "Reflected HRIR needs a negative shift after Data.Delay "
+                        "correction; embed delays in Data.IR before use")
                 maximum_shift = max(maximum_shift, shift)
                 tasks.append((measurement, receiver, int(index), shift))
         if missing and missing_policy == "error":
@@ -350,7 +364,8 @@ def add_torso_reflection_to_sofa(
             f"Algazi 2002 apparent direction, "
             f"model source distance {model_source_distance_m:g} m "
             f"(Reijniers option only), g_t={g_t:g}, "
-            f"nearest-direction HRIR lookup, all source elevations, applied to {len(tasks)} source/ear pairs, "
+            f"nearest-direction HRIR with preserved directional timing and Data.Delay correction, "
+            f"all source elevations, applied to {len(tasks)} source/ear pairs, "
             f"torso shadow filtered {len(shadow_tasks)} source/ear pairs "
             f"(apply_shadow={apply_shadow}), "
             f"reflection mix normalization={normalize_reflection_mix}, "
