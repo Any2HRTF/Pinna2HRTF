@@ -340,9 +340,6 @@ struct ProjectInspectorView: View {
     }
 
     @ViewBuilder var exportSections: some View {
-        if torsoModeBinding.wrappedValue == "acoustic" {
-            Section("Acoustic torso") { AcousticTorsoControls(settings: acousticTorsoBinding, export: true) }
-        }
         Section {
             SettingToggle(title: "Apply level offset", helpID: "postprocessing.normalize", isOn: postprocessingValue(\.normalize))
             if postprocessingValue(\.normalize).wrappedValue {

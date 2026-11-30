@@ -299,9 +299,6 @@ struct ExportDefaultsSections: View {
                 SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: flag("spatial_normalize"))
             }
         } header: { Text("SOFA Export") }
-        if AppPreferences.workflowText(AppPreferences.workflowFields.first { $0.key == "torso_mode" }!, in: stored) == "acoustic" {
-            Section("Acoustic torso") { AcousticTorsoDefaultsControls(export: true) }
-        }
     }
 }
 

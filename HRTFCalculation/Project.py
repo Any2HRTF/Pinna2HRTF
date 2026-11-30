@@ -236,7 +236,7 @@ EDITABLE_SETTINGS = {
         "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor",
     ),
     "acoustic_torso": (
-        "gain", "min_source_elevation_deg", "max_angular_gap_deg", "symmetry", "interpolation",
+        "gain", "min_source_elevation_deg", "max_angular_gap_deg", "symmetry",
         "missing_policy", "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix",
     ),
     "numcalc": (
@@ -321,6 +321,8 @@ def settings_document(command: dict, saved: dict | None) -> tuple[PipelineConfig
     current = merge_settings(edited, command.get("preserved"), saved) if merging else edited
     current = import_legacy_head_settings(current)
     config = PipelineConfig.model_validate(current)
+    if isinstance(current.get("acoustic_torso"), dict):
+        current["acoustic_torso"].pop("interpolation", None)
     mapping = config.model_dump(mode="json")
     serialized = yaml.safe_dump(current if command.get("preserve_fields") else mapping, sort_keys=False)
     return config, mapping, serialized, merging
@@ -464,7 +466,10 @@ def validated_project_defaults(values) -> dict:
     if grid:
         execute({"action": "validate-grid", "path": grid})
     values = import_legacy_head_settings(values)
-    new_project_workflow(values)
+    settings = new_project_workflow(values)
+    workflow = values.get("workflow", {})
+    if isinstance(workflow.get("acoustic_torso"), dict):
+        workflow["acoustic_torso"] = settings["acoustic_torso"]
     return {key: values[key] for key in PROJECT_DEFAULT_KEYS}
 
 

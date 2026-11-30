@@ -68,8 +68,6 @@ FIELDS = (
      "message": "Choose a supported acoustic torso option.", "stages": SIMULATION_STAGES},
     {"id": "acoustic_torso.delay_model", "config": "acoustic_torso.delay_model", "kind": "text", "choices": ('algazi', 'reijniers'),
      "message": "Choose a supported acoustic torso option.", "stages": ("postprocessing",)},
-    {"id": "acoustic_torso.interpolation", "config": "acoustic_torso.interpolation", "kind": "text", "choices": ('aligned_idw', 'nearest'),
-     "message": "Choose a supported acoustic torso option.", "stages": ("postprocessing",)},
     {"id": "acoustic_torso.missing_policy", "config": "acoustic_torso.missing_policy", "kind": "text", "choices": ('error', 'skip'),
      "message": "Choose a supported acoustic torso option.", "stages": ("postprocessing",)},
     {"id": "acoustic_torso.apply_shadow", "config": "acoustic_torso.apply_shadow", "kind": "text", "choices": ("true", "false"),

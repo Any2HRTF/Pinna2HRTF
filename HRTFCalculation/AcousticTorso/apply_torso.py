@@ -149,7 +149,6 @@ def add_torso_reflection_to_sofa(
     g_t: float = 1 / 3,
     min_source_elevation_deg: float | None = None,
     max_angular_distance_deg: float | None = None,
-    interpolation: str = "aligned_idw",
     missing_policy: str = "error",
     delay_model: str = "algazi",
     model_source_distance_m: float = 100.0,
@@ -179,8 +178,6 @@ def add_torso_reflection_to_sofa(
             and (not np.isfinite(max_angular_distance_deg)
                  or not 0 < max_angular_distance_deg <= 180)):
         raise ValueError("max_angular_distance_deg must be in (0, 180]")
-    if interpolation not in ("nearest", "aligned_idw"):
-        raise ValueError("interpolation must be 'nearest' or 'aligned_idw'")
     if missing_policy not in ("error", "skip"):
         raise ValueError("missing_policy must be 'error' or 'skip'")
     if delay_model not in ("algazi", "reijniers"):
@@ -285,7 +282,7 @@ def add_torso_reflection_to_sofa(
             max_angular_distance_deg = 12.0
         tree = cKDTree(unit)
         peaks = np.argmax(np.abs(ir), axis=2)
-        tasks: list[tuple[int, int, np.ndarray, np.ndarray, np.ndarray]] = []
+        tasks: list[tuple[int, int, int, float]] = []
         shadow_tasks: list[tuple[int, int, np.ndarray, np.ndarray]] = []
         missing: list[tuple[int, int, float]] = []
         maximum_shift = 0.0
@@ -317,25 +314,14 @@ def add_torso_reflection_to_sofa(
 
                 query = np.array([direction[1], -direction[0], direction[2]])
                 query /= np.linalg.norm(query)
-                _, indices = tree.query(query, k=min(3, m_count))
-                indices = np.atleast_1d(indices).astype(int)
-                angular = np.rad2deg(np.arccos(np.clip(unit[indices] @ query, -1, 1)))
-                if angular.min() > max_angular_distance_deg:
-                    missing.append((measurement, receiver, float(angular.min())))
+                _, index = tree.query(query, k=1)
+                angular = float(np.rad2deg(np.arccos(np.clip(unit[index] @ query, -1, 1))))
+                if angular > max_angular_distance_deg:
+                    missing.append((measurement, receiver, angular))
                     continue
-                if interpolation == "nearest" or angular.min() < 1e-7:
-                    indices = indices[:1]
-                    weights = np.array([1.0])
-                else:
-                    keep = angular <= max_angular_distance_deg
-                    indices = indices[keep]
-                    distances = angular[keep]
-                    weights = 1.0 / np.maximum(distances, 1e-6) ** 2
-                    weights /= weights.sum()
-                shifts = (float(peaks[measurement, receiver])
-                          + estimate.delay_s * fs - peaks[indices, receiver])
-                maximum_shift = max(maximum_shift, float(np.max(shifts)))
-                tasks.append((measurement, receiver, indices, weights, shifts))
+                shift = float(peaks[measurement, receiver]) + estimate.delay_s * fs - float(peaks[index, receiver])
+                maximum_shift = max(maximum_shift, shift)
+                tasks.append((measurement, receiver, int(index), shift))
         if missing and missing_policy == "error":
             examples = ", ".join(f"M={m}, R={r}, gap={gap:.1f}°"
                                  for m, r, gap in missing[:5])
@@ -355,12 +341,10 @@ def add_torso_reflection_to_sofa(
         if normalize_reflection_mix and g_t > 0:
             for measurement, receiver, *_ in tasks:
                 output_ir[measurement, receiver] /= 1.0 + g_t
-        for measurement, receiver, indices, weights, shifts in tasks:
-            for index, weight, shift in zip(indices, weights, shifts):
-                output_ir[measurement, receiver] += (
-                    g_t * weight / (1.0 + g_t if normalize_reflection_mix else 1.0)
-                    * _fractional_shift(
-                        ir[index, receiver], float(shift), output_length))
+        for measurement, receiver, index, shift in tasks:
+            output_ir[measurement, receiver] += (
+                g_t / (1.0 + g_t if normalize_reflection_mix else 1.0)
+                * _fractional_shift(ir[index, receiver], shift, output_length))
 
 
         for measurement, receiver, b, a in shadow_tasks:
@@ -374,7 +358,7 @@ def add_torso_reflection_to_sofa(
             f"Algazi 2002 apparent direction, "
             f"model source distance {model_source_distance_m:g} m "
             f"(Reijniers option only), g_t={g_t:g}, "
-            f"peak-aligned {interpolation}, min source elevation "
+            f"nearest-direction HRIR lookup, min source elevation "
             f"{min_source_elevation_deg}, applied to {len(tasks)} source/ear pairs, "
             f"torso shadow filtered {len(shadow_tasks)} source/ear pairs "
             f"(apply_shadow={apply_shadow}), "

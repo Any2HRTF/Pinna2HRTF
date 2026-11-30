@@ -249,12 +249,17 @@ class AcousticTorsoConfig(BaseModel):
     min_source_elevation_deg: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
     max_angular_gap_deg: float = Field(default=12.0, gt=0, lt=90, allow_inf_nan=False)
     symmetry: Literal["auto", "require", "off"] = "auto"
-    interpolation: Literal["aligned_idw", "nearest"] = "aligned_idw"
     missing_policy: Literal["error", "skip"] = "error"
     delay_model: Literal["algazi", "reijniers"] = "algazi"
     model_source_distance_m: float = Field(default=100.0, gt=0, allow_inf_nan=False)
     apply_shadow: bool = True
     normalize_reflection_mix: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def import_retired_options(cls, value):
+        from .Compatibility import import_retired_acoustic_interpolation
+        return import_retired_acoustic_interpolation(value)
 
 
 class UIConfig(BaseModel):

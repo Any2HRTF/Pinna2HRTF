@@ -16,6 +16,18 @@ DEPRECATION = "Deprecated; use ear_distance. Will be removed in a future version
 LEGACY_DISTANCE_IMPORTED = "Imported legacy preprocessing.head_radius as ear_distance. Save the project or run Pinna2HRTF migrate-settings to update the file."
 
 
+def import_retired_acoustic_interpolation(value):
+    if not isinstance(value, dict) or "interpolation" not in value:
+        return value
+    import warnings
+    result = dict(value)
+    previous = result.pop("interpolation")
+    if previous not in ("nearest", "aligned_idw"):
+        raise ValueError("Unsupported retired acoustic torso interpolation setting.")
+    warnings.warn("acoustic_torso.interpolation has been retired. Reflections now use the nearest simulated HRIR without blending. Save settings to remove the old option. Legacy compatibility will be removed in a future release.", UserWarning, stacklevel=2)
+    return result
+
+
 def import_legacy_distance(data):
     """Version compatibility only; remove in a future release."""
     result = copy.deepcopy(data)

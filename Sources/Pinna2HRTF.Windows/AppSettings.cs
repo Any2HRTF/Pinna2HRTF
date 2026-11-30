@@ -380,6 +380,44 @@ public partial class MainWindow
                     NumberRow(controls, "Outer crop limit (mm)", "scan.side_max", () => defaults.SideMaxMm, v => defaults.SideMaxMm = v);
                     SwitchRow(controls, "Require ear review", defaults.RequireManualReview, v => defaults.RequireManualReview = v);
                 });
+                var headDefaults = SettingsSection(panel, "Head model");
+                SettingsAdvanced(headDefaults, "Head shape", controls => {
+                    NumberRow(controls, "Ear-to-ear radius scale", "head.radius_scale", () => defaults.HeadRadiusScale, v => defaults.HeadRadiusScale = v);
+                    NumberRow(controls, "Front-to-back scale", "head.width_scale", () => defaults.HeadWidthScale, v => defaults.HeadWidthScale = v);
+                    NumberRow(controls, "Height scale", "head.height_scale", () => defaults.HeadHeightScale, v => defaults.HeadHeightScale = v);
+                    NumberRow(controls, "Head taper (%)", "head.taper_percent", () => defaults.HeadTaperPercent, v => defaults.HeadTaperPercent = v);
+                });
+                SettingsAdvanced(headDefaults, "Ear attachment", controls => {
+                    ChoiceRow(controls, "Head opening", [.. EarCutChoices.Select(choice => choice.Title)], ChoiceIndex(EarCutChoices, defaults.EarCutMode),
+                        i => defaults.EarCutMode = EarCutChoices[i].Value, "attachment.cut_mode");
+                    NumberRow(controls, "Opening clearance", "attachment.clearance", () => defaults.EarCutClearanceScale, v => defaults.EarCutClearanceScale = v);
+                    NumberRow(controls, "Opening margin (mm)", "attachment.margin", () => defaults.ProjectedCutMargin, v => defaults.ProjectedCutMargin = v);
+                    IntegerRow(controls, "Smoothing passes", "attachment.smoothing_passes", () => defaults.SeamSmoothingIterations, v => defaults.SeamSmoothingIterations = v);
+                    NumberRow(controls, "Smoothing strength", "attachment.smoothing_strength", () => defaults.SeamSmoothingFactor, v => defaults.SeamSmoothingFactor = v);
+                });
+                var torsoDefaults = SettingsSection(panel, "Torso model");
+                var torsoChoice = new ComboBox { MaxWidth = 280 };
+                torsoChoice.Items.Add(new ComboBoxItem { Content = "Off", Tag = "off" });
+                torsoChoice.Items.Add(new ComboBoxItem { Content = "Geometric", Tag = "geometric" });
+                torsoChoice.Items.Add(new ComboBoxItem { Content = "Acoustic", Tag = "acoustic" });
+                torsoChoice.SelectedIndex = defaults.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
+                torsoDefaults.Children.Add(new SettingsCard { Header = DefaultsLabel("Torso modelling", "torso.mode"), Content = torsoChoice });
+                var torsoShape = SettingsAdvanced(torsoDefaults, "Torso shape", controls => {
+                    NumberRow(controls, "Torso width (mm)", "torso.width", () => defaults.TorsoWidthMM, v => defaults.TorsoWidthMM = v);
+                    NumberRow(controls, "Torso depth (mm)", "torso.depth", () => defaults.TorsoDepthMM, v => defaults.TorsoDepthMM = v);
+                    NumberRow(controls, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => defaults.TorsoHeightMM = v);
+                });
+                torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
+                var acousticDefaults = new StackPanel();
+                AcousticDefaultsPanel(acousticDefaults, defaults.AcousticTorso);
+                torsoDefaults.Children.Add(acousticDefaults);
+                acousticDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;
+                torsoChoice.SelectionChanged += (_, _) => {
+                    defaults.TorsoMode = torsoChoice.SelectedIndex switch { 1 => "geometric", 2 => "acoustic", _ => "off" };
+                    torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
+                    acousticDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;
+                    SaveAppPreferences();
+                };
                 var simulation = SettingsSection(panel, "Simulation setup");
                 IntegerRow(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", () => defaults.SourceAssignmentFaceCount, v => defaults.SourceAssignmentFaceCount = v);
                 PathRow(simulation, "Evaluation grid", () => appPreferences.EvaluationGrid, v => appPreferences.EvaluationGrid = v,
@@ -394,49 +432,11 @@ public partial class MainWindow
                     NumberRow(controls, "Gamma", "mesh_grading.gamma", () => defaults.MeshGamma, v => defaults.MeshGamma = v);
                     NumberRow(controls, "Gamma opposite", "mesh_grading.gamma_opposite", () => defaults.MeshGammaOpposite, v => defaults.MeshGammaOpposite = v);
                 });
-                SettingsAdvanced(simulation, "Head shape", controls => {
-                    NumberRow(controls, "Ear-to-ear radius scale", "head.radius_scale", () => defaults.HeadRadiusScale, v => defaults.HeadRadiusScale = v);
-                    NumberRow(controls, "Front-to-back scale", "head.width_scale", () => defaults.HeadWidthScale, v => defaults.HeadWidthScale = v);
-                    NumberRow(controls, "Height scale", "head.height_scale", () => defaults.HeadHeightScale, v => defaults.HeadHeightScale = v);
-                    NumberRow(controls, "Head taper (%)", "head.taper_percent", () => defaults.HeadTaperPercent, v => defaults.HeadTaperPercent = v);
-                });
-                var torsoChoice = new ComboBox { MaxWidth = 280 };
-                torsoChoice.Items.Add(new ComboBoxItem { Content = "Off", Tag = "off" });
-                torsoChoice.Items.Add(new ComboBoxItem { Content = "Geometric", Tag = "geometric" });
-                torsoChoice.Items.Add(new ComboBoxItem { Content = "Acoustic", Tag = "acoustic" });
-                torsoChoice.SelectedIndex = defaults.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
-                simulation.Children.Add(new SettingsCard { Header = DefaultsLabel("Torso modelling", "torso.mode"), Content = torsoChoice });
-                var torsoShape = SettingsAdvanced(simulation, "Torso shape", controls => {
-                    NumberRow(controls, "Torso width (mm)", "torso.width", () => defaults.TorsoWidthMM, v => defaults.TorsoWidthMM = v);
-                    NumberRow(controls, "Torso depth (mm)", "torso.depth", () => defaults.TorsoDepthMM, v => defaults.TorsoDepthMM = v);
-                    NumberRow(controls, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => defaults.TorsoHeightMM = v);
-                });
-                torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
-                var acousticGridDefaults = SettingsAdvanced(simulation, "Acoustic torso grid", controls => AcousticDefaultsGrid(controls, defaults.AcousticTorso));
-                acousticGridDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;
-                SettingsExpander? acousticExportDefaults = null;
-                torsoChoice.SelectionChanged += (_, _) => {
-                    defaults.TorsoMode = torsoChoice.SelectedIndex switch { 1 => "geometric", 2 => "acoustic", _ => "off" };
-                    torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
-                    acousticGridDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;
-                    if (acousticExportDefaults != null) acousticExportDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;
-                    SaveAppPreferences();
-                };
-                SettingsAdvanced(simulation, "Ear attachment", controls => {
-                    ChoiceRow(controls, "Head opening", [.. EarCutChoices.Select(choice => choice.Title)], ChoiceIndex(EarCutChoices, defaults.EarCutMode),
-                        i => defaults.EarCutMode = EarCutChoices[i].Value, "attachment.cut_mode");
-                    NumberRow(controls, "Opening clearance", "attachment.clearance", () => defaults.EarCutClearanceScale, v => defaults.EarCutClearanceScale = v);
-                    NumberRow(controls, "Opening margin (mm)", "attachment.margin", () => defaults.ProjectedCutMargin, v => defaults.ProjectedCutMargin = v);
-                    IntegerRow(controls, "Smoothing passes", "attachment.smoothing_passes", () => defaults.SeamSmoothingIterations, v => defaults.SeamSmoothingIterations = v);
-                    NumberRow(controls, "Smoothing strength", "attachment.smoothing_strength", () => defaults.SeamSmoothingFactor, v => defaults.SeamSmoothingFactor = v);
-                });
                 var computing = SettingsSection(panel, "Calculation");
                 IntegerRow(computing, "Parallel NumCalc instances", "numcalc.parallel_instances", () => appPreferences.MaxInstances, v => appPreferences.MaxInstances = v);
                 IntegerRow(computing, "CPU load limit (%)", "numcalc.cpu_limit", () => appPreferences.MaxCpuLoad, v => appPreferences.MaxCpuLoad = v);
                 SwitchRow(computing, "Adaptive FMM expansion length", defaults.AdaptiveFmmLength, v => defaults.AdaptiveFmmLength = v);
                 var sofa = SettingsSection(panel, "SOFA export");
-                acousticExportDefaults = SettingsAdvanced(sofa, "Acoustic torso", controls => AcousticDefaultsExport(controls, defaults.AcousticTorso));
-                acousticExportDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;
                 SettingsOption(sofa, "Apply level offset", defaults.Normalize, v => defaults.Normalize = v, controls =>
                     NumberRow(controls, "Level offset (dB)", "postprocessing.level_offset", () => defaults.LevelOffsetDb, v => defaults.LevelOffsetDb = v));
                 SettingsOption(sofa, "Resample HRIRs", defaults.ResampleHrirs, v => defaults.ResampleHrirs = v, controls =>

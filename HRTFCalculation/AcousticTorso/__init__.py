@@ -122,7 +122,7 @@ def process_exports(config, output_dir, logger=print):
         logger(f"Applying acoustic torso reflection and shadow to {path.name}")
         corrected = add_torso_reflection_to_sofa(path, g_t=settings.gain,
             min_source_elevation_deg=settings.min_source_elevation_deg,
-            interpolation=settings.interpolation, missing_policy=settings.missing_policy,
+            missing_policy=settings.missing_policy,
             delay_model=settings.delay_model, model_source_distance_m=settings.model_source_distance_m,
             apply_shadow=settings.apply_shadow, normalize_reflection_mix=settings.normalize_reflection_mix,
             augmented_grid=grid)
@@ -184,7 +184,7 @@ def execute(command):
         return {"path": str(add_torso_reflection_to_sofa(command["path"], g_t=settings.gain,
             min_source_elevation_deg=settings.min_source_elevation_deg,
             max_angular_distance_deg=None if command.get("augmented_grid") else settings.max_angular_gap_deg,
-            interpolation=settings.interpolation, missing_policy=settings.missing_policy,
+            missing_policy=settings.missing_policy,
             delay_model=settings.delay_model, model_source_distance_m=settings.model_source_distance_m,
             apply_shadow=settings.apply_shadow, normalize_reflection_mix=settings.normalize_reflection_mix,
             augmented_grid=command.get("augmented_grid"), overwrite=command.get("overwrite", False)))}

@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AcousticTorsoControls: View {
     @Binding var settings: AcousticTorsoSettings
-    var export: Bool = false
 
     private func text(_ key: String) -> Binding<String> {
         Binding(get: { settings.text(key) }, set: { settings.values[key] = $0 })
@@ -26,27 +25,22 @@ struct AcousticTorsoControls: View {
     }
 
     var body: some View {
-        if export {
-            number("Reflection gain", "gain")
-            SettingToggle(title: "Apply torso shadow", helpID: "acoustic_torso.apply_shadow", isOn: flag("apply_shadow"))
-            SettingToggle(title: "Normalize reflection mix", helpID: "acoustic_torso.normalize_reflection_mix", isOn: flag("normalize_reflection_mix"))
-            choice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers delay", "reijniers")])
-            if settings.text("delay_model") == "reijniers" { number("Model source distance (m)", "model_source_distance_m") }
-            DisclosureGroup("Advanced acoustic options") {
-                choice("HRIR interpolation", "interpolation", [("Peak-aligned interpolation", "aligned_idw"), ("Nearest direction", "nearest")])
-                choice("Missing reflection coverage", "missing_policy", [("Stop export", "error"), ("Skip uncovered directions", "skip")])
-            }
-        } else {
+        number("Reflection gain", "gain")
+        SettingToggle(title: "Apply torso shadow", helpID: "acoustic_torso.apply_shadow", isOn: flag("apply_shadow"))
+        SettingToggle(title: "Normalize reflection mix", helpID: "acoustic_torso.normalize_reflection_mix", isOn: flag("normalize_reflection_mix"))
+        choice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers", "reijniers")])
+        if settings.text("delay_model") == "reijniers" { number("Model source distance (m)", "model_source_distance_m") }
+        DisclosureGroup("Advanced acoustic options") {
             number("Maximum angular gap (°)", "max_angular_gap_deg")
             number("Minimum elevation (°)", "min_source_elevation_deg")
             choice("Grid symmetry", "symmetry", [("Automatic", "auto"), ("Require symmetry", "require"), ("Off", "off")])
+            choice("Missing reflection coverage", "missing_policy", [("Stop export", "error"), ("Skip uncovered directions", "skip")])
         }
     }
 }
 
 struct AcousticTorsoDefaultsControls: View {
     @AppStorage(AppPreferences.workflow) private var workflowJSON = ""
-    var export: Bool = false
 
     var body: some View {
         let stored = (try? JSONSerialization.jsonObject(with: Data(workflowJSON.utf8))) as? [String: Any] ?? [:]
@@ -56,7 +50,7 @@ struct AcousticTorsoDefaultsControls: View {
             var stored = AppPreferences.storedWorkflow
             stored["acoustic_torso"] = value.values
             AppPreferences.storeWorkflow(stored)
-        }), export: export)
+        }))
     }
 }
 

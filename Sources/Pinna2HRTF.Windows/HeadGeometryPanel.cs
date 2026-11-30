@@ -221,7 +221,7 @@ public partial class MainWindow
             await HandleSettingChangeAsync("torso.mode");
             RequestHeadPreview(true);
         };
-        panel.Children.Add(AcousticGridPanel());
+        panel.Children.Add(AcousticPanel());
         UpdateTorsoControls();
         return panel;
     }

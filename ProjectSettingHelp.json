@@ -474,7 +474,7 @@
   {
     "id": "torso.mode",
     "title": "Torso modelling",
-    "description": "Off simulates the head only. Geometric adds a neck and upper torso to the simulation mesh; Acoustic keeps the head-only mesh and adds modelled torso reflection and shadow to the exported HRIRs. Acoustic mode checks and extends the simulation grid during Simulation setup, then removes helper directions during SOFA export.",
+    "description": "Off omits the torso. Geometric adds a neck and upper torso to the simulation mesh; Acoustic keeps that mesh torso-free and adds modelled reflection and shadow to the HRIRs, using the nearest simulated direction for reflection lookup. Geometric torso dimensions do not change the acoustic model.",
     "publications": [
       {
         "title": "Algazi et al. (2001): The CIPIC HRTF Database",
@@ -542,19 +542,22 @@
   {
     "id": "acoustic_torso.delay_model",
     "title": "Delay model",
-    "description": "Select the torso-reflection delay calculation. Reijniers uses the model source distance below. This affects SOFA export, not the simulated mesh.",
-    "publications": []
+    "description": "Select how the extra arrival time of the torso reflection is calculated. Algazi is the default; Reijniers replaces the delay calculation while retaining Algazi’s apparent reflection direction.",
+    "publications": [
+      {
+        "title": "Algazi, Duda & Thompson (2002): The Use of Head-and-Torso Models for Improved Spatial Sound Synthesis",
+        "url": "https://aes.org/publications/elibrary/elibrary-page/?id=11294"
+      },
+      {
+        "title": "Reijniers, Partoens & Peremans (2023): Torso Reflection Model for Dynamic Head-Related Transfer Functions",
+        "url": "https://doi.org/10.61782/fa.2023.0226"
+      }
+    ]
   },
   {
     "id": "acoustic_torso.model_source_distance_m",
     "title": "Model source distance",
     "description": "Source distance in metres used by the Reijniers delay model. This does not change the evaluation grid radius or NumCalc setup.",
-    "publications": []
-  },
-  {
-    "id": "acoustic_torso.interpolation",
-    "title": "HRIR interpolation",
-    "description": "Peak-aligned interpolation combines nearby HRIRs after aligning their peaks. Nearest direction uses the closest simulated HRIR.",
     "publications": []
   },
   {
@@ -572,7 +575,7 @@
   {
     "id": "acoustic_torso.normalize_reflection_mix",
     "title": "Normalize reflection mix",
-    "description": "Normalize the combined direct and reflected contribution using the model’s reflection-mix normalization. This is separate from level offset and frontal-reference normalization.",
+    "description": "Divides the combined direct sound and reflection by 1 + reflection gain wherever a reflection is added. This preserves the direct-to-reflection ratio but does not equalize energy or loudness across directions.",
     "publications": []
   }
 ]

@@ -218,7 +218,6 @@ public partial class MainWindow
         AddSetting(numcalc, "CPU limit (%)", "numcalc.cpu_limit", maxCpuLoadBox);
         AddSetting(numcalc, "Adaptive FMM expansion length", "numcalc.adaptive_fmm", adaptiveFmmLengthBox);
         var results = workflowPages[ResultsPage];
-        results.Children.Add(AcousticExportPanel());
         AddSetting(results, "Apply level offset", "postprocessing.normalize", normalizeHrtfsBox);
         workflowLevelOffset = AddSettingPanel("Level offset (dB)", "postprocessing.level_offset", levelOffsetBox); results.Children.Add(workflowLevelOffset);
         AddSetting(results, "Resample HRIRs", "postprocessing.resample_hrirs", resampleHrirsBox);
