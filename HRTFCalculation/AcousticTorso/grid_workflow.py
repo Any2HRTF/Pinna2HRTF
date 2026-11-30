@@ -28,14 +28,10 @@ def _sofa_angles(xyz: np.ndarray) -> tuple[float, float]:
             float(np.rad2deg(np.arctan2(xyz[2], np.hypot(xyz[0], xyz[1])))))
 
 
-def _query_directions(original_unit: np.ndarray,
-                      min_source_elevation_deg: float | None) -> np.ndarray:
+def _query_directions(original_unit: np.ndarray) -> np.ndarray:
     queries = []
     for xyz in original_unit:
         az_sofa, elevation = _sofa_angles(xyz)
-        if (min_source_elevation_deg is not None
-                and elevation < min_source_elevation_deg):
-            continue
         for ear in ("left", "right"):
             estimate = algazi_reflection(-az_sofa, elevation, ear=ear)
             if estimate.has_reflection and estimate.delay_ms > 0:
@@ -194,7 +190,6 @@ def extend_grid(
     source_grid: str | Path,
     output_grid: str | Path,
     *,
-    min_source_elevation_deg: float | None = None,
     max_angular_gap_deg: float = 12.0,
     symmetry: str = "auto",
 ) -> dict:
@@ -207,9 +202,6 @@ def extend_grid(
         raise ValueError("max_angular_gap_deg must be in (0, 90)")
     if symmetry not in ("auto", "require", "off"):
         raise ValueError("symmetry must be 'auto', 'require', or 'off'")
-    if (min_source_elevation_deg is not None
-            and not -90 <= min_source_elevation_deg <= 90):
-        raise ValueError("min_source_elevation_deg must be in [-90,90]")
     nodes_path = source_grid / "Nodes.txt"
     elements_path = source_grid / "Elements.txt"
     original = np.loadtxt(nodes_path, skiprows=1, ndmin=2)
@@ -233,7 +225,7 @@ def extend_grid(
     target_gap_deg = coverage_reference["target_gap_deg"]
     if not 0 < target_gap_deg <= max_angular_gap_deg:
         raise ValueError("Invalid adaptive angular target")
-    queries = _query_directions(directions, min_source_elevation_deg)
+    queries = _query_directions(directions)
     initial_gaps = _angular_gaps(queries, directions)
     if len(queries):
         query_elevations = np.rad2deg(np.arcsin(np.clip(queries[:, 2], -1, 1)))
@@ -298,7 +290,6 @@ def extend_grid(
             "added_node_ids": added_ids.tolist(),
             "added_unit_xyz_sofa": additions.tolist(),
             "model": "Algazi 2002 Appendix A",
-            "min_source_elevation_deg": min_source_elevation_deg,
             "max_angular_gap_deg": max_angular_gap_deg,
             "target_angular_gap_deg": target_gap_deg,
             "coverage_reference": coverage_reference,

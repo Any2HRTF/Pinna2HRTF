@@ -147,7 +147,6 @@ def add_torso_reflection_to_sofa(
     sofa_path: str | Path,
     *,
     g_t: float = 1 / 3,
-    min_source_elevation_deg: float | None = None,
     max_angular_distance_deg: float | None = None,
     missing_policy: str = "error",
     delay_model: str = "algazi",
@@ -182,8 +181,6 @@ def add_torso_reflection_to_sofa(
         raise ValueError("missing_policy must be 'error' or 'skip'")
     if delay_model not in ("algazi", "reijniers"):
         raise ValueError("delay_model must be 'algazi' or 'reijniers'")
-    if min_source_elevation_deg is not None and not -90 <= min_source_elevation_deg <= 90:
-        raise ValueError("min_source_elevation_deg must lie in [-90, 90] or be None")
 
     with Dataset(source_path, "r") as source:
         if "Pinna2HRTF_TorsoModel" in source.ncattrs():
@@ -266,11 +263,8 @@ def add_torso_reflection_to_sofa(
             if np.max(errors) > 0.05 or len(np.unique(order)) != m_count:
                 raise ValueError("SOFA directions do not match augmented grid")
             target_indices = order[:len(original)]
-            manifest_cutoff = manifest["min_source_elevation_deg"]
-            if min_source_elevation_deg is None:
-                min_source_elevation_deg = manifest_cutoff
-            elif min_source_elevation_deg != manifest_cutoff:
-                raise ValueError("Source-elevation cutoff differs from grid manifest")
+            if manifest.get("min_source_elevation_deg") is not None:
+                raise ValueError("This torso grid uses a retired elevation cutoff. Run Simulation setup again for all elevations.")
             manifest_gap = manifest.get("target_angular_gap_deg",
                                         manifest["max_angular_gap_deg"])
             if max_angular_distance_deg is None:
@@ -288,8 +282,6 @@ def add_torso_reflection_to_sofa(
         maximum_shift = 0.0
         for measurement in target_indices:
             elevation = float(positions[measurement, 1])
-            if min_source_elevation_deg is not None and elevation < min_source_elevation_deg:
-                continue
 
             az_model = -float(positions[measurement, 0])
             for receiver, ear in enumerate(ears):
@@ -358,8 +350,7 @@ def add_torso_reflection_to_sofa(
             f"Algazi 2002 apparent direction, "
             f"model source distance {model_source_distance_m:g} m "
             f"(Reijniers option only), g_t={g_t:g}, "
-            f"nearest-direction HRIR lookup, min source elevation "
-            f"{min_source_elevation_deg}, applied to {len(tasks)} source/ear pairs, "
+            f"nearest-direction HRIR lookup, all source elevations, applied to {len(tasks)} source/ear pairs, "
             f"torso shadow filtered {len(shadow_tasks)} source/ear pairs "
             f"(apply_shadow={apply_shadow}), "
             f"reflection mix normalization={normalize_reflection_mix}, "

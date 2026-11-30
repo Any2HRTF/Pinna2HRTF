@@ -31,8 +31,7 @@ def setup_spec(config):
     grid = source_grid(config)
     settings = config.acoustic_torso
     return {"version": 1, "source": {name: digest(grid / name) for name in ("Nodes.txt", "Elements.txt")},
-            "parameters": {"min_source_elevation_deg": settings.min_source_elevation_deg,
-                           "max_angular_gap_deg": settings.max_angular_gap_deg, "symmetry": settings.symmetry},
+            "parameters": {"max_angular_gap_deg": settings.max_angular_gap_deg, "symmetry": settings.symmetry},
             "algorithm": algorithm_identity(("grid_workflow.py", "torso_reflection_model.py"))}
 
 
@@ -121,7 +120,6 @@ def process_exports(config, output_dir, logger=print):
     for path in fir:
         logger(f"Applying acoustic torso reflection and shadow to {path.name}")
         corrected = add_torso_reflection_to_sofa(path, g_t=settings.gain,
-            min_source_elevation_deg=settings.min_source_elevation_deg,
             missing_policy=settings.missing_policy,
             delay_model=settings.delay_model, model_source_distance_m=settings.model_source_distance_m,
             apply_shadow=settings.apply_shadow, normalize_reflection_mix=settings.normalize_reflection_mix,
@@ -172,7 +170,6 @@ def execute(command):
         from ..Config import AcousticTorsoConfig
         settings = AcousticTorsoConfig.model_validate(command.get("settings", {}))
         return extend_grid(command["source_grid"], command["output_grid"],
-            min_source_elevation_deg=settings.min_source_elevation_deg,
             max_angular_gap_deg=settings.max_angular_gap_deg, symmetry=settings.symmetry)
     if action == "trim":
         from .grid_workflow import trim_to_original_grid
@@ -182,7 +179,6 @@ def execute(command):
         from ..Config import AcousticTorsoConfig
         settings = AcousticTorsoConfig.model_validate(command.get("settings", {}))
         return {"path": str(add_torso_reflection_to_sofa(command["path"], g_t=settings.gain,
-            min_source_elevation_deg=settings.min_source_elevation_deg,
             max_angular_distance_deg=None if command.get("augmented_grid") else settings.max_angular_gap_deg,
             missing_policy=settings.missing_policy,
             delay_model=settings.delay_model, model_source_distance_m=settings.model_source_distance_m,

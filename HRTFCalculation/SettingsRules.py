@@ -62,8 +62,6 @@ FIELDS = (
      "message": "Use a positive model source distance in metres.", "stages": ("postprocessing",)},
     {"id": "acoustic_torso.max_angular_gap_deg", "config": "acoustic_torso.max_angular_gap_deg", "kind": "decimal", "exclusive_minimum": 0, "exclusive_maximum": 90,
      "message": "Use an angular gap greater than 0 and less than 90 degrees.", "stages": SIMULATION_STAGES},
-    {"id": "acoustic_torso.min_source_elevation_deg", "config": "acoustic_torso.min_source_elevation_deg", "kind": "decimal", "minimum": -90, "maximum": 90, "optional": True,
-     "message": "Use an elevation from -90 to 90 degrees, or leave it blank for all directions.", "stages": SIMULATION_STAGES},
     {"id": "acoustic_torso.symmetry", "config": "acoustic_torso.symmetry", "kind": "text", "choices": ('auto', 'require', 'off'),
      "message": "Choose a supported acoustic torso option.", "stages": SIMULATION_STAGES},
     {"id": "acoustic_torso.delay_model", "config": "acoustic_torso.delay_model", "kind": "text", "choices": ('algazi', 'reijniers'),

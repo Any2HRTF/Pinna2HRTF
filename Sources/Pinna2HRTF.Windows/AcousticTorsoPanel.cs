@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -9,7 +8,6 @@ namespace Pinna2HRTF.Windows;
 internal sealed class AcousticTorsoSettings
 {
     public string Gain { get; set; } = SettingsCatalog.Text("acoustic_torso.gain");
-    public string MinSourceElevationDeg { get; set; } = SettingsCatalog.Text("acoustic_torso.min_source_elevation_deg");
     public string MaxAngularGapDeg { get; set; } = SettingsCatalog.Text("acoustic_torso.max_angular_gap_deg");
     public string Symmetry { get; set; } = SettingsCatalog.Text("acoustic_torso.symmetry");
     public string DelayModel { get; set; } = SettingsCatalog.Text("acoustic_torso.delay_model");
@@ -17,10 +15,9 @@ internal sealed class AcousticTorsoSettings
     public string MissingPolicy { get; set; } = SettingsCatalog.Text("acoustic_torso.missing_policy");
     public bool ApplyShadow { get; set; } = SettingsCatalog.Flag("acoustic_torso.apply_shadow");
     public bool NormalizeReflectionMix { get; set; } = SettingsCatalog.Flag("acoustic_torso.normalize_reflection_mix");
-    public static readonly string[] Keys = ["gain", "min_source_elevation_deg", "max_angular_gap_deg", "symmetry", "delay_model", "model_source_distance_m", "missing_policy", "apply_shadow", "normalize_reflection_mix"];
+    public static readonly string[] Keys = ["gain", "max_angular_gap_deg", "symmetry", "delay_model", "model_source_distance_m", "missing_policy", "apply_shadow", "normalize_reflection_mix"];
     public string Get(string key) => key switch {
         "gain" => Gain,
-        "min_source_elevation_deg" => MinSourceElevationDeg,
         "max_angular_gap_deg" => MaxAngularGapDeg,
         "symmetry" => Symmetry,
         "delay_model" => DelayModel,
@@ -35,7 +32,6 @@ internal sealed class AcousticTorsoSettings
         switch (key)
         {
             case "gain": Gain = value; break;
-            case "min_source_elevation_deg": MinSourceElevationDeg = value; break;
             case "max_angular_gap_deg": MaxAngularGapDeg = value; break;
             case "symmetry": Symmetry = value; break;
             case "delay_model": DelayModel = value; break;
@@ -50,7 +46,6 @@ internal sealed class AcousticTorsoSettings
 internal sealed class AcousticTorsoPreferences
 {
     public double Gain { get; set; } = SettingsCatalog.Decimal("acoustic_torso.gain");
-    public double? MinSourceElevationDeg { get; set; } = null;
     public double MaxAngularGapDeg { get; set; } = SettingsCatalog.Decimal("acoustic_torso.max_angular_gap_deg");
     public string Symmetry { get; set; } = SettingsCatalog.Text("acoustic_torso.symmetry");
     public string DelayModel { get; set; } = SettingsCatalog.Text("acoustic_torso.delay_model");
@@ -75,13 +70,10 @@ public partial class MainWindow
     {
         acousticNumbers["gain"] = new TextBox();
         settings["acoustic_torso.gain"] = new(acousticNumbers["gain"], p => ProjectDocument.Acoustic(p).Get("gain"), (p, value) => ProjectDocument.Acoustic(p).Set("gain", value.Trim()), SettingsCatalog.Text("acoustic_torso.gain"));
-        acousticNumbers["min_source_elevation_deg"] = new TextBox();
-        settings["acoustic_torso.min_source_elevation_deg"] = new(acousticNumbers["min_source_elevation_deg"], p => ProjectDocument.Acoustic(p).Get("min_source_elevation_deg"), (p, value) => ProjectDocument.Acoustic(p).Set("min_source_elevation_deg", value.Trim()), SettingsCatalog.Text("acoustic_torso.min_source_elevation_deg"));
         acousticNumbers["max_angular_gap_deg"] = new TextBox();
         settings["acoustic_torso.max_angular_gap_deg"] = new(acousticNumbers["max_angular_gap_deg"], p => ProjectDocument.Acoustic(p).Get("max_angular_gap_deg"), (p, value) => ProjectDocument.Acoustic(p).Set("max_angular_gap_deg", value.Trim()), SettingsCatalog.Text("acoustic_torso.max_angular_gap_deg"));
         acousticNumbers["model_source_distance_m"] = new TextBox();
         settings["acoustic_torso.model_source_distance_m"] = new(acousticNumbers["model_source_distance_m"], p => ProjectDocument.Acoustic(p).Get("model_source_distance_m"), (p, value) => ProjectDocument.Acoustic(p).Set("model_source_distance_m", value.Trim()), SettingsCatalog.Text("acoustic_torso.model_source_distance_m"));
-        acousticNumbers["min_source_elevation_deg"].PlaceholderText = "All directions";
     }
 
     FrameworkElement AcousticChoice(string label, string key, (string Label, string Value)[] options)
@@ -112,7 +104,6 @@ public partial class MainWindow
         panel.Children.Add(acousticModelDistanceRow);
         AddExpander(panel, "Advanced acoustic options", [
             AddSettingPanel("Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", acousticNumbers["max_angular_gap_deg"]),
-            AddSettingPanel("Minimum elevation (°)", "acoustic_torso.min_source_elevation_deg", acousticNumbers["min_source_elevation_deg"]),
             AcousticChoice("Grid symmetry", "symmetry", [("Automatic", "auto"), ("Require symmetry", "require"), ("Off", "off")]),
             AcousticChoice("Missing reflection coverage", "missing_policy", [("Stop export", "error"), ("Skip uncovered directions", "skip")])
         ]);
@@ -176,29 +167,9 @@ public partial class MainWindow
         panel.Children.Add(distance);
         SettingsAdvanced(panel, "Advanced acoustic options", controls => {
             NumberRow(controls, "Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", () => settings.MaxAngularGapDeg, value => settings.MaxAngularGapDeg = value);
-            OptionalAcousticNumber(controls, "Minimum elevation (°)", "acoustic_torso.min_source_elevation_deg", () => settings.MinSourceElevationDeg, value => settings.MinSourceElevationDeg = value);
             ChoiceRow(controls, "Grid symmetry", ["Automatic", "Require symmetry", "Off"], Array.IndexOf(new[] { "auto", "require", "off" }, settings.Symmetry), index => settings.Symmetry = new[] { "auto", "require", "off" }[index], "acoustic_torso.symmetry");
             ChoiceRow(controls, "Missing reflection coverage", ["Stop export", "Skip uncovered directions"], settings.MissingPolicy == "skip" ? 1 : 0, index => settings.MissingPolicy = index == 1 ? "skip" : "error", "acoustic_torso.missing_policy");
         });
     }
 
-    void OptionalAcousticNumber(StackPanel panel, string title, string id, Func<double?> read, Action<double?> write)
-    {
-        string Display() => read()?.ToString("G", CultureInfo.CurrentCulture) ?? "";
-        var box = new TextBox { Text = Display(), PlaceholderText = "All directions", Width = 144 };
-        void Commit() {
-            if (string.IsNullOrWhiteSpace(box.Text)) { write(null); SaveAppPreferences(); box.Description = null; return; }
-            if (!double.TryParse(box.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var number) || !double.IsFinite(number)) { box.Description = "Enter a finite elevation, or leave it blank for all directions."; return; }
-            if (SettingsCatalog.FieldMessage(id, number.ToString("R", CultureInfo.InvariantCulture)) is string error) { box.Description = error; return; }
-            write(number); SaveAppPreferences(); box.Description = null;
-        }
-        box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, args) => {
-            if (args.Key == global::Windows.System.VirtualKey.Enter) { Commit(); args.Handled = true; }
-            if (args.Key == global::Windows.System.VirtualKey.Escape) { box.Text = Display(); box.Description = null; args.Handled = true; }
-        };
-        panel.Children.Add(new CommunityToolkit.WinUI.Controls.SettingsCard { Header = DefaultsLabel(title, id), Content = box });
-    }
-
 }
-

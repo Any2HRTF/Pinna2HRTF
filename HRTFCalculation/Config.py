@@ -246,7 +246,6 @@ class AcousticTorsoConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     gain: float = Field(default=1 / 3, ge=0, allow_inf_nan=False)
-    min_source_elevation_deg: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
     max_angular_gap_deg: float = Field(default=12.0, gt=0, lt=90, allow_inf_nan=False)
     symmetry: Literal["auto", "require", "off"] = "auto"
     missing_policy: Literal["error", "skip"] = "error"
@@ -258,8 +257,8 @@ class AcousticTorsoConfig(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def import_retired_options(cls, value):
-        from .Compatibility import import_retired_acoustic_interpolation
-        return import_retired_acoustic_interpolation(value)
+        from .Compatibility import import_retired_acoustic_options
+        return import_retired_acoustic_options(value)
 
 
 class UIConfig(BaseModel):

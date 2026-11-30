@@ -522,12 +522,6 @@
     "publications": []
   },
   {
-    "id": "acoustic_torso.min_source_elevation_deg",
-    "title": "Minimum elevation",
-    "description": "Lowest source elevation receiving the reflection model. Leave blank to include every source direction. Changing this may require a different simulation grid and a new Simulation setup.",
-    "publications": []
-  },
-  {
     "id": "acoustic_torso.max_angular_gap_deg",
     "title": "Maximum angular gap",
     "description": "Largest permitted angular gap between a reflection query and a simulated direction. Simulation setup adds helper directions when needed; the exported SOFA retains only the requested grid.",

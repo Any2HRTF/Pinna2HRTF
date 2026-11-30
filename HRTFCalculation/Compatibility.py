@@ -16,15 +16,22 @@ DEPRECATION = "Deprecated; use ear_distance. Will be removed in a future version
 LEGACY_DISTANCE_IMPORTED = "Imported legacy preprocessing.head_radius as ear_distance. Save the project or run Pinna2HRTF migrate-settings to update the file."
 
 
-def import_retired_acoustic_interpolation(value):
-    if not isinstance(value, dict) or "interpolation" not in value:
+RETIRED_ACOUSTIC_OPTIONS = ("interpolation", "min_source_elevation_deg")
+
+
+def import_retired_acoustic_options(value):
+    if not isinstance(value, dict) or not any(key in value for key in RETIRED_ACOUSTIC_OPTIONS):
         return value
     import warnings
     result = dict(value)
-    previous = result.pop("interpolation")
-    if previous not in ("nearest", "aligned_idw"):
-        raise ValueError("Unsupported retired acoustic torso interpolation setting.")
-    warnings.warn("acoustic_torso.interpolation has been retired. Reflections now use the nearest simulated HRIR without blending. Save settings to remove the old option. Legacy compatibility will be removed in a future release.", UserWarning, stacklevel=2)
+    if "interpolation" in result:
+        previous = result.pop("interpolation")
+        if previous not in ("nearest", "aligned_idw"):
+            raise ValueError("Unsupported retired acoustic torso interpolation setting.")
+        warnings.warn("acoustic_torso.interpolation has been retired. Reflections now use the nearest simulated HRIR without blending. Save settings to remove the old option. Legacy compatibility will be removed in a future release.", UserWarning, stacklevel=2)
+    if "min_source_elevation_deg" in result:
+        result.pop("min_source_elevation_deg")
+        warnings.warn("acoustic_torso.min_source_elevation_deg has been retired. The torso model now evaluates all source elevations. Save settings to remove the old option. Legacy compatibility will be removed in a future release.", UserWarning, stacklevel=2)
     return result
 
 

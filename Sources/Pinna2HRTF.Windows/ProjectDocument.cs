@@ -52,7 +52,6 @@ internal static class ProjectDocument
             ["attachment.clearance"] = pre.EarCutClearanceScale, ["attachment.margin"] = pre.ProjectedCutMargin,
             ["attachment.smoothing_passes"] = pre.SeamSmoothingIterations, ["attachment.smoothing_strength"] = pre.SeamSmoothingFactor,
             ["acoustic_torso.gain"] = Acoustic(p).Get("gain"),
-            ["acoustic_torso.min_source_elevation_deg"] = Acoustic(p).Get("min_source_elevation_deg"),
             ["acoustic_torso.max_angular_gap_deg"] = Acoustic(p).Get("max_angular_gap_deg"),
             ["acoustic_torso.symmetry"] = Acoustic(p).Get("symmetry"),
             ["acoustic_torso.delay_model"] = Acoustic(p).Get("delay_model"),
@@ -179,8 +178,7 @@ internal static class ProjectDocument
         foreach (var key in AcousticTorsoSettings.Keys)
         {
             var value = acoustic.Get(key);
-            if (key == "min_source_elevation_deg" && string.IsNullOrWhiteSpace(value)) Set("acoustic_torso", key, null);
-            else if (SettingsCatalog.IsNumeric("acoustic_torso." + key)) Set("acoustic_torso", key, Numeric("acoustic_torso." + key, value, "acoustic_torso." + key));
+            if (SettingsCatalog.IsNumeric("acoustic_torso." + key)) Set("acoustic_torso", key, Numeric("acoustic_torso." + key, value, "acoustic_torso." + key));
             else if (key is "apply_shadow" or "normalize_reflection_mix") Set("acoustic_torso", key, bool.Parse(value));
             else Set("acoustic_torso", key, value);
         }

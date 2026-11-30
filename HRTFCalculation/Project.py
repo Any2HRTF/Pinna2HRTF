@@ -19,7 +19,7 @@ import uuid
 import yaml
 
 from .Config import DEFAULT_EVALUATION_GRID, PipelineConfig, config_from_text, default_resource, load_config
-from .Compatibility import decode_settings, read_settings, import_legacy_head_settings, migrate_head_settings
+from .Compatibility import RETIRED_ACOUSTIC_OPTIONS, decode_settings, read_settings, import_legacy_head_settings, migrate_head_settings
 from .MicrophonePlacement import ignore_stale_placements, placements_path, read_placements, statuses, updated_placements
 
 
@@ -236,7 +236,7 @@ EDITABLE_SETTINGS = {
         "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor",
     ),
     "acoustic_torso": (
-        "gain", "min_source_elevation_deg", "max_angular_gap_deg", "symmetry",
+        "gain", "max_angular_gap_deg", "symmetry",
         "missing_policy", "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix",
     ),
     "numcalc": (
@@ -322,7 +322,8 @@ def settings_document(command: dict, saved: dict | None) -> tuple[PipelineConfig
     current = import_legacy_head_settings(current)
     config = PipelineConfig.model_validate(current)
     if isinstance(current.get("acoustic_torso"), dict):
-        current["acoustic_torso"].pop("interpolation", None)
+        for key in RETIRED_ACOUSTIC_OPTIONS:
+            current["acoustic_torso"].pop(key, None)
     mapping = config.model_dump(mode="json")
     serialized = yaml.safe_dump(current if command.get("preserve_fields") else mapping, sort_keys=False)
     return config, mapping, serialized, merging
