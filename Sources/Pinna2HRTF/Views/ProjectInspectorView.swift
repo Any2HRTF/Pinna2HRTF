@@ -35,10 +35,10 @@ struct ProjectInspectorView: View {
                     Label {
                         Text(step.title).lineLimit(1)
                     } icon: {
-                        Image(systemName: store.workflowSymbol(for: status)).foregroundStyle(statusColor(status))
+                        Image(systemName: status.symbol).foregroundStyle(status.color)
                     }
                     Spacer(minLength: 4)
-                    Text(status)
+                    Text(status.title)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -53,14 +53,6 @@ struct ProjectInspectorView: View {
         .scrollDisabled(true)
         .frame(height: CGFloat(WorkflowStep.allCases.count) * 26 + 12)
         .accessibilityLabel("Workflow")
-    }
-
-    private func statusColor(_ status: String) -> Color {
-        if status == "Complete" { return .green }
-        if status == "Failed" { return .red }
-        if status == "Stopped" || status.hasPrefix("Needs") || status == "Choose method" { return .orange }
-        if status == "Ready" || status.hasPrefix("Running") { return .accentColor }
-        return .secondary
     }
 
     @ViewBuilder var stageContent: some View {

@@ -1,5 +1,4 @@
-import Foundation
-import AppKit
+import SwiftUI
 
 enum WorkflowStep: Int, CaseIterable, Identifiable {
     case inputs, prepare, earModel, head, torso, simulation, calculate, results
@@ -57,6 +56,46 @@ extension Stage {
         case .preprocessing: "Set Up Simulation"
         case .numcalc: "Calculate"
         case .postprocessing: "Export SOFA"
+        }
+    }
+}
+
+enum WorkflowStatus: Equatable {
+    case complete, failed, stopped, running, ready, needsInput, needsRerun, chooseMethod
+    case needsFit(Int, Int)
+    case awaiting(String)
+
+    var title: String {
+        switch self {
+        case .complete: "Complete"
+        case .failed: "Failed"
+        case .stopped: "Stopped"
+        case .running: "Running…"
+        case .ready: "Ready"
+        case .needsInput: "Needs input"
+        case .needsRerun: "Needs rerun"
+        case .chooseMethod: "Choose method"
+        case .needsFit(let fitted, let total): "Needs fit · \(fitted)/\(total)"
+        case .awaiting(let step): "Awaiting \(step)"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .complete: "checkmark.circle"
+        case .failed, .needsRerun: "exclamationmark.triangle"
+        case .ready, .running: "play.circle"
+        default: "circle"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .complete: .green
+        case .failed: .red
+        case .stopped, .needsInput, .needsRerun, .needsFit, .chooseMethod: .orange
+        case .ready, .running: .accentColor
+        case .awaiting: .secondary
         }
     }
 }
@@ -143,66 +182,58 @@ extension AppStore {
         else if let stage = action.stage, canRun(stage: stage) { run(stage: stage) }
     }
 
-    func workflowSymbol(for state: String) -> String {
-        if state == "Complete" { return "checkmark.circle" }
-        if state == "Failed" || state == "Needs rerun" { return "exclamationmark.triangle" }
-        if state.hasPrefix("Not needed") || state.hasPrefix("Optional") { return "minus.circle" }
-        if state == "Ready" || state.hasPrefix("Running") { return "play.circle" }
-        return "circle"
+    private func runStatus(_ stage: Stage) -> WorkflowStatus? {
+        switch status.stageStates[stage] ?? .ready {
+        case .running: .running
+        case .failed: .failed
+        case .stopped: .stopped
+        default: nil
+        }
     }
 
-    func workflowStatus(_ step: WorkflowStep) -> String {
-        guard let project = library.selectedProject else { return "Needs input" }
-        if step == .inputs { return project.saveLocation.isEmpty ? "Needs input" : "Complete" }
+    func workflowStatus(_ step: WorkflowStep) -> WorkflowStatus {
+        guard let project = library.selectedProject else { return .needsInput }
+        if step == .inputs { return project.saveLocation.isEmpty ? .needsInput : .complete }
         if step == .head || step == .torso {
-            if workflowSides.isEmpty { return "Awaiting preparation" }
+            if workflowSides.isEmpty { return .awaiting("preparation") }
             let values = ProjectValidation.formValues(for: project)
             let prefixes = step == .head ? ["head.", "attachment."] : ["torso.", "acoustic_torso."]
             let invalid = values.keys.contains { id in
                 (prefixes.contains { id.hasPrefix($0) } || (step == .head && id == "mesh2hrtf.ear_distance")) && SettingsCatalog.check(values, id: id) != nil
             }
-            return invalid ? "Needs input" : "Complete"
+            return invalid ? .needsInput : .complete
         }
         if step == .prepare {
-            if workflowInputIssue != nil { return "Needs input" }
+            if workflowInputIssue != nil { return .needsInput }
             if project.scanPreparation.enabled {
-                let scanState = status.stageStates[.scanPreparation] ?? .ready
-                if scanState == .running { return "Running…" }
-                if scanState == .failed { return "Failed" }
-                if scanState == .stopped { return "Stopped" }
+                if let state = runStatus(.scanPreparation) { return state }
                 if !(selectedProjectStatus?.completed.contains(.scanPreparation) ?? false) {
-                    return canRun(stage: .scanPreparation) ? "Ready" : "Needs input"
+                    return canRun(stage: .scanPreparation) ? .ready : .needsInput
                 }
             }
-            return "Complete"
+            return .complete
         }
         if step == .earModel {
             if workflowInputIssue != nil || (project.scanPreparation.enabled && !(selectedProjectStatus?.completed.contains(.scanPreparation) ?? false)) {
-                return "Awaiting preparation"
+                return .awaiting("preparation")
             }
-            if earModelMethod == nil { return "Choose method" }
-            if earModelMethod == EarModelMethod.none { return "Complete" }
+            if earModelMethod == nil { return .chooseMethod }
+            if earModelMethod == EarModelMethod.none { return .complete }
             if earModelMethod == .manual {
                 let count = workflowSides.filter { selectedProjectStatus?.validFitSides.contains($0) ?? false }.count
-                return !workflowSides.isEmpty && count == workflowSides.count ? "Complete" : "Needs fit · \(count)/\(workflowSides.count)"
+                return !workflowSides.isEmpty && count == workflowSides.count ? .complete : .needsFit(count, workflowSides.count)
             }
-            let inferenceState = status.stageStates[.inference] ?? .ready
-            if inferenceState == .running { return "Running…" }
-            if inferenceState == .failed { return "Failed" }
-            if inferenceState == .stopped { return "Stopped" }
-            if selectedProjectStatus?.completed.contains(.inference) == true { return "Complete" }
-            return canRun(stage: .inference) ? "Ready" : "Needs input"
+            if let state = runStatus(.inference) { return state }
+            if selectedProjectStatus?.completed.contains(.inference) == true { return .complete }
+            return canRun(stage: .inference) ? .ready : .needsInput
         }
-        guard let stage = step.stage else { return "Ready" }
-        let state = status.stageStates[stage] ?? .ready
-        if state == .running { return "Running…" }
-        if state == .failed { return "Failed" }
-        if state == .stopped { return "Stopped" }
-        if step.rawValue >= WorkflowStep.simulation.rawValue && preprocessingNeedsRerun(for: project) { return "Needs rerun" }
-        if selectedProjectStatus?.completed.contains(stage) ?? false { return "Complete" }
-        if canRun(stage: stage) { return "Ready" }
-        if let awaited = awaitedStep(before: stage) { return "Awaiting \(awaited.title.prefix(1).lowercased() + awaited.title.dropFirst())" }
-        return "Needs input"
+        guard let stage = step.stage else { return .ready }
+        if let state = runStatus(stage) { return state }
+        if step.rawValue >= WorkflowStep.simulation.rawValue && preprocessingNeedsRerun(for: project) { return .needsRerun }
+        if selectedProjectStatus?.completed.contains(stage) ?? false { return .complete }
+        if canRun(stage: stage) { return .ready }
+        if let awaited = awaitedStep(before: stage) { return .awaiting(awaited.title.prefix(1).lowercased() + awaited.title.dropFirst()) }
+        return .needsInput
     }
 
     func awaitedStep(before stage: Stage) -> WorkflowStep? {
