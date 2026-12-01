@@ -189,6 +189,20 @@ def issues(values: dict[str, str], stage: str | None = None) -> list[dict]:
     return [{"id": issue["id"], "message": issue["message"]} for issue in found if stage is None or stage in issue["stages"]]
 
 
+def field_messages(values: dict[str, str]) -> dict[str, str]:
+    by_id = {rule["id"]: rule for rule in FIELDS}
+    found = issues(values)
+    messages = {}
+    for field, text in values.items():
+        message = field_message(by_id[field], text) if field in by_id else None
+        if message is None:
+            related = {rule["id"] for rule in RELATIONS if field in (rule["id"], rule.get("other"), *rule.get("fields", ()))}
+            message = next((issue["message"] for issue in found if issue["id"] in related), None)
+        if message:
+            messages[field] = message
+    return messages
+
+
 def form_values(config: dict) -> dict[str, str]:
     values = {}
     for rule in (*FIELDS, *SWITCHES):

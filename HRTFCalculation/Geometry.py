@@ -78,6 +78,10 @@ def head_preview(command):
     import trimesh
     from .Config import PreprocessingConfig
     from .Preprocessing.src.create_head import head
+    from .SettingsRules import check
+    found = check({"preprocessing": command.get("preprocessing") or {}})
+    if found:
+        raise ValueError(found[0]["message"])
     settings = PreprocessingConfig.model_validate(command.get("preprocessing") or {})
     ears = {side: trimesh.load(command[side], force="mesh") if command.get(side) else None for side in ("left", "right")}
     geometry = resolve_geometry(ears, settings)

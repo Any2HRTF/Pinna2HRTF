@@ -522,12 +522,34 @@ def load(command: dict) -> dict:
     notices = []
     ignore_stale_placements(config, notices.append, placements)
     mapping = config.model_dump(mode="json")
+    saved = settings_mapping(raw)
+    as_saved = command.get("as_saved")
+    if as_saved:
+        mapping = {section: {key: None if value is None else mapping[section][key] for key, value in values.items() if key in mapping[section]}
+                   for section, values in saved.items() if isinstance(values, dict) and section in mapping}
     if command.get("folder"):
-        old_root = settings_mapping(raw).get("paths", {}).get("output_dir", "")
-        new_root = str(Path(command["folder"]).resolve())
+        old_root = saved.get("paths", {}).get("output_dir", "")
+        new_root = str(Path(command["folder"]).absolute() if as_saved else Path(command["folder"]).resolve())
         mapping = relocate(mapping, (old_root,) if old_root else (), new_root)
-        mapping["paths"]["output_dir"] = new_root
+        mapping.setdefault("paths", {})["output_dir"] = new_root
+    if as_saved and isinstance(mapping.get("inference"), dict):
+        mapping["inference"].update(bundled_models(mapping["inference"]))
     return {"config": mapping, "warnings": notices, "revision": hashlib.sha256(raw).hexdigest()}
+
+
+MODEL_KEYS = ("model_config_file", "model_checkpoint")
+
+
+def bundled_model(value: str) -> str:
+    name = Path(value).name
+    stem = name.removesuffix(".coreml.json") if name.endswith(".coreml.json") else Path(name).stem
+    bundled = default_resource(stem + ".pth" if name.endswith((".coreml.json", ".pth")) else name)
+    replace = not Path(value).exists() or "HRTFCalculation/Inference/resources/" in value.replace("\\", "/")
+    return str(bundled) if replace and bundled.is_file() else value
+
+
+def bundled_models(models: dict) -> dict:
+    return {key: bundled_model(models[key]) for key in MODEL_KEYS if models.get(key)}
 
 
 def validate_outputs(command: dict) -> dict:
@@ -550,7 +572,10 @@ def validate_prepared(command: dict) -> dict:
 
 
 def check_settings(command: dict) -> dict:
-    from .SettingsRules import check
+    from .SettingsRules import check, field_messages, issues
+    if "form_values" in command:
+        values = command["form_values"]
+        return {"issues": issues(values, command.get("stage")), "fields": field_messages(values)}
     return {"issues": check(command["config"], command.get("stage"))}
 
 
@@ -570,6 +595,7 @@ ACTIONS = {
     "new-defaults": new_defaults,
     "validate-grid": validate_grid,
     "load": load,
+    "models": lambda command: {"models": [bundled_models(models) for models in command["models"]]},
     "save": lambda command: save_settings(command, Path(command["path"])),
     "validate_outputs": validate_outputs,
     "validate-prepared": validate_prepared,
