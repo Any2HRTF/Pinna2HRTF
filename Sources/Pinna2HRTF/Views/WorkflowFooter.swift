@@ -2,12 +2,12 @@ import SwiftUI
 
 struct WorkflowFooter: View {
     @ObservedObject var store: AppStore
-    private var runningNow: Bool { store.selectedProjectID.flatMap { store.runningProcesses[$0] } != nil }
+    private var runningNow: Bool { store.library.selectedProjectID.flatMap { store.runner.runningProcesses[$0] } != nil }
 
     private var stages: [Stage] {
         switch store.workflowStep {
         case .prepare:
-            return store.selectedProject?.scanPreparation.enabled == true ? [.scanPreparation] : []
+            return store.library.selectedProject?.scanPreparation.enabled == true ? [.scanPreparation] : []
         case .earModel:
             return store.earModelMethod == .mesh2ppm ? [.inference] : []
         default:
@@ -42,7 +42,7 @@ struct WorkflowFooter: View {
                 Spacer(minLength: 0)
                 Menu {
                     Button("Reset Outputs…", role: .destructive) { store.confirmResetSelectedProjectOutputs() }
-                        .disabled(store.selectedProject == nil)
+                        .disabled(store.library.selectedProject == nil)
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")
                 }
@@ -57,10 +57,10 @@ struct WorkflowFooter: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .modifier(FooterBackground())
-        .task(id: store.selectedProjectID) {
+        .task(id: store.library.selectedProjectID) {
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
-                if runningNow && !store.isCheckingProjectFiles && store.selectedProjectStatus?.checkingSolverResults != true {
+                if runningNow && !store.status.isCheckingProjectFiles && store.selectedProjectStatus?.checkingSolverResults != true {
                     store.refreshArtifacts()
                 }
             }

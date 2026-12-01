@@ -72,17 +72,17 @@ struct WorkflowAction {
 
 @MainActor
 extension AppStore {
-    var earModelMethod: EarModelMethod? { selectedProject?.workflowMethod }
+    var earModelMethod: EarModelMethod? { library.selectedProject?.workflowMethod }
 
     func selectEarModelMethod(_ method: EarModelMethod) {
         guard !selectedProjectIsRunning else { return }
         updateSelectedProject { $0.settings.selectEarModel(method) }
     }
 
-    var workflowSides: [EarSide] { selectedProject?.includedEars ?? [] }
+    var workflowSides: [EarSide] { library.selectedProject?.includedEars ?? [] }
 
     var workflowInputIssue: String? {
-        guard let p = selectedProject else { return "Create or select a project" }
+        guard let p = library.selectedProject else { return "Create or select a project" }
         if p.saveLocation.isEmpty { return "Choose save location" }
         if p.scanPreparation.enabled {
             if p.scanPreparation.scanPath.isEmpty { return "Choose full-head scan" }
@@ -98,7 +98,7 @@ extension AppStore {
     }
 
     var activeWorkflowAlignment: MeshEditorRequest? {
-        guard let request = meshEditorRequest, request.isAlignment, request.projectID == selectedProjectID else { return nil }
+        guard let request = meshEditorRequest, request.isAlignment, request.projectID == library.selectedProjectID else { return nil }
         return request
     }
 
@@ -106,10 +106,10 @@ extension AppStore {
         if activeWorkflowAlignment != nil {
             return .init(title: "Save Alignment", step: .prepare, enabled: alignmentCanSave)
         }
-        if let issue = workflowInputIssue { return .init(title: issue, step: selectedProject?.saveLocation.isEmpty == false ? .prepare : .inputs) }
-        if isPlacingMicrophone { return .init(title: "Finish Microphone Placement", step: .simulation) }
-        if isCheckingProjectFiles { return .init(title: "Checking project files…", step: workflowStep, enabled: false) }
-        if let p = selectedProject, p.scanPreparation.enabled,
+        if let issue = workflowInputIssue { return .init(title: issue, step: library.selectedProject?.saveLocation.isEmpty == false ? .prepare : .inputs) }
+        if viewer.isPlacingMicrophone { return .init(title: "Finish Microphone Placement", step: .simulation) }
+        if status.isCheckingProjectFiles { return .init(title: "Checking project files…", step: workflowStep, enabled: false) }
+        if let p = library.selectedProject, p.scanPreparation.enabled,
            !(selectedProjectStatus?.completed.contains(.scanPreparation) ?? false) {
             return .init(title: Stage.scanPreparation.workflowRunTitle, step: .prepare, stage: .scanPreparation, enabled: canRun(stage: .scanPreparation))
         }
@@ -128,7 +128,7 @@ extension AppStore {
     }
 
     func performWorkflowAction() {
-        if let id = selectedProjectID, runningProcesses[id] != nil { stopRunningProcess(); return }
+        if let id = library.selectedProjectID, runner.runningProcesses[id] != nil { stopRunningProcess(); return }
         guard !selectedProjectIsRunning else { return }
         let action = workflowNextAction
         workflowStep = action.step
@@ -138,7 +138,7 @@ extension AppStore {
             EditorWindowController.saveEditor(requestID: request.id)
             return
         }
-        if action.step == .results && action.stage == nil, let project = selectedProject {
+        if action.step == .results && action.stage == nil, let project = library.selectedProject {
             NSWorkspace.shared.open(ArtifactScanner.postprocessingDirectory(for: project))
         } else if let side = action.fit { beginManualPPMFitting(side) }
         else if let stage = action.stage, canRun(stage: stage) { run(stage: stage) }
@@ -153,7 +153,7 @@ extension AppStore {
     }
 
     func workflowStatus(_ step: WorkflowStep) -> String {
-        guard let project = selectedProject else { return "Needs input" }
+        guard let project = library.selectedProject else { return "Needs input" }
         if step == .inputs { return project.saveLocation.isEmpty ? "Needs input" : "Complete" }
         if step == .head || step == .torso {
             if workflowSides.isEmpty { return "Awaiting preparation" }
@@ -167,7 +167,7 @@ extension AppStore {
         if step == .prepare {
             if workflowInputIssue != nil { return "Needs input" }
             if project.scanPreparation.enabled {
-                let scanState = stageStates[.scanPreparation] ?? .ready
+                let scanState = status.stageStates[.scanPreparation] ?? .ready
                 if scanState == .running { return "Running…" }
                 if scanState == .failed { return "Failed" }
                 if scanState == .stopped { return "Stopped" }
@@ -187,7 +187,7 @@ extension AppStore {
                 let count = workflowSides.filter { selectedProjectStatus?.validFitSides.contains($0) ?? false }.count
                 return !workflowSides.isEmpty && count == workflowSides.count ? "Complete" : "Needs fit · \(count)/\(workflowSides.count)"
             }
-            let inferenceState = stageStates[.inference] ?? .ready
+            let inferenceState = status.stageStates[.inference] ?? .ready
             if inferenceState == .running { return "Running…" }
             if inferenceState == .failed { return "Failed" }
             if inferenceState == .stopped { return "Stopped" }
@@ -195,7 +195,7 @@ extension AppStore {
             return canRun(stage: .inference) ? "Ready" : "Needs input"
         }
         guard let stage = step.stage else { return "Ready" }
-        let state = stageStates[stage] ?? .ready
+        let state = status.stageStates[stage] ?? .ready
         if state == .running { return "Running…" }
         if state == .failed { return "Failed" }
         if state == .stopped { return "Stopped" }
@@ -207,7 +207,7 @@ extension AppStore {
     }
 
     func awaitedStep(before stage: Stage) -> WorkflowStep? {
-        guard let project = selectedProject else { return nil }
+        guard let project = library.selectedProject else { return nil }
         let completed = selectedProjectStatus?.completed ?? []
         switch stage {
         case .postprocessing:

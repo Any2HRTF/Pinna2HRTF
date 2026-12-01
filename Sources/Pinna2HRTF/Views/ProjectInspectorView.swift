@@ -7,7 +7,7 @@ struct ProjectInspectorView: View {
 
     var body: some View {
         Group {
-            if store.selectedProject == nil {
+            if store.library.selectedProject == nil {
                 NoProjectSelectedView()
             } else {
                 VStack(spacing: 0) {
@@ -21,9 +21,9 @@ struct ProjectInspectorView: View {
                 }
             }
         }
-        .onChange(of: headPreviewSettings) { _ in if headPreviewProjectID == store.selectedProjectID { store.viewer.requestHeadPreview() } }
+        .onChange(of: headPreviewSettings) { _ in if headPreviewProjectID == store.library.selectedProjectID { store.viewer.requestHeadPreview() } }
         .onChange(of: store.workflowStep) { step in if step == .head || step == .torso { showHeadPreview() } }
-        .onChange(of: store.selectedProjectID) { _ in if store.workflowStep == .head || store.workflowStep == .torso { showHeadPreview() } }
+        .onChange(of: store.library.selectedProjectID) { _ in if store.workflowStep == .head || store.workflowStep == .torso { showHeadPreview() } }
         .onChange(of: store.earDistanceFocusRequest) { _ in store.workflowStep = .head }
     }
 
@@ -92,14 +92,14 @@ struct ProjectInspectorView: View {
             .pickerStyle(.radioGroup)
         }
         Section {
-            if store.selectedProject?.scanPreparation.enabled == true {
-                PathField("Head scan", helpID: "scan.path", text: Binding(get: { store.selectedProject?.scanPreparation.scanPath ?? "" }, set: { store.setHeadScan($0) }), mode: .file)
+            if store.library.selectedProject?.scanPreparation.enabled == true {
+                PathField("Head scan", helpID: "scan.path", text: Binding(get: { store.library.selectedProject?.scanPreparation.scanPath ?? "" }, set: { store.setHeadScan($0) }), mode: .file)
             } else {
                 PathField("Left ear", helpID: "project.left_ear", text: projectStringBinding(\.leftEar), mode: .file)
                 PathField("Right ear", helpID: "project.right_ear", text: projectStringBinding(\.rightEar), mode: .file)
             }
         }
-        if store.selectedProject?.scanPreparation.enabled == true {
+        if store.library.selectedProject?.scanPreparation.enabled == true {
             Section("Head Scan") {
                 LabeledContent("Alignment") {
                     Button("Align Scan…") { store.beginScanAlignment() }
@@ -115,7 +115,7 @@ struct ProjectInspectorView: View {
                 }
                 DisclosureGroup("Ear Cropping & Remeshing") {
                     Toggle("Review ears before continuing", isOn: Binding(
-                        get: { store.selectedProject?.scanPreparation.requireManualReview ?? false },
+                        get: { store.library.selectedProject?.scanPreparation.requireManualReview ?? false },
                         set: { value in store.updateSelectedProject { project in
                             var scan = project.scanPreparation
                             scan.requireManualReview = value
@@ -169,7 +169,7 @@ struct ProjectInspectorView: View {
     func choiceRow(_ title: String, id: String, options: [(value: String, title: String)]) -> some View {
         let field = PreprocessingSettings.choiceFields.first { $0.id == id }!
         let binding = Binding<String>(
-            get: { store.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
+            get: { store.library.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
             set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: field.keyPath] = value } }
         )
         return HelpRow(title, helpID: id) {
@@ -184,25 +184,25 @@ struct ProjectInspectorView: View {
     func attachmentField(_ title: String, id: String) -> some View {
         let field = PreprocessingSettings.attachmentFields.first { $0.id == id }!
         let binding = Binding<String>(
-            get: { store.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
+            get: { store.library.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
             set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: field.keyPath] = value } }
         )
         return LabeledTextField(title, helpID: id, text: binding)
     }
 
     private var earCutMode: String {
-        store.selectedProject?.settings.preprocessing.earCutMode ?? SettingsCatalog.text("preprocessing.ear_cut_mode")
+        store.library.selectedProject?.settings.preprocessing.earCutMode ?? SettingsCatalog.text("preprocessing.ear_cut_mode")
     }
 
     private func earRow(_ side: EarSide) -> some View {
         let fittable = store.selectedProjectStatus?.fittableSides.contains(side) ?? false
-        let hasEdit = store.selectedProject?.scanPreparation.earEdit(side) != nil
+        let hasEdit = store.library.selectedProject?.scanPreparation.earEdit(side) != nil
         let editOutdated = hasEdit && store.selectedProjectStatus.map { !$0.currentEarEdits.contains(side) } == true
         return LabeledContent {
             HStack(spacing: 6) {
                 Button("Inspect") {
-                    if let project = store.selectedProject, let url = ArtifactScanner.sourceEar(for: project, side: side) {
-                        store.openArtifact(Artifact(title: "\(side.title) ear", url: url))
+                    if let project = store.library.selectedProject, let url = ArtifactScanner.sourceEar(for: project, side: side) {
+                        store.viewer.openArtifact(Artifact(title: "\(side.title) ear", url: url))
                     }
                 }
                 .disabled(!fittable)
@@ -247,7 +247,7 @@ struct ProjectInspectorView: View {
     }
 
     private func showHeadPreview() {
-        headPreviewProjectID = store.selectedProjectID
+        headPreviewProjectID = store.library.selectedProjectID
         store.viewer.requestHeadPreview()
     }
 
@@ -303,7 +303,7 @@ struct ProjectInspectorView: View {
             LabeledContent("Position") {
                 HStack(spacing: 6) {
                     ForEach(store.workflowSides) { side in
-                        Button("Adjust \(side.title)…") { store.beginMicrophonePlacement(side) }
+                        Button("Adjust \(side.title)…") { store.viewer.beginMicrophonePlacement(side) }
                             .accessibilityLabel("Adjust \(side.title) Microphone")
                             .disabled(!(store.selectedProjectStatus?.pipelineSides.contains(side) ?? false))
                     }
@@ -363,10 +363,10 @@ struct ProjectInspectorView: View {
         }
         Section {
             PathField("Output folder", helpID: "postprocessing.output_folder", text: postprocessingOutputFolderBinding, mode: .directory,
-                      defaultName: "HRTF", defaultPath: store.selectedProject.map { ArtifactScanner.postprocessingDirectory(for: $0).path })
+                      defaultName: "HRTF", defaultPath: store.library.selectedProject.map { ArtifactScanner.postprocessingDirectory(for: $0).path })
             LabeledContent("Results") {
                 Button("Open Output Folder") {
-                    if let project = store.selectedProject { NSWorkspace.shared.open(ArtifactScanner.postprocessingDirectory(for: project)) }
+                    if let project = store.library.selectedProject { NSWorkspace.shared.open(ArtifactScanner.postprocessingDirectory(for: project)) }
                 }
             }
         }
@@ -397,14 +397,14 @@ struct ProjectInspectorView: View {
     }
 
     func manualPPMStatus(for side: EarSide) -> String {
-        guard let project = store.selectedProject,
+        guard let project = store.library.selectedProject,
               project.settings.manualPPMFitting.meshPath(for: side) != nil else { return "Not fitted" }
         guard let status = store.selectedProjectStatus else { return "Checking…" }
         return status.validFitSides.contains(side) ? "Fitted" : "Refit needed"
     }
 
     func scanTextBinding(_ keyPath: WritableKeyPath<ScanPreparationSettings, String>) -> Binding<String> {
-        Binding(get: { store.selectedProject?.scanPreparation[keyPath: keyPath] ?? "" }, set: { value in
+        Binding(get: { store.library.selectedProject?.scanPreparation[keyPath: keyPath] ?? "" }, set: { value in
             store.updateSelectedProject { project in
                 var scan = project.scanPreparation
                 guard scan[keyPath: keyPath] != value else { return }
@@ -415,7 +415,7 @@ struct ProjectInspectorView: View {
     }
 
     func scanBoolBinding(_ keyPath: WritableKeyPath<ScanPreparationSettings, Bool>) -> Binding<Bool> {
-        Binding(get: { store.selectedProject?.scanPreparation[keyPath: keyPath] ?? false }, set: { value in
+        Binding(get: { store.library.selectedProject?.scanPreparation[keyPath: keyPath] ?? false }, set: { value in
             store.updateSelectedProject { project in
                 var scan = project.scanPreparation
                 scan[keyPath: keyPath] = value
@@ -426,27 +426,27 @@ struct ProjectInspectorView: View {
 
     func projectStringBinding(_ keyPath: WritableKeyPath<ProjectRecord, String>) -> Binding<String> {
         Binding(
-            get: { store.selectedProject?[keyPath: keyPath] ?? "" },
+            get: { store.library.selectedProject?[keyPath: keyPath] ?? "" },
             set: { value in store.updateSelectedProject { $0[keyPath: keyPath] = value } }
         )
     }
 
     var modelNameBinding: Binding<String> {
         Binding(
-            get: { store.selectedModelName(for: store.selectedProject) },
+            get: { store.selectedModelName(for: store.library.selectedProject) },
             set: { value in store.setSelectedModelName(value) }
         )
     }
 
     func preprocessingBinding(_ keyPath: WritableKeyPath<PreprocessingSettings, String>) -> Binding<String> {
         Binding(
-            get: { store.selectedProject?.settings.preprocessing[keyPath: keyPath] ?? "" },
+            get: { store.library.selectedProject?.settings.preprocessing[keyPath: keyPath] ?? "" },
             set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: keyPath] = value } }
         )
     }
 
     private var headPreviewSettings: [String: String] {
-        guard let settings = store.selectedProject?.settings.preprocessing else { return [:] }
+        guard let settings = store.library.selectedProject?.settings.preprocessing else { return [:] }
         var values = Dictionary(uniqueKeysWithValues: PreprocessingSettings.geometryFields.map { ($0.id, settings[keyPath: $0.keyPath] ?? "") })
         values["distance"] = settings.earDistance ?? ""
         values["torso.mode"] = settings.torsoMode ?? "off"
@@ -454,20 +454,20 @@ struct ProjectInspectorView: View {
     }
 
     var acousticTorsoBinding: Binding<AcousticTorsoSettings> {
-        Binding(get: { store.selectedProject.map(AcousticTorsoSettings.effective) ?? AcousticTorsoSettings() },
+        Binding(get: { store.library.selectedProject.map(AcousticTorsoSettings.effective) ?? AcousticTorsoSettings() },
                 set: { value in store.updateSelectedProject { $0.settings.acousticTorso = value } })
     }
 
     var acousticGridStatusRequest: String {
-        guard let project = store.selectedProject,
+        guard let project = store.library.selectedProject,
               let data = try? JSONSerialization.data(withJSONObject: ["config": PipelineConfigWriter.mapping(project: project, environment: store.environment)], options: .sortedKeys) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }
 
     var torsoModeBinding: Binding<String> {
-        Binding(get: { store.selectedProject?.settings.preprocessing.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode") },
+        Binding(get: { store.library.selectedProject?.settings.preprocessing.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode") },
                 set: { value in
-                    headPreviewProjectID = store.selectedProjectID
+                    headPreviewProjectID = store.library.selectedProjectID
                     store.updateSelectedProject { $0.settings.preprocessing.torsoMode = value }
                 })
     }
@@ -475,9 +475,9 @@ struct ProjectInspectorView: View {
     func headShapeField(_ title: String, id: String) -> some View {
         let field = PreprocessingSettings.geometryFields.first { $0.id == id }!
         let binding = Binding<String>(
-            get: { store.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
+            get: { store.library.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
             set: { value in
-                headPreviewProjectID = store.selectedProjectID
+                headPreviewProjectID = store.library.selectedProjectID
                 store.updateSelectedProject { $0.settings.preprocessing[keyPath: field.keyPath] = value }
             }
         )
@@ -487,21 +487,21 @@ struct ProjectInspectorView: View {
 
     func optionalPreprocessingBinding(_ keyPath: WritableKeyPath<PreprocessingSettings, String?>) -> Binding<String> {
         Binding(
-            get: { store.selectedProject?.settings.preprocessing[keyPath: keyPath] ?? "" },
+            get: { store.library.selectedProject?.settings.preprocessing[keyPath: keyPath] ?? "" },
             set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: keyPath] = value.isEmpty ? nil : value } }
         )
     }
 
     func numcalcBinding(_ keyPath: WritableKeyPath<NumCalcSettings, String>) -> Binding<String> {
         Binding(
-            get: { store.selectedProject?.settings.numcalc[keyPath: keyPath] ?? "" },
+            get: { store.library.selectedProject?.settings.numcalc[keyPath: keyPath] ?? "" },
             set: { value in store.updateSelectedProject { $0.settings.numcalc[keyPath: keyPath] = value } }
         )
     }
 
     func numcalcBoolBinding(_ keyPath: WritableKeyPath<NumCalcSettings, Bool>) -> Binding<Bool> {
         Binding(
-            get: { store.selectedProject?.settings.numcalc[keyPath: keyPath] ?? true },
+            get: { store.library.selectedProject?.settings.numcalc[keyPath: keyPath] ?? true },
             set: { value in store.updateSelectedProject { $0.settings.numcalc[keyPath: keyPath] = value } }
         )
     }
@@ -510,7 +510,7 @@ struct ProjectInspectorView: View {
         Binding(
             get: {
                 let range = SettingsCatalog.range("mesh2hrtf.microphone_faces")
-                let value = Int(store.selectedProject?.settings.preprocessing.sourceAssignmentFaceCount ?? "") ?? Int(SettingsCatalog.text("preprocessing.source_assignment_face_count")) ?? range.lowerBound
+                let value = Int(store.library.selectedProject?.settings.preprocessing.sourceAssignmentFaceCount ?? "") ?? Int(SettingsCatalog.text("preprocessing.source_assignment_face_count")) ?? range.lowerBound
                 return min(max(value, range.lowerBound), range.upperBound)
             },
             set: { value in
@@ -526,7 +526,7 @@ struct ProjectInspectorView: View {
         Binding(
             get: {
                 let range = SettingsCatalog.range("mesh2hrtf.frequency_steps")
-                let value = Int(store.selectedProject?.settings.preprocessing.frequencyStepCount ?? "") ?? Int(SettingsCatalog.text("preprocessing.frequency_step_count")) ?? range.lowerBound
+                let value = Int(store.library.selectedProject?.settings.preprocessing.frequencyStepCount ?? "") ?? Int(SettingsCatalog.text("preprocessing.frequency_step_count")) ?? range.lowerBound
                 return min(max(value, range.lowerBound), range.upperBound)
             },
             set: { value in
@@ -539,7 +539,7 @@ struct ProjectInspectorView: View {
     }
 
     func postprocessingValue<T>(_ keyPath: WritableKeyPath<PostprocessingSettings, T>) -> Binding<T> {
-        Binding(get: { (store.selectedProject?.settings.postprocessing ?? PostprocessingSettings())[keyPath: keyPath] }, set: { value in
+        Binding(get: { (store.library.selectedProject?.settings.postprocessing ?? PostprocessingSettings())[keyPath: keyPath] }, set: { value in
             store.updateSelectedProject {
                 var settings = $0.settings.postprocessing ?? PostprocessingSettings()
                 settings[keyPath: keyPath] = value
@@ -550,7 +550,7 @@ struct ProjectInspectorView: View {
 
     var postprocessingOutputFolderBinding: Binding<String> {
         Binding(
-            get: { store.selectedProject?.settings.postprocessing?.outputFolder ?? "" },
+            get: { store.library.selectedProject?.settings.postprocessing?.outputFolder ?? "" },
             set: { value in
                 store.updateSelectedProject {
                     var settings = $0.settings.postprocessing ?? PostprocessingSettings()

@@ -3,7 +3,7 @@ import AppKit
 
 extension AppStore {
     func refreshGeometry() {
-        guard let project = selectedProject else { geometryValues = nil; return }
+        guard let project = library.selectedProject else { geometryValues = nil; return }
         let generation = UUID().uuidString
         geometryKey = generation
         Task { @MainActor in
@@ -21,7 +21,7 @@ extension AppStore {
         }
                 return (arguments, stamps)
             }.value
-            guard self.geometryKey == generation, self.selectedProject == project else { return }
+            guard self.geometryKey == generation, self.library.selectedProject == project else { return }
             self.applyGeometryDiscovery(project, arguments: discovered.0, stamps: discovered.1)
         }
     }
@@ -66,7 +66,7 @@ extension AppStore {
     }
 
     func editGeometry(ear: Bool, text: String, reset: Bool = false) {
-        guard let project = selectedProject, !selectedProjectIsRunning, !geometryEditing else { return }
+        guard let project = library.selectedProject, !selectedProjectIsRunning, !geometryEditing else { return }
         do {
             var desired: GeometryValues?
             if !reset {
@@ -76,7 +76,7 @@ extension AppStore {
                 desired = try current.atDistance(value)
             }
             let apply = { [weak self] in
-                guard let self, self.selectedProjectID == project.id else { return }
+                guard let self, self.library.selectedProjectID == project.id else { return }
                 self.updateSelectedProject { p in
                     p.settings.preprocessing.earDistance = desired.map { String($0.distance) }
                 }
@@ -99,13 +99,13 @@ extension AppStore {
                 self.geometryEditing = false
                 if result.success {
                     self.runner.failedStagesByProject[project.id]?.subtract([.preprocessing, .numcalc, .postprocessing])
-                    if let mesh = self.selectedMesh, !FileManager.default.fileExists(atPath: mesh.path) { self.viewer.resetViewer() }
+                    if let mesh = self.viewer.selectedMesh, !FileManager.default.fileExists(atPath: mesh.path) { self.viewer.resetViewer() }
                     apply()
                 }
-                self.appendLog(result.summary, for: project.id)
+                self.activity.append(result.summary, for: project.id)
                 self.refreshArtifacts()
             }
-        } catch { geometryMessage = error.localizedDescription; appendLog("Geometry: \(error.localizedDescription)") }
+        } catch { geometryMessage = error.localizedDescription; activity.append("Geometry: \(error.localizedDescription)") }
     }
 
     func inspectEarDistance(_ project: ProjectRecord) async throws -> GeometryValues {
@@ -133,8 +133,8 @@ extension AppStore {
                 let measured = try await inspectEarDistance(project)
                 let values = try measured.applying(project.settings.preprocessing)
                 try values.validate()
-                guard selectedProjectID == project.id, selectedProject == project else {
-                    appendLog("Project changed while measuring ear distance; start preprocessing again.", for: project.id)
+                guard library.selectedProjectID == project.id, library.selectedProject == project else {
+                    activity.append("Project changed while measuring ear distance; start preprocessing again.", for: project.id)
                     return
                 }
                 if HeadGeometrySettings.needsWarning(values.distance) {
@@ -152,7 +152,7 @@ extension AppStore {
                 ownsPreflightGuard = false
                 geometryEditing = false
                 runner.prepareAndRun(stage: .preprocessing, project: project)
-            } catch { appendLog("Could not measure ear distance: \(error.localizedDescription)", for: project.id) }
+            } catch { activity.append("Could not measure ear distance: \(error.localizedDescription)", for: project.id) }
         }
     }
 }

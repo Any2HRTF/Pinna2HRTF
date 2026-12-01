@@ -45,9 +45,9 @@ final class ViewerModel: ObservableObject {
     var isPlacingMicrophone: Bool { microphonePlacementSide != nil }
     var isCalculatingAutomaticMicrophone: Bool { !automaticMicrophoneProcesses.isEmpty }
 
-    private var selectedProjectID: UUID? { store?.selectedProjectID }
-    private var selectedProject: ProjectRecord? { store?.selectedProject }
-    private func log(_ text: String, for projectID: UUID? = nil) { store?.appendLog(text, for: projectID) }
+    private var selectedProjectID: UUID? { store?.library.selectedProjectID }
+    private var selectedProject: ProjectRecord? { store?.library.selectedProject }
+    private func log(_ text: String, for projectID: UUID? = nil) { store?.activity.append(text, for: projectID) }
 
     func forget(_ projectID: UUID) {
         viewerStateByProject[projectID] = nil

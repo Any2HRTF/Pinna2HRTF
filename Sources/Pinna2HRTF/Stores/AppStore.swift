@@ -53,7 +53,7 @@ final class AppStore: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.projectsChangePending = false
-            self.status.refreshSummaries(for: self.projects)
+            self.status.refreshSummaries(for: self.library.projects)
             self.refreshArtifacts()
             if self.viewer.selectedMesh == self.viewer.headPreviewURL { self.viewer.requestHeadPreview() }
         }
@@ -61,7 +61,7 @@ final class AppStore: ObservableObject {
 
     func selectionDidChange() {
         library.persist()
-        activity.select(selectedProject)
+        activity.select(library.selectedProject)
         refreshArtifacts(restoringViewer: true)
     }
 
@@ -69,97 +69,27 @@ final class AppStore: ObservableObject {
         status.refresh(restoringViewer: restoringViewer)
     }
 
-    var projects: [ProjectRecord] {
-        get { library.projects }
-        set { library.projects = newValue }
-    }
-    var folders: [ProjectFolder] {
-        get { library.folders }
-        set { library.folders = newValue }
-    }
-    var selectedProjectID: UUID? {
-        get { library.selectedProjectID }
-        set { library.selectedProjectID = newValue }
-    }
     var environment: EnvironmentConfig { AppPreferences.effectiveEnvironment(library.environment) }
-    var persistenceMessage: String? {
-        get { library.persistenceMessage }
-        set { library.persistenceMessage = newValue }
-    }
-    var registryRecoveryPresented: Bool {
-        get { library.registryRecoveryPresented }
-        set { library.registryRecoveryPresented = newValue }
-    }
-    var projectRevealToken: UUID { library.projectRevealToken }
-    var registryStore: ProjectRegistryStore { library.registryStore }
-    var packageURL: URL { library.packageURL }
-
-    var projectSummaries: [UUID: String] { status.projectSummaries }
     var artifacts: [Artifact] {
         guard let url = viewer.headPreviewURL else { return status.artifacts }
         return status.artifacts + [Artifact(title: "Head preview", url: url, cachedExists: true)]
     }
-    var isCheckingProjectFiles: Bool { status.isCheckingProjectFiles }
-    var stageStates: [Stage: StageState] { status.stageStates }
-    var selectedProjectStatus: ProjectStatusSnapshot? { status.status(for: selectedProject, environment: environment) }
+    var selectedProjectStatus: ProjectStatusSnapshot? { status.status(for: library.selectedProject, environment: environment) }
     var selectedValidationIssues: [(id: String, message: String)] { selectedProjectStatus?.issues ?? [] }
 
-    var runningProcesses: [UUID: Process] { runner.runningProcesses }
-    var runningStages: [UUID: Stage] { runner.runningStages }
-    var hasOutputOperations: Bool { runner.hasOutputOperations }
-
-    var logText: String { activity.text }
-    var liveLogStatusByProject: [UUID: String] { activity.liveStatusByProject }
-    var selectedTechnicalLogURL: URL? { activity.selectedTechnicalLogURL }
-
-    var selectedPressure: URL? { viewer.selectedPressure }
-    var selectedMesh: URL? { viewer.selectedMesh }
-    var selectedImage: NSImage? { viewer.selectedImage }
-    var selectedScene: SCNScene { viewer.selectedScene }
-    var microphonePlacementSide: EarSide? { viewer.microphonePlacementSide }
-    var pendingMicrophonePosition: ManualMicrophonePosition? { viewer.pendingMicrophonePosition }
-    var microphonePlacementError: String? {
-        get { viewer.microphonePlacementError }
-        set { viewer.microphonePlacementError = newValue }
-    }
-    var isPlacingMicrophone: Bool { viewer.isPlacingMicrophone }
-    var isCalculatingAutomaticMicrophone: Bool { viewer.isCalculatingAutomaticMicrophone }
-
-    func persist() { library.persist() }
-    func recoverProjectRegistry() { library.recoverProjectRegistry() }
-    @discardableResult func createFolder(named name: String) -> UUID { library.createFolder(named: name) }
-    func renameFolder(_ id: UUID, to name: String) { library.renameFolder(id, to: name) }
-    func removeFolder(_ id: UUID) { library.removeFolder(id) }
-    func moveProject(_ id: UUID, toFolder folderID: UUID?, before destinationID: UUID? = nil) {
-        library.moveProject(id, toFolder: folderID, before: destinationID)
-    }
-    func revealSelectedProject() { library.revealSelectedProject() }
     func showSelectedProjectInFinder() {
-        guard let project = selectedProject, !project.saveLocation.isEmpty else { return }
+        guard let project = library.selectedProject, !project.saveLocation.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.saveLocation, isDirectory: true)])
     }
 
-    func openArtifact(_ artifact: Artifact) { viewer.openArtifact(artifact) }
-    func resetSelectedMeshView() { viewer.resetSelectedMeshView() }
-    func updateCameraPosition(_ position: SCNVector3, target: SCNVector3, orientation: SCNQuaternion) {
-        viewer.updateCameraPosition(position, target: target, orientation: orientation)
-    }
-    func beginMicrophonePlacement(_ side: EarSide) { viewer.beginMicrophonePlacement(side) }
-    func previewMicrophonePosition(_ position: SCNVector3) { viewer.previewMicrophonePosition(position) }
-    func completeMicrophonePlacement() { viewer.completeMicrophonePlacement() }
-    func cancelMicrophonePlacement() { viewer.cancelMicrophonePlacement() }
-    func useAutomaticMicrophonePosition(_ side: EarSide) { viewer.useAutomaticMicrophonePosition(side) }
-
-    func stopRunningProcess() { if let id = selectedProjectID { runner.stop(id) } }
+    func stopRunningProcess() { if let id = library.selectedProjectID { runner.stop(id) } }
     func stopAllRunningProcesses(completion: @escaping @MainActor () -> Void) {
         viewer.headPreviewTask?.cancel()
         runner.stopAll(completion: completion)
     }
 
-    func appendLog(_ text: String, for projectID: UUID? = nil) { activity.append(text, for: projectID) }
-    func clearSelectedProjectLog() { activity.clearSelected() }
     func openTechnicalLog() {
-        guard let url = selectedTechnicalLogURL, FileManager.default.fileExists(atPath: url.path) else { return }
+        guard let url = activity.selectedTechnicalLogURL, FileManager.default.fileExists(atPath: url.path) else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -168,11 +98,8 @@ final class AppStore: ObservableObject {
         ProcessLauncher.shared.terminateAll()
     }
 
-    var selectedProject: ProjectRecord? { library.selectedProject }
-    var selectedProjectIndex: Int? { library.selectedProjectIndex }
-
     var selectedProjectIsRunning: Bool {
-        guard let id = selectedProjectID else { return false }
+        guard let id = library.selectedProjectID else { return false }
         return runner.isBusy(id)
             || meshEditorRequest?.projectID == id
             || ppmFittingRequest?.projectID == id
@@ -180,13 +107,13 @@ final class AppStore: ObservableObject {
     }
 
     var inferenceResourceURL: URL {
-        packageURL.appendingPathComponent("HRTFCalculation/Inference/resources")
+        library.packageURL.appendingPathComponent("HRTFCalculation/Inference/resources")
     }
 
     var modelOptions: [String] {
         let available = Set(resourceOptions(extensions: ["yaml", "yml"]).map(Self.modelName))
         var options = ["1 Views", "3 Views", "9 Views", "25 Views"].filter { available.contains($0) }
-        if AppPreferences.developerModel != nil || selectedModelName(for: selectedProject) == Self.customModelName {
+        if AppPreferences.developerModel != nil || selectedModelName(for: library.selectedProject) == Self.customModelName {
             options.append(Self.customModelName)
         }
         return options
@@ -197,8 +124,8 @@ final class AppStore: ObservableObject {
     }
 
     func setStageOutcomes(_ stages: [Stage], for id: UUID, to outcome: StageState) {
-        guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
-        var project = projects[index]
+        guard let index = library.projects.firstIndex(where: { $0.id == id }) else { return }
+        var project = library.projects[index]
         var outcomes = project.stageOutcomes ?? [:]
         var failed = runner.failedStagesByProject[id, default: []]
         for stage in stages {
@@ -208,24 +135,24 @@ final class AppStore: ObservableObject {
         project.stageOutcomes = outcomes
         library.projects[index] = project
         runner.failedStagesByProject[id] = failed
-        persist()
+        library.persist()
     }
 
     func mutateProject(_ id: UUID, _ update: (inout ProjectRecord) -> Void) {
-        guard let index = projects.firstIndex(where: { $0.id == id }) else { return }
-        var project = projects[index]
+        guard let index = library.projects.firstIndex(where: { $0.id == id }) else { return }
+        var project = library.projects[index]
         update(&project)
         library.projects[index] = project
-        persist()
+        library.persist()
     }
 
     func updateSelectedProject(_ update: (inout ProjectRecord) -> Void) {
-        guard let index = selectedProjectIndex, !selectedProjectIsRunning else { return }
-        var project = projects[index]
+        guard let index = library.selectedProjectIndex, !selectedProjectIsRunning else { return }
+        var project = library.projects[index]
         update(&project)
-        guard project != projects[index] else { return }
+        guard project != library.projects[index] else { return }
         library.projects[index] = project
-        persist()
+        library.persist()
     }
 
     func environmentPreferencesDidChange() {
@@ -268,7 +195,7 @@ final class AppStore: ObservableObject {
     }
 
     func clearStaleMicrophonePositions(for projectID: UUID) {
-        guard let project = projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = library.projects.first(where: { $0.id == projectID }) else { return }
         var updated = project
         for side in EarSide.allCases {
             guard ArtifactScanner.manualMicrophonePosition(for: project, side: side) != nil,
@@ -281,7 +208,7 @@ final class AppStore: ObservableObject {
         }
         if updated != project {
             mutateProject(projectID) { $0 = updated }
-            appendLog("Previous microphone positions cleared.", for: projectID)
+            activity.append("Previous microphone positions cleared.", for: projectID)
         }
     }
 
@@ -292,7 +219,7 @@ final class AppStore: ObservableObject {
     }
 
     func duplicateSelectedProject() {
-        guard let project = selectedProject, !selectedProjectIsRunning,
+        guard let project = library.selectedProject, !selectedProjectIsRunning,
               meshEditorRequest == nil, ppmFittingRequest == nil,
               projectDuplicationRequest == nil else { return }
         projectDuplicationRequest = library.duplicateSuggestion(for: project)
@@ -316,8 +243,8 @@ final class AppStore: ObservableObject {
 
     func importProject(from folder: URL) {
         if showExistingProject(at: folder) { return }
-        let index = projects.count + 1
-        let root = packageURL
+        let index = library.projects.count + 1
+        let root = library.packageURL
         Task { @MainActor in
             do {
                 let imported = try await Task.detached(priority: .userInitiated) {
@@ -326,8 +253,8 @@ final class AppStore: ObservableObject {
                 if showExistingProject(at: folder) { return }
                 runner.failedStagesByProject[imported.project.id] = []
                 library.add(imported.project)
-                appendLog("Imported. Checking project files…")
-                if let note = imported.note { appendLog(note) }
+                activity.append("Imported. Checking project files…")
+                if let note = imported.note { activity.append(note) }
             } catch {
                 library.persistenceMessage = "Project import failed. Files were kept unchanged. \(error.localizedDescription)"
             }
@@ -336,26 +263,26 @@ final class AppStore: ObservableObject {
 
     private func showExistingProject(at folder: URL) -> Bool {
         guard let existing = library.existingProject(at: folder) else { return false }
-        selectedProjectID = existing.id
-        revealSelectedProject()
-        appendLog("This project is already in the list.")
+        library.selectedProjectID = existing.id
+        library.revealSelectedProject()
+        activity.append("This project is already in the list.")
         return true
     }
 
     func canRemoveProject(_ id: UUID) -> Bool {
-        projects.contains { $0.id == id }
+        library.projects.contains { $0.id == id }
             && !runner.isBusy(id)
             && meshEditorRequest?.projectID != id
             && ppmFittingRequest?.projectID != id
             && !library.projectsBeingRemoved.contains(id)
     }
-    var canRemoveSelectedProject: Bool { selectedProjectID.map(canRemoveProject) ?? false }
+    var canRemoveSelectedProject: Bool { library.selectedProjectID.map(canRemoveProject) ?? false }
 
     func removeSelectedProject() {
-        guard let project = selectedProject else { return }
+        guard let project = library.selectedProject else { return }
         let projectID = project.id
         guard canRemoveProject(projectID) else {
-            appendLog("Close the ear editor or wait for running tasks and output checks before removing this project.")
+            activity.append("Close the ear editor or wait for running tasks and output checks before removing this project.")
             return
         }
 
@@ -421,7 +348,7 @@ final class AppStore: ObservableObject {
     }
 
     func offerSettingsReload(for projectID: UUID) {
-        guard let project = projects.first(where: { $0.id == projectID }) else { return }
+        guard let project = library.projects.first(where: { $0.id == projectID }) else { return }
         let alert = NSAlert()
         alert.messageText = "The settings for “\(project.name)” changed on disk."
         alert.informativeText = "Reload them to continue. Changes made here since they were loaded are replaced."
@@ -433,12 +360,12 @@ final class AppStore: ObservableObject {
     }
 
     func reloadProjectSettings(_ projectID: UUID) {
-        guard let project = projects.first(where: { $0.id == projectID }), !runner.isBusy(projectID) else {
-            appendLog("Wait for the running task to finish, then reload the project settings.", for: projectID)
+        guard let project = library.projects.first(where: { $0.id == projectID }), !runner.isBusy(projectID) else {
+            activity.append("Wait for the running task to finish, then reload the project settings.", for: projectID)
             return
         }
         let folder = URL(fileURLWithPath: project.saveLocation, isDirectory: true)
-        let root = packageURL
+        let root = library.packageURL
         Task { @MainActor in
             do {
                 let reloaded = try await Task.detached(priority: .userInitiated) {
@@ -455,9 +382,9 @@ final class AppStore: ObservableObject {
                 }.value
                 guard !runner.isBusy(projectID) else { return }
                 mutateProject(projectID) { $0 = reloaded }
-                appendLog("Reloaded project settings.", for: projectID)
+                activity.append("Reloaded project settings.", for: projectID)
             } catch {
-                appendLog("Could not reload project settings: \(error.localizedDescription)", for: projectID)
+                activity.append("Could not reload project settings: \(error.localizedDescription)", for: projectID)
             }
         }
     }
@@ -472,7 +399,7 @@ final class AppStore: ObservableObject {
 
     func beginScanAlignment() {
         guard meshEditorRequest == nil else { editorRevealRequest = UUID(); return }
-        guard let project = selectedProject, !selectedProjectIsRunning else { return }
+        guard let project = library.selectedProject, !selectedProjectIsRunning else { return }
         let destination = URL(fileURLWithPath: project.saveLocation).appendingPathComponent("MeshEdits/AlignedScan.ply")
         var source = project.scanPreparation.originalScanPath ?? project.scanPreparation.scanPath
         if !source.isEmpty, Self.samePath(source, destination.path) {
@@ -531,7 +458,7 @@ final class AppStore: ObservableObject {
 
     func beginEarEditing(_ side: EarSide) {
         guard meshEditorRequest == nil else { editorRevealRequest = UUID(); return }
-        guard let project = selectedProject, !selectedProjectIsRunning else { return }
+        guard let project = library.selectedProject, !selectedProjectIsRunning else { return }
         guard !project.saveLocation.isEmpty else { meshEditorError = "Choose a save location first."; return }
         if let conflict = outputLocationConflict(for: project) { meshEditorError = conflict; return }
         if !project.scanPreparation.enabled {
@@ -566,7 +493,7 @@ final class AppStore: ObservableObject {
 
     func beginManualPPMFitting(_ side: EarSide) {
         guard ppmFittingRequest == nil else { editorRevealRequest = UUID(); return }
-        guard let project = selectedProject, !selectedProjectIsRunning else { return }
+        guard let project = library.selectedProject, !selectedProjectIsRunning else { return }
         guard !project.saveLocation.isEmpty else {
             ppmFittingError = "Choose a project save location first."; return
         }
@@ -605,12 +532,12 @@ final class AppStore: ObservableObject {
     }
 
     func finishManualPPMFitting(_ request: PPMFittingRequest, templateBlendPath: String) {
-        guard let index = projects.firstIndex(where: { $0.id == request.projectID }) else { return }
-        guard let source = ArtifactScanner.sourceEar(for: projects[index], side: request.side),
+        guard let index = library.projects.firstIndex(where: { $0.id == request.projectID }) else { return }
+        guard let source = ArtifactScanner.sourceEar(for: library.projects[index], side: request.side),
               ArtifactScanner.meshIdentity(source) == request.sourceIdentity else {
             ppmFittingError = "The source ear changed before the fit could be saved. Reopen the fitting workspace for the current mesh."; return
         }
-        var project = projects[index]
+        var project = library.projects[index]
         var fitting = project.settings.manualPPMFitting
         fitting.setFit(meshPath: request.destinationMesh.path,
                        parametersPath: request.destinationParameters.path,
@@ -626,13 +553,13 @@ final class AppStore: ObservableObject {
         library.projects[index] = project
         runner.recordEditorOutputs(for: project, urls: [request.destinationMesh, request.destinationParameters,
             request.destinationBlend] + (templateBlendPath.isEmpty ? [] : [URL(fileURLWithPath: templateBlendPath)]))
-        persist()
-        appendLog("Saved the manual \(request.side.rawValue) PPM fit. Preprocessing will use it until the source ear changes.", for: request.projectID)
+        library.persist()
+        activity.append("Saved the manual \(request.side.rawValue) PPM fit. Preprocessing will use it until the source ear changes.", for: request.projectID)
     }
 
     func finishMeshEditing(_ request: MeshEditorRequest) {
-        guard let index = projects.firstIndex(where: { $0.id == request.projectID }) else { return }
-        var project = projects[index]
+        guard let index = library.projects.firstIndex(where: { $0.id == request.projectID }) else { return }
+        var project = library.projects[index]
         var scan = project.scanPreparation
         if let side = request.side {
             scan.setEarEdit(request.destination.path, side: side)
@@ -652,40 +579,40 @@ final class AppStore: ObservableObject {
         library.projects[index] = project
         let resetStages = request.isAlignment ? Stage.allCases : Stage.allCases.filter { $0 != .scanPreparation }
         setStageOutcomes(resetStages, for: request.projectID, to: .ready)
-        appendLog("Saved \(request.isAlignment ? "Frankfurt-aligned scan" : "reviewed ear"): \(request.destination.lastPathComponent)", for: request.projectID)
+        activity.append("Saved \(request.isAlignment ? "Frankfurt-aligned scan" : "reviewed ear"): \(request.destination.lastPathComponent)", for: request.projectID)
         viewer.openMesh(request.destination, resetCamera: true)
     }
 
     var nextStage: Stage? {
-        guard let project = selectedProject else { return nil }
+        guard let project = library.selectedProject else { return nil }
         return Stage.allCases.filter { ($0 != .scanPreparation || project.scanPreparation.enabled) && ($0 != .inference || project.settings.inference.usePredictionsForPreprocessing) }.first {
             ($0 == .preprocessing && preprocessingNeedsRerun(for: project)) || [.failed, .stopped].contains(project.stageOutcomes?[$0.rawValue] ?? .ready) || !(selectedProjectStatus?.completed.contains($0) ?? false)
         }
     }
 
     func stageBlocked(_ stage: Stage) -> Bool {
-        guard let project = selectedProject else { return false }
+        guard let project = library.selectedProject else { return false }
         return stage == .preprocessing && project.settings.inference.usePredictionsForPreprocessing && !(selectedProjectStatus?.completed.contains(.inference) ?? false)
     }
 
     func canRun(stage: Stage) -> Bool { runUnavailableReason(stage: stage) == nil }
 
     func runUnavailableReason(stage: Stage) -> String? {
-        guard let project = selectedProject else { return "Select a project first." }
+        guard let project = library.selectedProject else { return "Select a project first." }
         if meshEditorRequest != nil || ppmFittingRequest != nil { return "Finish editing before running the pipeline." }
         if selectedProjectIsRunning { return runner.stoppingProjects.contains(project.id) ? "Waiting for the task to stop." : "Wait for the current task and output checks to finish." }
-        if stage == .preprocessing && isPlacingMicrophone { return "Finish microphone placement first." }
-        guard let status = selectedProjectStatus, !isCheckingProjectFiles else { return "Checking project files…" }
-        return status.unavailableReasons[stage]
+        if stage == .preprocessing && viewer.isPlacingMicrophone { return "Finish microphone placement first." }
+        guard let snapshot = selectedProjectStatus, !status.isCheckingProjectFiles else { return "Checking project files…" }
+        return snapshot.unavailableReasons[stage]
     }
 
     func stageUnavailableReason(_ stage: Stage, project: ProjectRecord) -> String? {
         ProjectStatusSnapshot.unavailableReason(stage, project: project, environment: environment,
-                                               projects: projects, placingMicrophone: isPlacingMicrophone)
+                                               projects: library.projects, placingMicrophone: viewer.isPlacingMicrophone)
     }
 
     func outputLocationConflict(for project: ProjectRecord) -> String? {
-        ProjectStatusSnapshot.outputLocationConflict(for: project, projects: projects)
+        ProjectStatusSnapshot.outputLocationConflict(for: project, projects: library.projects)
     }
 
     func preprocessingNeedsRerun(for project: ProjectRecord) -> Bool {
@@ -693,12 +620,12 @@ final class AppStore: ObservableObject {
     }
 
     func run(stage: Stage) {
-        guard let project = selectedProject else {
-            appendLog("Create or select a project before running.")
+        guard let project = library.selectedProject else {
+            activity.append("Create or select a project before running.")
             return
         }
         guard !runner.isBusy(project.id) else {
-            appendLog("A task is already running.")
+            activity.append("A task is already running.")
             return
         }
         if [.numcalc, .postprocessing].contains(stage), preprocessingNeedsRerun(for: project) {
@@ -706,19 +633,19 @@ final class AppStore: ObservableObject {
             return
         }
         guard !stageBlocked(stage) else {
-            appendLog("Run Mesh2PPM first.")
+            activity.append("Run Mesh2PPM first.")
             return
         }
-        if stage == .preprocessing, isPlacingMicrophone {
-            appendLog("Finish microphone placement first.")
+        if stage == .preprocessing, viewer.isPlacingMicrophone {
+            activity.append("Finish microphone placement first.")
             return
         }
         guard (!project.pipelineLeftEar.isEmpty || !project.pipelineRightEar.isEmpty), !project.saveLocation.isEmpty else {
-            appendLog("Select an ear mesh and save location first.")
+            activity.append("Select an ear mesh and save location first.")
             return
         }
         if let reason = stageUnavailableReason(stage, project: project) {
-            appendLog(reason)
+            activity.append(reason)
             return
         }
         if stage == .preprocessing { checkEarDistanceAndRun(project); return }
@@ -726,10 +653,10 @@ final class AppStore: ObservableObject {
     }
 
     func confirmResetSelectedProjectOutputs() {
-        guard selectedProject != nil, !selectedProjectIsRunning else { return }
-        let projectID = selectedProjectID
+        guard library.selectedProject != nil, !selectedProjectIsRunning else { return }
+        let projectID = library.selectedProjectID
         confirmResetOutputs { [self] in
-            guard selectedProjectID == projectID, !selectedProjectIsRunning else { return }
+            guard library.selectedProjectID == projectID, !selectedProjectIsRunning else { return }
             resetSelectedProjectOutputs()
         }
     }
@@ -758,15 +685,15 @@ final class AppStore: ObservableObject {
     }
 
     func resetSelectedProjectOutputs(completion: ((Bool) -> Void)? = nil) {
-        guard let project = selectedProject else { return }
+        guard let project = library.selectedProject else { return }
         guard !selectedProjectIsRunning else {
-            appendLog("Stop the running pipeline before resetting outputs.")
+            activity.append("Stop the running pipeline before resetting outputs.")
             return
         }
         do {
             let outputs = try runner.outputsFor(project, resettingOutputs: true)
             runner.beginOutputOperation(project.id)
-            if isPlacingMicrophone { viewer.cancelMicrophonePlacement() }
+            if viewer.isPlacingMicrophone { viewer.cancelMicrophonePlacement() }
             Task { @MainActor in
                 let result = await Task.detached(priority: .userInitiated) { outputs.reset() }.value
                 runner.endOutputOperation(project.id)
@@ -775,15 +702,15 @@ final class AppStore: ObservableObject {
                     record.reconcileAfterOutputReset()
                     if result.success { record.stageOutcomes = nil }
                 }
-                if selectedProjectID == project.id {
+                if library.selectedProjectID == project.id {
                     viewer.resetViewer()
                     refreshArtifacts()
                 }
-                appendLog(result.summary, for: project.id)
+                activity.append(result.summary, for: project.id)
                 completion?(result.success)
             }
         } catch {
-            appendLog("Could not reset outputs: \(error.localizedDescription)", for: project.id)
+            activity.append("Could not reset outputs: \(error.localizedDescription)", for: project.id)
             completion?(false)
         }
     }

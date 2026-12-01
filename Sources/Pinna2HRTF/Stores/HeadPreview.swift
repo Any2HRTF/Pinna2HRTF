@@ -4,12 +4,12 @@ import AppKit
 
 extension ViewerModel {
     var headPreviewURL: URL? {
-        guard let id = store?.selectedProjectID else { return nil }
+        guard let id = store?.library.selectedProjectID else { return nil }
         return Defaults.appDataURL.appendingPathComponent("Cache/Head Preview/\(id.uuidString)/head.stl")
     }
 
     func requestHeadPreview(resetCamera: Bool = false) {
-        guard let store, let project = store.selectedProject, let identity = headPreviewURL, !isPlacingMicrophone else { return }
+        guard let store, let project = store.library.selectedProject, let identity = headPreviewURL, !isPlacingMicrophone else { return }
         let previous = selectedMesh == identity
         let camera = resetCamera ? nil : previous ? selectedCameraState : headPreviewCache[project.id]?.camera
         let values = ProjectValidation.formValues(for: project)
@@ -68,7 +68,7 @@ extension ViewerModel {
                     return scene
                 }
             }.value
-            guard let self, !Task.isCancelled, self.meshLoadID == loadID, self.store?.selectedProjectID == project.id, self.selectedMesh == identity else { return }
+            guard let self, !Task.isCancelled, self.meshLoadID == loadID, self.store?.library.selectedProjectID == project.id, self.selectedMesh == identity else { return }
             self.headPreviewPendingKey = nil
             switch result {
             case .success(let loaded):

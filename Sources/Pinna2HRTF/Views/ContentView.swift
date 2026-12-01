@@ -10,7 +10,7 @@ struct ContentView: View {
     var body: some View {
         workspace
         .disabled(store.projectDuplicationRequest != nil)
-        .navigationTitle(store.selectedProject?.name ?? "Pinna2HRTF")
+        .navigationTitle(store.library.selectedProject?.name ?? "Pinna2HRTF")
         .toolbar(id: "main") {
             ToolbarItem(id: "activity", placement: .primaryAction) {
                 Button {
@@ -32,11 +32,11 @@ struct ContentView: View {
                 .help(inspectorPresented ? "Hide Inspector" : "Show Inspector")
             }
         }
-        .alert("Restore the project list?", isPresented: $store.registryRecoveryPresented) {
-            Button("Restore") { store.recoverProjectRegistry() }
+        .alert("Restore the project list?", isPresented: Binding(get: { store.library.registryRecoveryPresented }, set: { store.library.registryRecoveryPresented = $0 })) {
+            Button("Restore") { store.library.recoverProjectRegistry() }
             Button("Keep Original", role: .cancel) {}
         } message: {
-            Text(store.registryStore.recoveryMessage ?? store.persistenceMessage ?? "The original file is kept.")
+            Text(store.library.registryStore.recoveryMessage ?? store.library.persistenceMessage ?? "The original file is kept.")
         }
         .onChange(of: store.workflowRevealRequest) { _ in inspectorPresented = true }
         .sheet(item: $store.projectDuplicationRequest) { request in
@@ -101,8 +101,8 @@ struct ContentView: View {
     }
 
     var commandContext: PipelineCommandContext {
-        let selectedProject = store.selectedProject
-        let selectedProjectIsRunning = selectedProject.map { store.runningProcesses[$0.id] != nil } ?? false
+        let selectedProject = store.library.selectedProject
+        let selectedProjectIsRunning = selectedProject.map { store.runner.runningProcesses[$0.id] != nil } ?? false
         return PipelineCommandContext(
             canRemoveProject: store.canRemoveSelectedProject,
             canDuplicateProject: selectedProject != nil && !store.selectedProjectIsRunning,
@@ -114,10 +114,10 @@ struct ContentView: View {
             canStopProject: selectedProjectIsRunning,
             canResetProject: selectedProject != nil && !store.selectedProjectIsRunning,
             artifacts: store.artifacts.filter(\.exists),
-            selectedArtifactURL: store.selectedMesh,
-            canPreview: selectedProject != nil && !store.isPlacingMicrophone,
+            selectedArtifactURL: store.viewer.selectedMesh,
+            canPreview: selectedProject != nil && !store.viewer.isPlacingMicrophone,
             canPlaceMicrophone: { side in
-                !store.selectedProjectIsRunning && !store.isPlacingMicrophone && (store.selectedProjectStatus?.pipelineSides.contains(side) ?? false)
+                !store.selectedProjectIsRunning && !store.viewer.isPlacingMicrophone && (store.selectedProjectStatus?.pipelineSides.contains(side) ?? false)
             },
             isLogExpanded: logExpanded,
             isInspectorPresented: inspectorPresented,
@@ -129,7 +129,7 @@ struct ContentView: View {
             removeFolder: {
                 guard let id = selectedFolderID else { return }
                 selectedFolderID = nil
-                store.removeFolder(id)
+                store.library.removeFolder(id)
             },
             showProjectInFinder: { store.showSelectedProjectInFinder() },
             runNextStage: { store.performWorkflowAction() },
@@ -137,8 +137,8 @@ struct ContentView: View {
             stopProject: { store.stopRunningProcess() },
             resetProject: { store.confirmResetSelectedProjectOutputs() },
             refreshArtifacts: { store.refreshArtifacts() },
-            openArtifact: { store.openArtifact($0) },
-            placeMicrophone: { store.beginMicrophonePlacement($0) },
+            openArtifact: { store.viewer.openArtifact($0) },
+            placeMicrophone: { store.viewer.beginMicrophonePlacement($0) },
             toggleLog: { withAnimation { logExpanded.toggle() } },
             toggleInspector: { withAnimation { inspectorPresented.toggle() } }
         )
@@ -149,7 +149,7 @@ private struct RunToolbarButton: View {
     @ObservedObject var store: AppStore
     let canRun: Bool
 
-    private var running: Bool { store.selectedProjectID.flatMap { store.runningProcesses[$0] } != nil }
+    private var running: Bool { store.library.selectedProjectID.flatMap { store.runner.runningProcesses[$0] } != nil }
 
     var body: some View {
         Button {

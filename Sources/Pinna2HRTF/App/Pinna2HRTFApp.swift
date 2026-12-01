@@ -45,7 +45,7 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
-        if store.hasOutputOperations || store.geometryEditing || store.projectDuplicationRequest != nil {
+        if store.runner.hasOutputOperations || store.geometryEditing || store.projectDuplicationRequest != nil {
             let alert = NSAlert(); alert.messageText = "Project files are being updated."
             alert.informativeText = "Quit after the operation finishes."; alert.addButton(withTitle: "OK"); alert.runModal()
             return .terminateCancel
@@ -75,7 +75,7 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         EditorWindowController.discardAll()
-        guard !store.runningProcesses.isEmpty || store.isCalculatingAutomaticMicrophone else { return .terminateNow }
+        guard !store.runner.runningProcesses.isEmpty || store.viewer.isCalculatingAutomaticMicrophone else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Quit while a task is running?"
         alert.informativeText = "The task stops and its outputs may be incomplete."

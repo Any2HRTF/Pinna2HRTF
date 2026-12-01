@@ -38,7 +38,7 @@ final class ProjectStatusController: ObservableObject {
 
         let pending = projects.filter { summarizedProjects[$0.id] != $0 }
         guard !pending.isEmpty else { return }
-        let selectedID = store?.selectedProjectID
+        let selectedID = store?.library.selectedProjectID
         let ordered = pending.filter { $0.id != selectedID } + pending.filter { $0.id == selectedID }
         let progress = Progress(totalUnitCount: Int64(ordered.count))
         summaryProgress = progress
@@ -49,7 +49,7 @@ final class ProjectStatusController: ObservableObject {
                 let summary = ProjectStatusSnapshot.loadSummary(for: project, inspection: inspection)
                 Task { @MainActor [weak self] in
                     guard let self, !progress.isCancelled,
-                          self.store?.projects.first(where: { $0.id == project.id }) == project,
+                          self.store?.library.projects.first(where: { $0.id == project.id }) == project,
                           self.summarizedProjects[project.id] != project else { return }
                     self.applySummary(summary, for: project)
                 }
@@ -67,7 +67,7 @@ final class ProjectStatusController: ObservableObject {
         let refreshID = UUID()
         self.refreshID = refreshID
         let viewer = store.viewer
-        guard let project = store.selectedProject else {
+        guard let project = store.library.selectedProject else {
             artifacts = []
             projectStatus = nil
             isCheckingProjectFiles = false
@@ -82,7 +82,7 @@ final class ProjectStatusController: ObservableObject {
         }
         let initialViewerLoadID = viewer.meshLoadID
         let currentEnvironment = store.environment
-        let currentProjects = store.projects
+        let currentProjects = store.library.projects
         isCheckingProjectFiles = true
         let solverQueue = solverRefreshQueue
         let workItem = DispatchWorkItem { [weak self] in
@@ -119,7 +119,7 @@ final class ProjectStatusController: ObservableObject {
     }
 
     private func isCurrent(_ id: UUID, project: ProjectRecord, environment: EnvironmentConfig) -> Bool {
-        refreshID == id && store?.selectedProject == project && store?.environment == environment
+        refreshID == id && store?.library.selectedProject == project && store?.environment == environment
     }
 
     private func apply(_ status: ProjectStatusSnapshot) {

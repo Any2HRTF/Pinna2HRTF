@@ -23,7 +23,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
     var runningProcesses: [UUID: Process] { runs.mapValues(\.process) }
     var runningStages: [UUID: Stage] { runs.mapValues(\.stage) }
 
-    private func log(_ text: String, for projectID: UUID? = nil) { store?.appendLog(text, for: projectID) }
+    private func log(_ text: String, for projectID: UUID? = nil) { store?.activity.append(text, for: projectID) }
     private var activity: ActivityLog? { store?.activity }
 
     func beginOutputOperation(_ id: UUID) { outputOperationCounts[id, default: 0] += 1 }
@@ -48,7 +48,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
     func outputsFor(_ project: ProjectRecord, resettingOutputs: Bool = false) throws -> GeneratedOutputManifest {
         guard let store else { throw GeneratedOutputManifest.Failure.invalidRoot }
         guard !project.saveLocation.isEmpty else { throw GeneratedOutputManifest.Failure.invalidRoot }
-        let projects = store.projects
+        let projects = store.library.projects
         let root = ProjectLibrary.realPath(project.saveLocation)
         for other in projects where other.id != project.id && !other.saveLocation.isEmpty {
             let otherRoot = ProjectLibrary.realPath(other.saveLocation)
@@ -87,7 +87,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
                     try PipelineConfigWriter.prepare(project: project, environment: environment, stage: stage)
                 }.value
                 endOutputOperation(project.id)
-                guard store?.projects.contains(where: { $0.id == project.id }) == true else { return }
+                guard store?.library.projects.contains(where: { $0.id == project.id }) == true else { return }
                 store?.mutateProject(project.id) { $0.settingsRevision = settings.revision }
                 startProcess(stage: stage, project: project, configURL: settings.url, environment: environment)
             } catch {
@@ -202,7 +202,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         beginOutputOperation(project.id)
         runs[project.id] = nil
         activity?.liveStatusByProject[project.id] = "Checking outputs · \(stage.title)"
-        let stopped = stoppingProjects.contains(project.id) || store.projects.first(where: { $0.id == project.id })?.stageOutcomes?[stage.rawValue] == .stopped
+        let stopped = stoppingProjects.contains(project.id) || store.library.projects.first(where: { $0.id == project.id })?.stageOutcomes?[stage.rawValue] == .stopped
         var outcome: StageState = stopped ? .stopped : .failed
         var validationError: String?
         if status == 0 && !stopped {
