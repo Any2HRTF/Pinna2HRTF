@@ -45,10 +45,9 @@ public partial class MainWindow : Window
     const double MicrophoneMarkerRadiusMeshUnits = 0.5;
     readonly ObservableCollection<ProjectRecord> projects = [];
     readonly ObservableCollection<Artifact> artifacts = [];
-    sealed record PipelineRun(Process Process, Stage Stage, PipelineLogCapture? Capture)
+    sealed record PipelineRun(OwnedProcess Owned, Stage Stage, PipelineLogCapture? Capture)
     {
         public GeneratedOutputManifest? Outputs { get; set; }
-        public OwnedProcess? Owned { get; init; }
         public IDisposable? Reservation { get; init; }
         public bool StopRequested { get; set; }
     }
@@ -63,7 +62,6 @@ public partial class MainWindow : Window
     readonly ActivityCounter outputScans = new();
     readonly Dictionary<Guid, DateTime> lastOutputScan = [];
     readonly Dictionary<Guid, string> projectLogs = [];
-    readonly Dictionary<Guid, string> legacyProjectLogs = [];
     readonly Dictionary<Guid, string> technicalLogPaths = [];
     readonly Dictionary<Guid, Dictionary<string, int>> projectLogKeyIndices = [];
     readonly HashSet<Guid> projectsBeingRemoved = [];
@@ -74,6 +72,7 @@ public partial class MainWindow : Window
     readonly Microsoft.UI.Dispatching.DispatcherQueueTimer statusTimer;
     readonly Dictionary<string, Control> settingControls = [];
     readonly Dictionary<string, TextSetting> textSettings = [];
+    Dictionary<string, FlagSetting> flagSettings = [];
     bool workspaceReady;
     readonly List<Expander> settingSections = [];
     readonly List<Element3D> sceneLights = [];
@@ -92,7 +91,6 @@ public partial class MainWindow : Window
     string registryPath = "";
     string viewerStatePath = "";
     string uiStatePath = "";
-    string logsPath = "";
     double projectsExpandedWidth = 280;
     double liveLogExpandedHeight = 170;
     double settingsExpandedWidth = 390;
@@ -263,7 +261,7 @@ public partial class MainWindow : Window
         var hwnd = WindowNative.GetWindowHandle(this);
         var id = Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(id);
-        appWindow.Title = "Pinna2HRTF " + ReviewVersion;
+        appWindow.Title = "Pinna2HRTF 2.0 beta";
         try
         {
             var icon = Path.Combine(AppContext.BaseDirectory, "app_icon.ico");
@@ -275,25 +273,16 @@ public partial class MainWindow : Window
 
     }
 
-    static string SafeProcessName(Process process)
-    {
-        try { return process.ProcessName; } catch { return "pipeline process"; }
-    }
-
     async void WindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (MacLayout) { projectsExpandedWidth = 240; settingsExpandedWidth = 360; }
+        projectsExpandedWidth = 240; settingsExpandedWidth = 360;
         var loading = new ProgressRing { IsActive = true, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Root.Children.Add(loading);
         packageRoot = FindPackageRoot();
-        appData = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA") is string overrideData && Path.IsPathFullyQualified(overrideData) ? overrideData : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), MacReviewStorage ? "Pinna2HRTF-v2-review-macimitation" : "Pinna2HRTF-v2-review");
-#if PINNA2HRTF_REVIEW
-        appData = Path.Combine(AppContext.BaseDirectory, ".appdata");
-#endif
+        appData = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA") is string overrideData && Path.IsPathFullyQualified(overrideData) ? overrideData : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), App.AppDataFolder);
         registryPath = Path.Combine(appData, "projects.json");
         viewerStatePath = Path.Combine(appData, "viewer-state.json");
         uiStatePath = Path.Combine(appData, "ui-state.json");
-        logsPath = Path.Combine(appData, "logs.json");
         EnsureStateDirectory(appData);
         WriteRuntimeInfo();
         EnsureStateDirectory(Path.Combine(appData, "Cache", "matplotlib"));
@@ -304,9 +293,6 @@ public partial class MainWindow : Window
         try
         {
             await SettingsCatalog.InitializeAsync(action => RequestPythonAsync("project", new { action }));
-            foreach (var path in new[] { AppPreferencesPath, registryPath })
-                if (File.Exists(path) && HeadGeometry.NeedsHeadSettingsMigration(File.ReadAllText(path)))
-                    await RequestPythonAsync("project", new { action = "migrate-head-settings", path });
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
         {
@@ -322,6 +308,7 @@ public partial class MainWindow : Window
         if (shutdownCleanupDone) return;
         appPreferences = new AppPreferences();
         foreach (var pair in CreateTextSettings()) textSettings.Add(pair.Key, pair.Value);
+        flagSettings = CreateFlagSettings();
         AddV2TextSettings(textSettings);
         AddHeadShapeTextSettings(textSettings);
         AddAttachmentTextSettings(textSettings);
@@ -410,7 +397,7 @@ public partial class MainWindow : Window
         Grid.SetColumn(settings, 4);
         contentGrid.Children.Add(settings);
         SetProjectsCollapsed(projectsCollapsed, false);
-        if (MacLayout) ApplyMacWorkspace();
+        ApplyMacWorkspace();
     }
 
     Grid BuildSplitter(bool vertical, DragDeltaEventHandler handler)
@@ -470,12 +457,6 @@ public partial class MainWindow : Window
         menu.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetColumn(menu, 1);
         titleBar.Children.Add(menu);
-        if (!MacLayout) {
-            titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            workflowCompact.Click += (_, _) => PerformWorkflowAction();
-            workflowCompact.Margin = new Thickness(4, 8, 8, 8);
-            Grid.SetColumn(workflowCompact, 2); titleBar.Children.Add(workflowCompact);
-        }
         windowChrome?.Dispose(); windowChrome = new WindowChrome(this, Root, titleBar, titleBar);
         return titleBar;
     }
@@ -483,7 +464,7 @@ public partial class MainWindow : Window
     void ProjectSplitterDragged(object sender, DragDeltaEventArgs e)
     {
         if (projectsCollapsed || projectsColumn == null) return;
-        projectsExpandedWidth = Math.Clamp(projectsExpandedWidth + e.HorizontalChange, MacLayout ? 180 : 280, MacLayout ? 320 : 520);
+        projectsExpandedWidth = Math.Clamp(projectsExpandedWidth + e.HorizontalChange, 180, 320);
         projectsColumn.Width = new GridLength(projectsExpandedWidth);
         SaveUiState();
     }
@@ -498,7 +479,7 @@ public partial class MainWindow : Window
 
     void SetProjectsCollapsed(bool collapsed, bool persist)
     {
-        if (MacLayout && macSidebarReady) { SetMacSidebar(collapsed); if (persist) SaveUiState(); return; }
+        if (macSidebarReady) { SetMacSidebar(collapsed); if (persist) SaveUiState(); return; }
         projectsCollapsed = collapsed;
         SyncPaneMenu();
         if (projectsHeader != null) projectsHeader.ColumnSpacing = collapsed ? 0 : 8;
@@ -921,7 +902,7 @@ public partial class MainWindow : Window
             ((FontIcon)((StackPanel)logToggle.Content).Children[0]).Glyph = collapsed ? "\uE76C" : "\uE70D";
             AutomationProperties.SetName(logToggle, collapsed ? "Expand Live Log" : "Collapse Live Log");
         }
-        if (MacLayout) RefreshMacPresentation();
+        RefreshMacPresentation();
         if (!collapsed) RestoreLogScroll(0, true);
         if (persist) SaveUiState();
     }
@@ -1136,9 +1117,7 @@ public partial class MainWindow : Window
             },
             Width = 20, Height = 20,
             Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0),
-            Tag = id.StartsWith("scan_preparation.", StringComparison.Ordinal)
-                ? "scan." + (id == "scan_preparation.scan_path" ? "path" : id["scan_preparation.".Length..])
-                : id, Background = new SolidColorBrush(Colors.Transparent),
+            Tag = SettingsCatalog.RuleId(id), Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0), Foreground = mutedTextBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
@@ -1217,34 +1196,15 @@ public partial class MainWindow : Window
         leftEarBox.Text = project?.LeftEar ?? "";
         rightEarBox.Text = project?.RightEar ?? "";
         saveLocationBox.Text = project?.SaveLocation ?? "";
-        scanPreparationEnabledBox.IsChecked = project?.Settings.ScanPreparation.Enabled ?? false;
         scanPathBox.Text = project?.Settings.ScanPreparation.ScanPath ?? "";
-        prepareLeftEarBox.IsChecked = project?.Settings.ScanPreparation.PrepareLeft ?? true;
-        prepareRightEarBox.IsChecked = project?.Settings.ScanPreparation.PrepareRight ?? true;
         requireReviewBox.IsChecked = project?.Settings.ScanPreparation.RequireManualReview ?? false;
-        usePredictionsBox.IsChecked = project?.Settings.Inference.UsePredictionsForPreprocessing ?? false;
-        evaluationGridBox.Text = project?.Settings.Preprocessing.EvaluationGrid ?? "";
         earDistanceBox.Text = "";
-        minFrequencyBox.Text = project?.Settings.Preprocessing.MinFrequency ?? "0";
-        maxFrequencyBox.Text = project?.Settings.Preprocessing.MaxFrequency ?? "24000";
-        frequencyStepsBox.Text = project?.Settings.Preprocessing.FrequencyStepCount ?? "129";
-        microphoneFacesBox.Text = project?.Settings.Preprocessing.SourceAssignmentFaceCount ?? "6";
-        meshMinEdgeBox.Text = project?.Settings.Preprocessing.MeshMinEdgeLength ?? "0.5";
-        meshMaxEdgeBox.Text = project?.Settings.Preprocessing.MeshMaxEdgeLength ?? "10.0";
-        meshMaxErrorBox.Text = project?.Settings.Preprocessing.MeshMaxError ?? "0.5";
-        meshGammaBox.Text = project?.Settings.Preprocessing.MeshGamma ?? "0.2";
-        meshGammaOppositeBox.Text = project?.Settings.Preprocessing.MeshGammaOpposite ?? "0.1";
-        maxInstancesBox.Text = project?.Settings.NumCalc.MaxInstances ?? "1";
-        maxCpuLoadBox.Text = project?.Settings.NumCalc.MaxCpuLoad ?? "90";
+        var flagSource = project ?? new ProjectRecord();
+        foreach (var binding in flagSettings.Values) binding.Control.IsChecked = binding.Read(flagSource);
         torsoModePicker.SelectedIndex = project?.Settings.Preprocessing.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
         LoadAcousticControls(project);
         UpdateTorsoControls();
         LoadEarSettings(project);
-        adaptiveFmmLengthBox.IsChecked = project?.Settings.NumCalc.AdaptiveFmmLength ?? true;
-        normalizeHrtfsBox.IsChecked = project?.Settings.Postprocessing?.Normalize ?? true;
-        resampleHrirsBox.IsChecked = project?.Settings.Postprocessing?.ResampleHrirs ?? false;
-        spatialUpsamplingBox.IsChecked = project?.Settings.Postprocessing?.SpatialUpsampling ?? false;
-        spatialNormalizeBox.IsChecked = project?.Settings.Postprocessing?.SpatialNormalize ?? false;
         foreach (var binding in textSettings.Values)
             binding.Control.Text = project == null ? binding.DefaultValue : binding.Read(project) ?? binding.DefaultValue;
         SelectModel(project);
@@ -1274,6 +1234,30 @@ public partial class MainWindow : Window
 
     sealed record TextSetting(TextBox Control, Func<ProjectRecord, string?> Read,
         Action<ProjectRecord, string> Write, string DefaultValue);
+
+    sealed record FlagSetting(CheckBox Control, Func<ProjectRecord, bool> Read, Action<ProjectRecord, bool> Write);
+
+    Dictionary<string, FlagSetting> CreateFlagSettings() => new()
+    {
+        ["project.use_bezierppm"] = new(usePredictionsBox, p => p.Settings.Inference.UsePredictionsForPreprocessing,
+            (p, value) => p.Settings.Inference.UsePredictionsForPreprocessing = value),
+        ["scan_preparation.enabled"] = new(scanPreparationEnabledBox, p => p.Settings.ScanPreparation.Enabled,
+            (p, value) => p.Settings.ScanPreparation.Enabled = value),
+        ["scan_preparation.prepare_left"] = new(prepareLeftEarBox, p => p.Settings.ScanPreparation.PrepareLeft,
+            (p, value) => p.Settings.ScanPreparation.PrepareLeft = value),
+        ["scan_preparation.prepare_right"] = new(prepareRightEarBox, p => p.Settings.ScanPreparation.PrepareRight,
+            (p, value) => p.Settings.ScanPreparation.PrepareRight = value),
+        ["numcalc.adaptive_fmm"] = new(adaptiveFmmLengthBox, p => p.Settings.NumCalc.AdaptiveFmmLength,
+            (p, value) => p.Settings.NumCalc.AdaptiveFmmLength = value),
+        ["postprocessing.normalize"] = new(normalizeHrtfsBox, p => p.Settings.Postprocessing?.Normalize ?? true,
+            (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).Normalize = value),
+        ["postprocessing.spatial_upsampling"] = new(spatialUpsamplingBox, p => p.Settings.Postprocessing?.SpatialUpsampling ?? false,
+            (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).SpatialUpsampling = value),
+        ["postprocessing.spatial_normalize"] = new(spatialNormalizeBox, p => p.Settings.Postprocessing?.SpatialNormalize ?? false,
+            (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).SpatialNormalize = value),
+        ["postprocessing.resample_hrirs"] = new(resampleHrirsBox, p => p.Settings.Postprocessing?.ResampleHrirs ?? false,
+            (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).ResampleHrirs = value),
+    };
 
     Dictionary<string, TextSetting> CreateTextSettings() => new()
     {
@@ -1308,40 +1292,24 @@ public partial class MainWindow : Window
             (p, value) => p.Settings.Postprocessing!.SamplingRate = value.Trim(), SettingsCatalog.Text("postprocessing.sampling_rate")),
     };
 
-    string CurrentSettingValue(string id) => textSettings.TryGetValue(id, out var binding) ? binding.Control.Text : id switch
+    string CurrentSettingValue(string id) => textSettings.TryGetValue(id, out var binding) ? binding.Control.Text
+        : flagSettings.TryGetValue(id, out var flag) ? (flag.Control.IsChecked == true).ToString() : id switch
     {
         "torso.mode" => SelectedTorsoMode,
         "ear.canal_closure" => SelectedCanalClosure,
         "attachment.cut_mode" => SelectedEarCut,
-        "project.use_bezierppm" => (usePredictionsBox.IsChecked == true).ToString(),
-        "scan_preparation.enabled" => (scanPreparationEnabledBox.IsChecked == true).ToString(),
-        "scan_preparation.prepare_left" => (prepareLeftEarBox.IsChecked == true).ToString(),
-        "scan_preparation.prepare_right" => (prepareRightEarBox.IsChecked == true).ToString(),
         "inference.model" => modelPicker.SelectedItem?.ToString() ?? "",
-        "numcalc.adaptive_fmm" => (adaptiveFmmLengthBox.IsChecked == true).ToString(),
-        "postprocessing.normalize" => (normalizeHrtfsBox.IsChecked == true).ToString(),
-        "postprocessing.spatial_upsampling" => (spatialUpsamplingBox.IsChecked == true).ToString(),
-        "postprocessing.spatial_normalize" => (spatialNormalizeBox.IsChecked == true).ToString(),
-        "postprocessing.resample_hrirs" => (resampleHrirsBox.IsChecked == true).ToString(),
         var acousticId when acousticId.StartsWith("acoustic_torso.", StringComparison.Ordinal) => AcousticControlValue(acousticId["acoustic_torso.".Length..]),
         _ => ""
     };
 
-    string StoredSettingValue(ProjectRecord project, string id) => textSettings.TryGetValue(id, out var binding) ? binding.Read(project) ?? "" : id switch
+    string StoredSettingValue(ProjectRecord project, string id) => textSettings.TryGetValue(id, out var binding) ? binding.Read(project) ?? ""
+        : flagSettings.TryGetValue(id, out var flag) ? flag.Read(project).ToString() : id switch
     {
         "torso.mode" => project.Settings.Preprocessing.TorsoMode,
         "ear.canal_closure" => project.Settings.Preprocessing.EarCanalCloserMode,
         "attachment.cut_mode" => project.Settings.Preprocessing.EarCutMode,
-        "project.use_bezierppm" => project.Settings.Inference.UsePredictionsForPreprocessing.ToString(),
-        "scan_preparation.enabled" => project.Settings.ScanPreparation.Enabled.ToString(),
-        "scan_preparation.prepare_left" => project.Settings.ScanPreparation.PrepareLeft.ToString(),
-        "scan_preparation.prepare_right" => project.Settings.ScanPreparation.PrepareRight.ToString(),
         "inference.model" => ModelName(project.Settings.Inference.ModelConfig),
-        "numcalc.adaptive_fmm" => project.Settings.NumCalc.AdaptiveFmmLength.ToString(),
-        "postprocessing.normalize" => (project.Settings.Postprocessing?.Normalize ?? true).ToString(),
-        "postprocessing.spatial_upsampling" => (project.Settings.Postprocessing?.SpatialUpsampling ?? false).ToString(),
-        "postprocessing.spatial_normalize" => (project.Settings.Postprocessing?.SpatialNormalize ?? false).ToString(),
-        "postprocessing.resample_hrirs" => (project.Settings.Postprocessing?.ResampleHrirs ?? false).ToString(),
         var acousticId when acousticId.StartsWith("acoustic_torso.", StringComparison.Ordinal) => ProjectDocument.Acoustic(project).Get(acousticId["acoustic_torso.".Length..]),
         _ => ""
     };
@@ -1364,7 +1332,7 @@ public partial class MainWindow : Window
         var key = root + "\n" + SofaDirectory(project) + "\n" + string.Join("\n", inputs) + "\n" + JsonSerializer.Serialize(tools);
         if (!outputStores.TryGetValue(key, out var store)) outputStores[key] = store = new GeneratedOutputManifest(root, inputs, SofaDirectory(project),
             request => { using var snapshot = CaptureTools(tools); return RequestPythonAsync("outputs", request); },
-            () => { using var snapshot = CaptureTools(tools); return new CLIWorker(GeometryProcess("-B", "-u", "-m", "HRTFCalculation", "output-worker"), project.Id, TimeSpan.FromHours(1)); });
+            () => { using var snapshot = CaptureTools(tools); return new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", "output-worker"), project.Id, TimeSpan.FromHours(1)); });
         return store;
     }
 
@@ -1449,22 +1417,14 @@ public partial class MainWindow : Window
     void SetSettingControlValue(string id, string value)
     {
         if (textSettings.TryGetValue(id, out var binding)) { binding.Control.Text = value; return; }
+        if (flagSettings.TryGetValue(id, out var flag)) { flag.Control.IsChecked = bool.TryParse(value, out var isOn) && isOn; UpdatePostprocessingControls(); return; }
         if (id.StartsWith("acoustic_torso.", StringComparison.Ordinal)) { SetAcousticControl(id["acoustic_torso.".Length..], value); return; }
         switch (id)
         {
-            case "project.use_bezierppm": usePredictionsBox.IsChecked = bool.TryParse(value, out var use) && use; break;
-            case "scan_preparation.enabled": scanPreparationEnabledBox.IsChecked = bool.TryParse(value, out var scan) && scan; break;
-            case "scan_preparation.prepare_left": prepareLeftEarBox.IsChecked = bool.TryParse(value, out var left) && left; break;
-            case "scan_preparation.prepare_right": prepareRightEarBox.IsChecked = bool.TryParse(value, out var right) && right; break;
             case "torso.mode": torsoModePicker.SelectedIndex = value switch { "geometric" => 1, "acoustic" => 2, _ => 0 }; UpdateTorsoControls(); break;
             case "ear.canal_closure": canalClosurePicker.SelectedIndex = ChoiceIndex(CanalClosureChoices, value); break;
             case "attachment.cut_mode": earCutPicker.SelectedIndex = ChoiceIndex(EarCutChoices, value); UpdateEarAttachmentControls(); break;
             case "inference.model": modelPicker.SelectedItem = value; break;
-            case "numcalc.adaptive_fmm": adaptiveFmmLengthBox.IsChecked = bool.TryParse(value, out var adaptive) && adaptive; break;
-            case "postprocessing.normalize": normalizeHrtfsBox.IsChecked = bool.TryParse(value, out var normalize) && normalize; break;
-            case "postprocessing.spatial_upsampling": spatialUpsamplingBox.IsChecked = bool.TryParse(value, out var spatial) && spatial; break;
-            case "postprocessing.spatial_normalize": spatialNormalizeBox.IsChecked = bool.TryParse(value, out var spatialNormal) && spatialNormal; break;
-            case "postprocessing.resample_hrirs": resampleHrirsBox.IsChecked = bool.TryParse(value, out var resample) && resample; UpdatePostprocessingControls(); break;
         }
     }
 
@@ -1483,13 +1443,10 @@ public partial class MainWindow : Window
         project.LeftEar = leftEarBox.Text.Trim();
         project.RightEar = rightEarBox.Text.Trim();
         project.SaveLocation = saveLocationBox.Text.Trim();
-        project.Settings.Inference.UsePredictionsForPreprocessing = usePredictionsBox.IsChecked == true;
+        foreach (var binding in flagSettings.Values) binding.Write(project, binding.Control.IsChecked == true);
         UpdatePlacementButtons();
         if (placementSide != null && (project.Settings.Inference.UsePredictionsForPreprocessing || !PlacementIsCurrent())) EndPlacement();
-        project.Settings.ScanPreparation.Enabled = scanPreparationEnabledBox.IsChecked == true;
         project.Settings.ScanPreparation.ScanPath = scanPathBox.Text.Trim();
-        project.Settings.ScanPreparation.PrepareLeft = prepareLeftEarBox.IsChecked == true;
-        project.Settings.ScanPreparation.PrepareRight = prepareRightEarBox.IsChecked == true;
         if (!SamePath(previousScanPath, project.Settings.ScanPreparation.ScanPath) && !string.IsNullOrWhiteSpace(project.Settings.ScanPreparation.ScanPath))
         {
             project.Settings.ScanPreparation.OriginalScanPath = project.Settings.ScanPreparation.ScanPath;
@@ -1502,12 +1459,7 @@ public partial class MainWindow : Window
         project.Settings.Preprocessing.EarCutMode = SelectedEarCut;
         foreach (var key in acousticChoices.Keys.Concat(acousticFlags.Keys)) ProjectDocument.Acoustic(project).Set(key, AcousticControlValue(key));
         UpdateAcousticControls();
-        project.Settings.NumCalc.AdaptiveFmmLength = adaptiveFmmLengthBox.IsChecked == true;
         project.Settings.Postprocessing ??= new PostprocessingSettings();
-        project.Settings.Postprocessing.Normalize = normalizeHrtfsBox.IsChecked == true;
-        project.Settings.Postprocessing.SpatialUpsampling = spatialUpsamplingBox.IsChecked == true;
-        project.Settings.Postprocessing.SpatialNormalize = spatialNormalizeBox.IsChecked == true;
-        project.Settings.Postprocessing.ResampleHrirs = resampleHrirsBox.IsChecked == true;
         foreach (var binding in textSettings.Values)
             if (!HasInvalidSettingDraft(binding.Control) && (!HasSettingDraft(binding.Control) || committingSettingInputs.Contains(binding.Control))) binding.Write(project, binding.Control.Text);
         samplingRateBox.Text = project.Settings.Postprocessing.SamplingRate;
@@ -1978,7 +1930,6 @@ public partial class MainWindow : Window
             }
 
             projectLogs.Remove(project.Id);
-            legacyProjectLogs.Remove(project.Id);
             technicalLogPaths.Remove(project.Id);
             projectLogKeyIndices.Remove(project.Id);
             viewerStates.Remove(project.Id);
@@ -2622,13 +2573,12 @@ public partial class MainWindow : Window
     async Task<System.Numerics.Vector3> CalculateAutomaticPosition(string mesh, string side, CancellationToken cancellation = default)
     {
         var landmark = Path.Combine(appData, "Cache", "automatic-landmark-" + Guid.NewGuid().ToString("N") + ".json");
-        var executable = BundledPythonExecutable() ?? Path.Combine(packageRoot, ".venv", "Scripts", "python.exe");
-        var info = GeometryProcess("-m", "HRTFCalculation", "ear-canal", "--ear_path", mesh,
+        var info = CliProcess("-m", "HRTFCalculation", "ear-canal", "--ear_path", mesh,
             "--landmark_path", landmark, "--side", side, "--estimate-only");
         Directory.CreateDirectory(Path.GetDirectoryName(landmark)!);
         try
         {
-            var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(600), cancellation, placementProjectId);
+            var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(LongRequestTimeoutSeconds), cancellation, placementProjectId);
             var output = result.Output; var error = result.Error;
             if (result.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Microphone estimation failed: " + output : error.Trim());
             using var document = JsonDocument.Parse(File.Exists(landmark) ? File.ReadAllText(landmark) : output);
@@ -2638,7 +2588,6 @@ public partial class MainWindow : Window
         }
         finally
         {
-
             if (File.Exists(landmark)) File.Delete(landmark);
         }
     }
@@ -2867,8 +2816,8 @@ public partial class MainWindow : Window
             if (!SequenceIsCurrent()) return;
             var executable = BundledPythonExecutable() ?? Path.Combine(packageRoot, ".venv", "Scripts", "python.exe");
             var info = stage == Stage.Numcalc
-                ? GeometryProcess("-m", "HRTFCalculation", stage.Command, "--config", config, "--numcalc-mode", "local")
-                : GeometryProcess("-m", "HRTFCalculation", stage.Command, "--config", config);
+                ? CliProcess("-m", "HRTFCalculation", stage.Command, "--config", config, "--numcalc-mode", "local")
+                : CliProcess("-m", "HRTFCalculation", stage.Command, "--config", config);
             info.Environment["PINNA2HRTF_OUTPUT_TOKEN"] = outputStore.Token;
             info.Environment["PINNA2HRTF_PROTECTED_INPUTS"] = JsonSerializer.Serialize(projects.SelectMany(p => ProtectedInputs(p, project.Id)));
             var runId = Guid.NewGuid();
@@ -2886,8 +2835,7 @@ public partial class MainWindow : Window
             }
             catch (Exception error) { AppendLog("Could not create a technical log: " + error.Message, project.Id); }
             var owned = OwnedProcess.Start(info, project.Id);
-            var process = owned.Process;
-            runs[project.Id] = new PipelineRun(process, stage, capture) { Outputs = outputStore, Owned = owned, Reservation = reservation };
+            runs[project.Id] = new PipelineRun(owned, stage, capture) { Outputs = outputStore, Reservation = reservation };
             FailedStages(project.Id).Remove(stage);
             _ = ObservePipelineAsync(owned, capture, project, stage);
             var details = StageStartDetails(stage, project);
@@ -2898,9 +2846,8 @@ public partial class MainWindow : Window
         {
             if (runs.Remove(project.Id, out var failedRun))
             {
-                failedRun.Owned?.Dispose();
+                failedRun.Owned.Dispose();
                 failedRun.Capture?.Dispose();
-                try { failedRun.Process.Dispose(); } catch { }
             }
             FailedStages(project.Id).Add(stage);
             AppendLog("Could not start " + stage.Title + ": " + error, project.Id);
@@ -2928,7 +2875,7 @@ public partial class MainWindow : Window
             try { process.Dispose(); } catch { }
             return;
         }
-        if (!runs.TryGetValue(project.Id, out var run) || !ReferenceEquals(run.Process, process)) return;
+        if (!runs.TryGetValue(project.Id, out var run) || !ReferenceEquals(run.Owned.Process, process)) return;
         if (code == 0)
         {
             try
@@ -2990,12 +2937,16 @@ public partial class MainWindow : Window
         info.Environment["PATH"] = Path.Combine(environment.ExternalDir, "bin") + Path.PathSeparator + (info.Environment.TryGetValue("PATH", out var path) ? path : "");
     }
 
+    static readonly string[] MeshGradingLibraries = ["libpmp.dll", "libpmp_vis.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"];
+
+    static bool HasMesh2Input(string mesh2hrtf) => File.Exists(Path.Combine(mesh2hrtf, "Mesh2Input", "mesh2input.py"));
+
     bool ValidateExternalRuntime(ProjectRecord project)
     {
         if (!SamePath(environment.MeshGradingExecutable, DefaultEnvironment().MeshGradingExecutable))
             return File.Exists(environment.MeshGradingExecutable);
         var bin = Path.GetDirectoryName(environment.MeshGradingExecutable)!;
-        var required = new[] { "hrtf_mesh_grading.exe", "libpmp.dll", "libpmp_vis.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll" };
+        string[] required = ["hrtf_mesh_grading.exe", .. MeshGradingLibraries];
         var missing = required.Where(name => !File.Exists(Path.Combine(bin, name))).ToList();
         if (missing.Count > 0)
         {
@@ -3162,38 +3113,10 @@ public partial class MainWindow : Window
         if (runs.TryGetValue(project.Id, out var run))
         {
             run.StopRequested = true;
-            try { run.Owned?.Terminate(); AppendLog("Stopping task and its child processes.", project.Id); }
+            try { run.Owned.Terminate(); AppendLog("Stopping task and its child processes.", project.Id); }
             catch (Exception error) { AppendLog("Could not stop the task: " + error.Message, project.Id); }
         }
         RefreshPipelineStatus();
-    }
-    void TryTerminate(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-        }
-        catch { }
-    }
-
-    static bool WaitForExitSafe(Process process, int timeoutMilliseconds)
-    {
-        try { return process.HasExited || process.WaitForExit(timeoutMilliseconds); }
-        catch { return true; }
-    }
-
-    static bool HasExitedSafe(Process process)
-    {
-        try { return process.HasExited; }
-        catch { return true; }
-    }
-
-    void StopTrackedProcess(Process process, int timeoutMilliseconds)
-    {
-        TryTerminate(process);
-        if (!WaitForExitSafe(process, timeoutMilliseconds))
-            AppendLog($"Process {SafeProcessName(process)} did not exit within {timeoutMilliseconds} ms; owned process cleanup remains active.", selectedProject?.Id);
     }
     void ResetOutputsClicked(object sender, RoutedEventArgs e) => _ = ObserveUiTaskAsync(ResetOutputsAsync(), "ResetOutputs", selectedProject);
     async Task ResetOutputsAsync()
@@ -3253,7 +3176,7 @@ public partial class MainWindow : Window
         projectLogs[selectedProject.Id] = "";
         projectLogKeyIndices.Remove(selectedProject.Id);
         logText.Text = "";
-        if (!SaveProjectLog(selectedProject.Id)) SaveProjectLogs();
+        SaveProjectLog(selectedProject.Id);
     }
 
     static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
@@ -3373,14 +3296,13 @@ public partial class MainWindow : Window
                     projectLogKeyIndices[id.Value] = keyIndices;
                 }
             }
-            if (current.Count > 400)
+            if (current.Count > ActivityLogLineLimit)
             {
-                current.RemoveRange(0, current.Count - 400);
+                current.RemoveRange(0, current.Count - ActivityLogLineLimit);
                 projectLogKeyIndices.Remove(id.Value);
             }
             projectLogs[id.Value] = string.Join(Environment.NewLine, current);
-            if (!SaveProjectLog(id.Value)) legacyProjectLogs[id.Value] = projectLogs[id.Value];
-            else legacyProjectLogs.Remove(id.Value);
+            SaveProjectLog(id.Value);
             if (selectedProject?.Id == id)
             {
                 logText.Text = projectLogs[id.Value];
@@ -3446,7 +3368,7 @@ public partial class MainWindow : Window
 
         public string Digest(string path)
         {
-            if (!digests.TryGetValue(path, out var value)) digests[path] = value = FileDigest(path);
+            if (!digests.TryGetValue(path, out var value)) digests[path] = value = FileFingerprints.Hash(path);
             return value;
         }
     }
@@ -3474,13 +3396,12 @@ public partial class MainWindow : Window
         UpdatePlacementButtons();
         RefreshProjectRows(inspection);
         RefreshNumCalcStatus(inspection);
-        if (MacLayout) RefreshMacPresentation(inspection);
+        RefreshMacPresentation(inspection);
         RefreshWorkflow(inspection);
         RefreshAcousticGridStatus();
     }
 
     bool InferenceIsAutomatic(ProjectRecord project) => project.Settings.Inference.UsePredictionsForPreprocessing && !project.Settings.ManualPPM.Enabled;
-    bool HasGeneratedPipelineOutputs(ProjectRecord project) => (project.Settings.ScanPreparation.Enabled || !string.IsNullOrWhiteSpace(project.LeftEar) || !string.IsNullOrWhiteSpace(project.RightEar)) && !string.IsNullOrWhiteSpace(project.SaveLocation) && ((InferenceIsAutomatic(project) && StageIsComplete(Stage.Inference, project)) || StageIsComplete(Stage.Preprocessing, project) || StageIsComplete(Stage.Numcalc, project) || StageIsComplete(Stage.Postprocessing, project));
     bool PreprocessingBlocked(ProjectRecord project, ArtifactInspection? inspection = null) => InferenceIsAutomatic(project) && !StageIsComplete(Stage.Inference, project, inspection);
     bool StageCanRun(Stage stage, ProjectRecord? project, ArtifactInspection? inspection = null) => StageUnavailableReason(stage, project, inspection) == null;
 
@@ -3537,9 +3458,9 @@ public partial class MainWindow : Window
             if (!File.Exists(environment.MeshGradingExecutable)) return "The mesh-grading executable is unavailable. Check Tools in App settings.";
             var bin = Path.GetDirectoryName(environment.MeshGradingExecutable)!;
             if (SamePath(environment.MeshGradingExecutable, DefaultEnvironment().MeshGradingExecutable) &&
-                new[] { "libpmp.dll", "libpmp_vis.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll" }.Any(name => !File.Exists(Path.Combine(bin, name))))
+                MeshGradingLibraries.Any(name => !File.Exists(Path.Combine(bin, name))))
                 return "The mesh-grading runtime is incomplete. Check Tools in App settings.";
-            return File.Exists(Path.Combine(environment.EffectiveMesh2HrtfPath, "Mesh2Input", "mesh2input.py")) ? null : "The Mesh2HRTF export tools are unavailable. Check Tools in App settings.";
+            return HasMesh2Input(environment.EffectiveMesh2HrtfPath) ? null : "The Mesh2HRTF export tools are unavailable. Check Tools in App settings.";
         }
         if (stage == Stage.Numcalc) return !StageIsComplete(Stage.Preprocessing, project, inspection) ? "Run Simulation setup first." : File.Exists(environment.NumCalcExecutable) ? null : "The NumCalc executable is unavailable. Check Tools in App settings.";
         if (stage == Stage.Postprocessing && !StageIsComplete(Stage.Preprocessing, project, inspection)) return "Run Simulation setup first.";
@@ -3717,7 +3638,6 @@ public partial class MainWindow : Window
         }
         catch { return false; }
     }
-    bool ContainsMesh(string folder) => Directory.Exists(folder) && Directory.GetFiles(folder).Any(IsMesh);
     bool ContainsOutput2HRTF(string folder) => Directory.Exists(folder) && Directory.GetFiles(folder, "*.sofa").Any();
     bool IsMesh(string path) => new[] { ".stl", ".ply" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
     HashSet<Stage> FailedStages(Guid id) { if (!failedStages.TryGetValue(id, out var set)) failedStages[id] = set = []; return set; }
@@ -3857,18 +3777,6 @@ public partial class MainWindow : Window
                 meshViewport.Detach();
         }
         catch { }
-
-        var processes = runs.Values.Select(run => run.Process).Distinct().ToList();
-        foreach (var process in processes)
-        {
-            try { StopTrackedProcess(process, 1500); } catch { }
-        }
-
-        foreach (var process in processes)
-        {
-            WaitForExitSafe(process, 1000);
-            try { process.Dispose(); } catch { }
-        }
         foreach (var run in runs.Values) { run.Capture?.Dispose(); run.Reservation?.Dispose(); }
         foreach (var store in runs.Values.Select(run => run.Outputs).Distinct()) store?.ReleaseForRecovery();
         runs.Clear();
@@ -3901,14 +3809,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var original = File.ReadAllText(registryPath);
-                var migrated = HeadGeometry.MigrateRegistry(original, out var changed);
-                registry = JsonSerializer.Deserialize<ProjectRegistry>(migrated, jsonOptions) ?? throw new InvalidDataException("Invalid registry.");
-                if (changed)
-                {
-                    File.Copy(registryPath, registryPath + ".compatibility-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".bak");
-                    HeadGeometry.AtomicWrite(registryPath, migrated);
-                }
+                registry = JsonSerializer.Deserialize<ProjectRegistry>(File.ReadAllText(registryPath), jsonOptions) ?? throw new InvalidDataException("Invalid registry.");
             }
             catch (Exception error) {
                 registrySavingBlocked = true;
@@ -3955,15 +3856,6 @@ public partial class MainWindow : Window
 
     void LoadProjectLogs()
     {
-        if (File.Exists(logsPath))
-        {
-            try
-            {
-                foreach (var pair in JsonSerializer.Deserialize<Dictionary<Guid, string>>(File.ReadAllText(logsPath), jsonOptions) ?? [])
-                    legacyProjectLogs[pair.Key] = pair.Value;
-            }
-            catch { legacyProjectLogs.Clear(); }
-        }
         foreach (var project in projects)
         {
             var activityPath = ProjectActivityLogPath(project);
@@ -3974,29 +3866,17 @@ public partial class MainWindow : Window
                     var savedText = File.ReadAllText(activityPath);
                     var normalizedText = NormalizeActivityLog(savedText);
                     projectLogs[project.Id] = normalizedText;
-                    legacyProjectLogs.Remove(project.Id);
                     if (!string.Equals(savedText, normalizedText, StringComparison.Ordinal)) SaveProjectLog(project.Id);
                 }
                 catch { }
             }
-            else if (legacyProjectLogs.TryGetValue(project.Id, out var oldLog))
-            {
-                projectLogs[project.Id] = NormalizeActivityLog(oldLog);
-                if (SaveProjectLog(project.Id)) legacyProjectLogs.Remove(project.Id);
-            }
             if (LatestTechnicalLogPath(project) is string path) technicalLogPaths[project.Id] = path;
         }
-        SaveLegacyProjectLogs();
     }
 
     void SaveProjectLogs()
     {
-        foreach (var pair in projectLogs.ToArray())
-        {
-            if (SaveProjectLog(pair.Key)) legacyProjectLogs.Remove(pair.Key);
-            else legacyProjectLogs[pair.Key] = pair.Value;
-        }
-        SaveLegacyProjectLogs();
+        foreach (var id in projectLogs.Keys.ToArray()) SaveProjectLog(id);
     }
 
     bool SaveProjectLog(Guid projectId)
@@ -4015,21 +3895,12 @@ public partial class MainWindow : Window
         catch { return false; }
     }
 
+    const int ActivityLogLineLimit = 400;
+
     static string NormalizeActivityLog(string text)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        return string.Join(Environment.NewLine, lines.TakeLast(400));
-    }
-
-    void SaveLegacyProjectLogs()
-    {
-        if (string.IsNullOrWhiteSpace(logsPath)) return;
-        if (legacyProjectLogs.Count == 0)
-        {
-            try { if (File.Exists(logsPath)) File.Delete(logsPath); } catch { }
-            return;
-        }
-        try { File.WriteAllText(logsPath, JsonSerializer.Serialize(legacyProjectLogs, jsonOptions)); } catch { }
+        return string.Join(Environment.NewLine, lines.TakeLast(ActivityLogLineLimit));
     }
 
     static string? ProjectLogDirectory(ProjectRecord project) => string.IsNullOrWhiteSpace(project.SaveLocation)
@@ -4434,7 +4305,6 @@ static class MeshLoader
         var scale = 180 / Math.Max(maximum, 1);
         for (var i = 0; i < positions.Count; i++) positions[i] = (positions[i] - center) * (float)scale;
         CalculateNormals(mesh);
-        mesh.UpdateBounds();
         return new MeshData(path, mesh, center, scale, maximum * scale);
     }
 
@@ -4629,10 +4499,10 @@ static class MeshLoader
         for (var stack = 0; stack <= stacks; stack++) { var phi = Math.PI * stack / stacks; for (var slice = 0; slice <= slices; slice++) { var theta = 2 * Math.PI * slice / slices; positions.Add(center + new System.Numerics.Vector3((float)(radius * Math.Sin(phi) * Math.Cos(theta)), (float)(radius * Math.Sin(phi) * Math.Sin(theta)), (float)(radius * Math.Cos(phi)))); } }
         for (var stack = 0; stack < stacks; stack++) for (var slice = 0; slice < slices; slice++) { var first = stack * (slices + 1) + slice; var second = first + slices + 1; indices.Add(first); indices.Add(second); indices.Add(first + 1); indices.Add(first + 1); indices.Add(second); indices.Add(second + 1); }
         CalculateNormals(mesh);
-        mesh.UpdateBounds(); return mesh;
+        return mesh;
     }
 
-    static void CalculateNormals(MeshGeometry3D mesh)
+    internal static void CalculateNormals(MeshGeometry3D mesh)
     {
         var (positions, indices) = GetMeshCollections(mesh);
         var normals = new Vector3Collection();
@@ -4658,5 +4528,6 @@ static class MeshLoader
             normals[i] = normal.LengthSquared() < 1e-12f ? new System.Numerics.Vector3(0, 0, 1) : System.Numerics.Vector3.Normalize(normal);
         }
         mesh.Normals = normals;
+        mesh.UpdateBounds();
     }
 }

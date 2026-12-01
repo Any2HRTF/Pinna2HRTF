@@ -124,7 +124,7 @@ public partial class MainWindow
                     var geometry = NativeEditor.RawMesh(path);
                     var positions = geometry.Positions ?? throw new InvalidDataException("Ear preview contains no vertices.");
                     for (var i = 0; i < positions.Count; i++) positions[i] = mesh.ToDisplay(positions[i]);
-                    NativeEditor.Normals(geometry);
+                    MeshLoader.CalculateNormals(geometry);
                     return geometry;
                 }).ToArray();
                 return (mesh, earMeshes);
@@ -280,7 +280,7 @@ public partial class MainWindow
 
     async Task<GeometryValues> InspectGeometry(string? left, string? right)
     {
-        var info = GeometryProcess("-m", "HRTFCalculation", "geometry");
+        var info = CliProcess("-m", "HRTFCalculation", "geometry");
         if (left != null) { info.ArgumentList.Add("--left"); info.ArgumentList.Add(left); }
         if (right != null) { info.ArgumentList.Add("--right"); info.ArgumentList.Add(right); }
         var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(180), editorLifetime.Token);
@@ -324,15 +324,7 @@ public partial class MainWindow
         finally { geometryEditing = false; LoadSelectedProject(); }
     }
 
-    string GeometryYaml(PreprocessingSettings p)
-    {
-        if (p.EarDistance == null) return "";
-        var value = HeadGeometry.Parse(p.EarDistance);
-        if (value <= 0) throw new InvalidDataException("Ear distance must be positive.");
-        return "  ear_distance: " + HeadGeometry.Number(value) + "\n";
-    }
-
-    ProcessStartInfo GeometryProcess(params string[] arguments)
+    ProcessStartInfo CliProcess(params string[] arguments)
     {
         var python = BundledPythonExecutable();
         if (python != null && !File.Exists(python)) throw new IOException("The Python executable is unavailable. Check Tools in App settings.");

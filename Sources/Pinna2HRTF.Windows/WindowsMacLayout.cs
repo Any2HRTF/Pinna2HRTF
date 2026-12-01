@@ -12,30 +12,14 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
-#if PINNA_MAC_LAYOUT
-    internal static bool MacLayout => true;
-    internal const bool MacReviewStorage = true;
-    internal const string ReviewVersion = "2.0 beta";
-#else
-    internal static bool MacLayout => true;
-    internal const bool MacReviewStorage = false;
-    internal const string ReviewVersion = "2.0 beta";
-#endif
     Grid? macSettingsDivider;
     TextBlock? macProjectTitle;
     ToggleButton? macLogToggle, macInspectorToggle;
     bool macInspectorVisible = true, macSidebarReady;
 
-    Button MacTool(string glyph, string name, RoutedEventHandler action)
+    T MacTool<T>(string glyph, string name, RoutedEventHandler action) where T : ButtonBase, new()
     {
-        var button = new Button { Content = new FontIcon { Glyph = glyph, FontSize = 16 }, Width = 34, Height = 32,
-            Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
-        button.Click += action; AutomationProperties.SetName(button, name); ToolTipService.SetToolTip(button, name); return button;
-    }
-
-    ToggleButton MacToggleTool(string glyph, string name, RoutedEventHandler action)
-    {
-        var button = new ToggleButton { Content = new FontIcon { Glyph = glyph, FontSize = 16 }, Width = 34, Height = 32,
+        var button = new T { Content = new FontIcon { Glyph = glyph, FontSize = 16 }, Width = 34, Height = 32,
             Padding = new Thickness(6), Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0) };
         button.Click += action; AutomationProperties.SetName(button, name); ToolTipService.SetToolTip(button, name); return button;
     }
@@ -68,7 +52,7 @@ public partial class MainWindow
         toolbar.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star), MinWidth = 60 });
         toolbar.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var navigation = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        navigation.Children.Add(MacTool("\uE700", "Toggle project sidebar", (_, _) => SetProjectsCollapsed(!projectsCollapsed, true)));
+        navigation.Children.Add(MacTool<Button>("\uE700", "Toggle project sidebar", (_, _) => SetProjectsCollapsed(!projectsCollapsed, true)));
         var menu = BuildMenu(); menu.Height = 36; navigation.Children.Add(menu); toolbar.Children.Add(navigation);
         macProjectTitle = new TextBlock { Text = "Pinna2HRTF", FontSize = 14, FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -76,13 +60,11 @@ public partial class MainWindow
         var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
         workflowCompact.Click += (_, _) => PerformWorkflowAction();
         tools.Children.Add(workflowCompact);
-        macLogToggle = MacToggleTool("\uE756", "Toggle Live Log", (_, _) => SetLogCollapsed(!logCollapsed, true)); tools.Children.Add(macLogToggle);
-        macInspectorToggle = MacToggleTool("\uE90F", "Toggle Workflow", (_, _) => ToggleMacInspector()); tools.Children.Add(macInspectorToggle);
+        macLogToggle = MacTool<ToggleButton>("\uE756", "Toggle Live Log", (_, _) => SetLogCollapsed(!logCollapsed, true)); tools.Children.Add(macLogToggle);
+        macInspectorToggle = MacTool<ToggleButton>("\uE90F", "Toggle Workflow", (_, _) => ToggleMacInspector()); tools.Children.Add(macInspectorToggle);
         UseNeutralCheckedState(macLogToggle); UseNeutralCheckedState(macInspectorToggle);
         Grid.SetColumn(tools, 2); toolbar.Children.Add(tools); Root.Children.Insert(0, toolbar);
         windowChrome?.Dispose(); windowChrome = new WindowChrome(this, Root, toolbar, dragRegion);
-
-
         previewPanelBorder.CornerRadius = new CornerRadius(0); previewPanelBorder.BorderThickness = new Thickness(0);
         if (logPanelBorder != null) { logPanelBorder.CornerRadius = new CornerRadius(0); logPanelBorder.Margin = new Thickness(0); }
         settingsPaneBorder.CornerRadius = new CornerRadius(0);
@@ -141,7 +123,7 @@ public partial class MainWindow
         settingsColumn.Width = new GridLength(macInspectorVisible ? settingsExpandedWidth : 0);
         var divider = contentGrid.ColumnDefinitions[3];
         divider.MinWidth = 0;
-        divider.Width = new GridLength(macInspectorVisible ? (MacLayout ? 6 : 12) : 0);
+        divider.Width = new GridLength(macInspectorVisible ? 6 : 0);
         if (macSettingsDivider != null) macSettingsDivider.Visibility = macInspectorVisible ? Visibility.Visible : Visibility.Collapsed;
         workflowCompact.Visibility = macInspectorVisible ? Visibility.Collapsed : Visibility.Visible;
         RefreshMacPresentation();
@@ -149,7 +131,6 @@ public partial class MainWindow
 
     void RefreshMacPresentation(ArtifactInspection? inspection = null)
     {
-        if (!MacLayout) return;
         if (macProjectTitle != null) macProjectTitle.Text = selectedProject?.Name ?? "Pinna2HRTF";
         if (macLogToggle != null) macLogToggle.IsChecked = !logCollapsed;
         if (macInspectorToggle != null) macInspectorToggle.IsChecked = macInspectorVisible;

@@ -66,7 +66,7 @@ public partial class MainWindow
                 }
                 face++;
             }
-            NativeEditor.Normals(geometry);
+            MeshLoader.CalculateNormals(geometry);
             if (visual != null) editor.Viewport.Items.Remove(visual);
             visual = NativeEditor.Model(geometry, true); editor.Viewport.Items.Add(visual);
             var surface = surfaces.SelectedItem as string ?? "Boundary";

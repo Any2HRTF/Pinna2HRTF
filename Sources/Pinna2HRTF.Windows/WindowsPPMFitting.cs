@@ -17,6 +17,7 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
+    const int FitHistoryLimit = 100;
     readonly Dictionary<(Guid Project, string Side), Window> fittingWindows = [];
     async Task TryOpenPPMFittingAsync(string side)
     {
@@ -53,7 +54,7 @@ public partial class MainWindow
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
         try
         {
-        var info = GeometryProcess("-B", "-u", "-m", "HRTFCalculation", "fit-worker");
+        var info = CliProcess("-B", "-u", "-m", "HRTFCalculation", "fit-worker");
         using var worker = new CLIWorker(info, project.Id);
         var closed = new TaskCompletionSource();
         editor.Window.Closed += (_,_) => { lifetime.Cancel(); worker.Dispose(); editorWindows.Remove(editor.Window); closed.TrySetResult(); };
@@ -65,14 +66,10 @@ public partial class MainWindow
         editor.NavigationButton.HorizontalAlignment = HorizontalAlignment.Left; editor.NavigationButton.Margin = new Thickness(16);
         camera.HorizontalAlignment = HorizontalAlignment.Right; camera.VerticalAlignment = VerticalAlignment.Bottom; camera.Margin = new Thickness(16);
         editor.ViewportHost.Children.Add(camera);
-        if (MacLayout)
-        {
-            editor.Toolbar.Children.Add(undo); editor.Toolbar.Children.Add(redo);
-            var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 }; cancel.Click += (_, _) => editor.Window.Close();
-            editor.FooterActions.Children.Add(cancel); editor.FooterActions.Children.Add(save); editor.FooterHost.Visibility = Visibility.Visible;
-            editor.CombineStatusAndActions();
-        }
-        else foreach (var button in new[] { undo, redo, save }) editor.Toolbar.Children.Add(button);
+        editor.Toolbar.Children.Add(undo); editor.Toolbar.Children.Add(redo);
+        var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 }; cancel.Click += (_, _) => editor.Window.Close();
+        editor.FooterActions.Children.Add(cancel); editor.FooterActions.Children.Add(save); editor.FooterHost.Visibility = Visibility.Visible;
+        editor.CombineStatusAndActions();
 
         editor.Subtitle.Text = Path.GetFileName(source); editor.Subtitle.Visibility = Visibility.Visible;
         var metricSummary = new TextBlock { Text = "Calculating mesh distances…", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
@@ -135,8 +132,8 @@ public partial class MainWindow
         void PushHistory(Stack<Dictionary<string,double>> stack,Dictionary<string,double> snapshot)
         {
             stack.Push(snapshot);
-            if(stack.Count<=100)return;
-            var keep=stack.Take(100).Reverse().ToArray();stack.Clear();foreach(var item in keep)stack.Push(item);
+            if(stack.Count<=FitHistoryLimit)return;
+            var keep=stack.Take(FitHistoryLimit).Reverse().ToArray();stack.Clear();foreach(var item in keep)stack.Push(item);
         }
         var oldFit = project.Settings.ManualPPM.For(side);
         var desktopTemplate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "PPM.blend");
@@ -406,7 +403,7 @@ public partial class MainWindow
         for(var i=0;i<vertices;i++){var p=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());if(!float.IsFinite(p.X)||!float.IsFinite(p.Y)||!float.IsFinite(p.Z))throw new InvalidDataException("Nonfinite PPM coordinates.");if(mirror)p.Y=-p.Y;mesh.Positions.Add(p);}
         for(long i=0;i<faces*3L;i++){var index=reader.ReadUInt32();if(index>=vertices)throw new InvalidDataException("Invalid PPM triangle.");mesh.Indices.Add((int)index);}
         if(mirror)for(var i=0;i<mesh.Indices.Count;i+=3)(mesh.Indices[i+1],mesh.Indices[i+2])=(mesh.Indices[i+2],mesh.Indices[i+1]);
-        for(var i=0;i<vertices;i++){var d=reader.ReadSingle();var c=FieldColors.Distance(d);mesh.Colors.Add(new(c.X,c.Y,c.Z,c.W));}NativeEditor.Normals(mesh);return mesh;
+        for(var i=0;i<vertices;i++){var d=reader.ReadSingle();var c=FieldColors.Distance(d);mesh.Colors.Add(new(c.X,c.Y,c.Z,c.W));}MeshLoader.CalculateNormals(mesh);return mesh;
     }
 
 }

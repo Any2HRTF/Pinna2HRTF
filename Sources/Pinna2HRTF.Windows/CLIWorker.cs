@@ -5,6 +5,7 @@ namespace Pinna2HRTF.Windows;
 
 internal sealed class CLIWorker : IDisposable
 {
+    const int DefaultRequestTimeoutSeconds = 600, DiagnosticTailLength = 65536, MaximumResponseLength = 8 * 1024 * 1024;
     readonly OwnedProcess owned;
     readonly SemaphoreSlim gate = new(1);
     readonly Task diagnostics;
@@ -14,7 +15,7 @@ internal sealed class CLIWorker : IDisposable
     volatile bool disposed;
     public CLIWorker(ProcessStartInfo info, Guid project, TimeSpan? requestTimeout = null)
     {
-        this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(600);
+        this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(DefaultRequestTimeoutSeconds);
         owned = OwnedProcess.Start(info, project);
         diagnostics = DrainDiagnosticsAsync();
     }
@@ -27,7 +28,7 @@ internal sealed class CLIWorker : IDisposable
             {
                 var count = await owned.Error.ReadAsync(buffer).ConfigureAwait(false); if (count == 0) break;
                 var text = diagnosticTail + new string(buffer, 0, count);
-                diagnosticTail = text.Length > 65536 ? text[^65536..] : text;
+                diagnosticTail = text.Length > DiagnosticTailLength ? text[^DiagnosticTailLength..] : text;
             }
         }
         catch (Exception) when (disposed) { }
@@ -41,7 +42,7 @@ internal sealed class CLIWorker : IDisposable
                 if (pending[i] == '\n') { var line = pending.ToString(0, i).TrimEnd('\r'); pending.Remove(0, i + 1); return line; }
             var count = await owned.Output.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false);
             if (count == 0) throw new IOException("The CLI worker closed its output. " + diagnosticTail);
-            if (pending.Length + count > 8 * 1024 * 1024) throw new IOException("The CLI worker response exceeded its size limit.");
+            if (pending.Length + count > MaximumResponseLength) throw new IOException("The CLI worker response exceeded its size limit.");
             pending.Append(buffer, 0, count);
         }
     }

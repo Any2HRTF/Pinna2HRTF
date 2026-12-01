@@ -349,7 +349,7 @@ public partial class MainWindow
             {
                 var files = SettingsSection(panel, "Project Setup");
                 PathRow(files, "Project location", () => appPreferences.ProjectDirectory, v => appPreferences.ProjectDirectory = v,
-                    Path.Combine(appData, "Projects"), true);
+                    Path.Combine(appData, "Projects"), true, "defaults.project_location");
                 var handling = new RadioButtons { ItemsSource = new[] { "Copy into project", "Reference original files" },
                     SelectedIndex = (int)appPreferences.InputHandling, MaxColumns = 1 };
                 handling.SelectionChanged += (_, _) => {
@@ -360,25 +360,25 @@ public partial class MainWindow
                 files.Children.Add(new SettingsCard { Header = DefaultsLabel("Input files", "defaults.input_handling"), Content = handling });
                 var defaults = appPreferences.Workflow;
                 ChoiceRow(files, "Input source", ["Individual ear meshes", "Full-head scan"], defaults.FullHeadScan ? 1 : 0,
-                    i => defaults.FullHeadScan = i == 1);
+                    i => defaults.FullHeadScan = i == 1, "defaults.input_source");
                 var ears = SettingsSection(panel, "Ear preparation & modelling");
                 ChoiceRow(ears, "Ear modelling method", ["Mesh2PPM", "Manual PPM fitting", "No ear model"],
                     Array.IndexOf(new[] { "mesh2ppm", "manual", "none" }, defaults.EarModelMethod),
-                    i => defaults.EarModelMethod = new[] { "mesh2ppm", "manual", "none" }[i]);
+                    i => defaults.EarModelMethod = new[] { "mesh2ppm", "manual", "none" }[i], "defaults.ear_model_method");
                 var models = modelPicker.Items.Cast<string>().ToArray();
-                ChoiceRow(ears, "Mesh2PPM model", models, Array.IndexOf(models, defaults.InferenceModel), i => defaults.InferenceModel = models[i]);
+                ChoiceRow(ears, "Mesh2PPM model", models, Array.IndexOf(models, defaults.InferenceModel), i => defaults.InferenceModel = models[i], "inference.model");
                 ChoiceRow(ears, "Canal closure", [.. CanalClosureChoices.Select(choice => choice.Title)], ChoiceIndex(CanalClosureChoices, defaults.EarCanalCloserMode),
                     i => defaults.EarCanalCloserMode = CanalClosureChoices[i].Value, "ear.canal_closure");
                 ChoiceRow(ears, "Ears to prepare from a full-head scan", ["Left and right", "Left only", "Right only"],
                     defaults.PrepareLeft && defaults.PrepareRight ? 0 : defaults.PrepareLeft ? 1 : 2,
-                    i => { defaults.PrepareLeft = i != 2; defaults.PrepareRight = i != 1; });
+                    i => { defaults.PrepareLeft = i != 2; defaults.PrepareRight = i != 1; }, "defaults.prepared_ears");
                 SettingsAdvanced(ears, "Ear cropping & remeshing", controls => {
                     NumberRow(controls, "Target edge length (mm)", "scan.target_edge", () => defaults.TargetEdgeMm, v => defaults.TargetEdgeMm = v);
                     NumberRow(controls, "Left crop margin (mm)", "scan.left_margin", () => defaults.LeftMarginMm, v => defaults.LeftMarginMm = v);
                     NumberRow(controls, "Right crop margin (mm)", "scan.right_margin", () => defaults.RightMarginMm, v => defaults.RightMarginMm = v);
                     NumberRow(controls, "Inner crop limit (mm)", "scan.side_min", () => defaults.SideMinMm, v => defaults.SideMinMm = v);
                     NumberRow(controls, "Outer crop limit (mm)", "scan.side_max", () => defaults.SideMaxMm, v => defaults.SideMaxMm = v);
-                    SwitchRow(controls, "Require ear review", defaults.RequireManualReview, v => defaults.RequireManualReview = v);
+                    SwitchRow(controls, "Require ear review", defaults.RequireManualReview, v => defaults.RequireManualReview = v, helpId: "defaults.require_review");
                 });
                 var headDefaults = SettingsSection(panel, "Head model");
                 SettingsAdvanced(headDefaults, "Head shape", controls => {
@@ -421,7 +421,7 @@ public partial class MainWindow
                 var simulation = SettingsSection(panel, "Simulation setup");
                 IntegerRow(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", () => defaults.SourceAssignmentFaceCount, v => defaults.SourceAssignmentFaceCount = v);
                 PathRow(simulation, "Evaluation grid", () => appPreferences.EvaluationGrid, v => appPreferences.EvaluationGrid = v,
-                    Path.Combine(packageRoot, "HRTFCalculation", "EvaluationGrids", ProjectDocument.DefaultEvaluationGrid), true, grid: true);
+                    Path.Combine(packageRoot, "HRTFCalculation", "EvaluationGrids", ProjectDocument.DefaultEvaluationGrid), true, "mesh2hrtf.evaluation_grid", grid: true);
                 IntegerRow(simulation, "Lowest frequency (Hz)", "mesh2hrtf.min_frequency", () => appPreferences.MinimumFrequency, v => appPreferences.MinimumFrequency = v);
                 IntegerRow(simulation, "Highest frequency (Hz)", "mesh2hrtf.max_frequency", () => appPreferences.MaximumFrequency, v => appPreferences.MaximumFrequency = v);
                 IntegerRow(simulation, "Frequency steps", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps, v => appPreferences.FrequencySteps = v);
@@ -435,16 +435,16 @@ public partial class MainWindow
                 var computing = SettingsSection(panel, "Calculation");
                 IntegerRow(computing, "Parallel NumCalc instances", "numcalc.parallel_instances", () => appPreferences.MaxInstances, v => appPreferences.MaxInstances = v);
                 IntegerRow(computing, "CPU load limit (%)", "numcalc.cpu_limit", () => appPreferences.MaxCpuLoad, v => appPreferences.MaxCpuLoad = v);
-                SwitchRow(computing, "Adaptive FMM expansion length", defaults.AdaptiveFmmLength, v => defaults.AdaptiveFmmLength = v);
+                SwitchRow(computing, "Adaptive FMM expansion length", defaults.AdaptiveFmmLength, v => defaults.AdaptiveFmmLength = v, helpId: "numcalc.adaptive_fmm");
                 var sofa = SettingsSection(panel, "SOFA export");
                 SettingsOption(sofa, "Apply level offset", defaults.Normalize, v => defaults.Normalize = v, controls =>
-                    NumberRow(controls, "Level offset (dB)", "postprocessing.level_offset", () => defaults.LevelOffsetDb, v => defaults.LevelOffsetDb = v));
+                    NumberRow(controls, "Level offset (dB)", "postprocessing.level_offset", () => defaults.LevelOffsetDb, v => defaults.LevelOffsetDb = v), "postprocessing.normalize");
                 SettingsOption(sofa, "Resample HRIRs", defaults.ResampleHrirs, v => defaults.ResampleHrirs = v, controls =>
-                    IntegerRow(controls, "Sampling rate (Hz)", "postprocessing.sampling_rate", () => defaults.SamplingRate, v => defaults.SamplingRate = v));
+                    IntegerRow(controls, "Sampling rate (Hz)", "postprocessing.sampling_rate", () => defaults.SamplingRate, v => defaults.SamplingRate = v), "postprocessing.resample_hrirs");
                 SettingsOption(sofa, "Spatially upsample HRTFs", defaults.SpatialUpsampling, v => defaults.SpatialUpsampling = v, controls => {
                     IntegerRow(controls, "Subdivision level (0–5)", "postprocessing.spatial_subdivisions", () => defaults.SpatialSubdivisions, v => defaults.SpatialSubdivisions = v);
-                    SwitchRow(controls, "Normalize to frontal reference", defaults.SpatialNormalize, v => defaults.SpatialNormalize = v);
-                });
+                    SwitchRow(controls, "Normalize to frontal reference", defaults.SpatialNormalize, v => defaults.SpatialNormalize = v, helpId: "postprocessing.spatial_normalize");
+                }, "postprocessing.spatial_upsampling");
             }
             else if (name == names[1])
             {
@@ -621,16 +621,6 @@ public partial class MainWindow
 
     FrameworkElement DefaultsLabel(string title, string? id = null)
     {
-        id ??= title switch {
-            "Apply torso shadow" => "acoustic_torso.apply_shadow", "Normalize reflection mix" => "acoustic_torso.normalize_reflection_mix",
-            "Project location" => "defaults.project_location", "Input source" => "defaults.input_source",
-            "Ear modelling method" => "defaults.ear_model_method", "Mesh2PPM model" => "inference.model",
-            "Ears to prepare from a full-head scan" => "defaults.prepared_ears", "Require ear review" => "defaults.require_review",
-            "Evaluation grid" => "mesh2hrtf.evaluation_grid", "Adaptive FMM expansion length" => "numcalc.adaptive_fmm",
-            "Apply level offset" => "postprocessing.normalize", "Resample HRIRs" => "postprocessing.resample_hrirs",
-            "Spatially upsample HRTFs" => "postprocessing.spatial_upsampling", "Normalize to frontal reference" => "postprocessing.spatial_normalize",
-            _ => null
-        };
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
         panel.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
         if (id != null && settingHelp.ContainsKey(id))
@@ -642,9 +632,9 @@ public partial class MainWindow
         return panel;
     }
 
-    void SettingsOption(StackPanel parent, string title, bool value, Action<bool> write, Action<StackPanel> build)
+    void SettingsOption(StackPanel parent, string title, bool value, Action<bool> write, Action<StackPanel> build, string helpId)
     {
-        var expander = SettingsAdvanced(parent, title, build);
+        var expander = SettingsAdvanced(parent, title, build, helpId);
         var toggle = new ToggleSwitch { IsOn = value };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, title);
         expander.Content = toggle;
@@ -658,11 +648,11 @@ public partial class MainWindow
         };
     }
 
-    SettingsExpander SettingsAdvanced(StackPanel parent, string title, Action<StackPanel> build)
+    SettingsExpander SettingsAdvanced(StackPanel parent, string title, Action<StackPanel> build, string? helpId = null)
     {
         var controls = new StackPanel();
         build(controls);
-        var expander = new SettingsExpander { Header = DefaultsLabel(title) };
+        var expander = new SettingsExpander { Header = DefaultsLabel(title, helpId) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, title);
         foreach (var control in controls.Children.ToArray())
         {
@@ -684,15 +674,26 @@ public partial class MainWindow
         parent.Children.Add(new SettingsCard { Header = DefaultsLabel(title, helpId), Content = choice });
     }
 
-    void NumberRow(StackPanel parent, string title, string id, Func<double> read, Action<double> write)
+    delegate bool NumberParser<T>(string text, out T value);
+
+    void NumberRow(StackPanel parent, string title, string id, Func<double> read, Action<double> write) =>
+        NumericRow<double>(parent, title, id, read, write, value => value.ToString("R", CultureInfo.InvariantCulture),
+            (string text, out double value) => double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out value) && double.IsFinite(value));
+
+    void IntegerRow(StackPanel parent, string title, string id, Func<int> read, Action<int> write) =>
+        NumericRow<int>(parent, title, id, read, write, value => value.ToString(CultureInfo.InvariantCulture),
+            (string text, out int value) => int.TryParse(text, NumberStyles.Integer, CultureInfo.CurrentCulture, out value));
+
+    void NumericRow<T>(StackPanel parent, string title, string id, Func<T> read, Action<T> write, Func<T, string> invariant, NumberParser<T> parse)
+        where T : IFormattable
     {
         var box = new TextBox { Text = read().ToString("G", CultureInfo.CurrentCulture), Width = 144 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, title);
         void Commit()
         {
             var values = appPreferences.FormValues();
-            var valid = double.TryParse(box.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value) && double.IsFinite(value);
-            values[id] = valid ? value.ToString("R", CultureInfo.InvariantCulture) : box.Text;
+            var valid = parse(box.Text, out var value);
+            values[id] = valid ? invariant(value) : box.Text;
             if (SettingsCatalog.Check(values, id) is string message) { box.Description = message; return; }
             write(value); SaveAppPreferences(); box.Description = null;
         }
@@ -704,12 +705,12 @@ public partial class MainWindow
         parent.Children.Add(new SettingsCard { Header = DefaultsLabel(title, id), Content = box });
     }
 
-    void SwitchRow(StackPanel parent, string title, bool value, Action<bool> write, string? description = null)
+    void SwitchRow(StackPanel parent, string title, bool value, Action<bool> write, string? description = null, string? helpId = null)
     {
         var toggle = new ToggleSwitch { IsOn = value };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, title);
         toggle.Toggled += (_, _) => { write(toggle.IsOn); SaveAppPreferences(); };
-        parent.Children.Add(new SettingsCard { Header = DefaultsLabel(title), Description = description ?? "", Content = toggle });
+        parent.Children.Add(new SettingsCard { Header = DefaultsLabel(title, helpId), Description = description ?? "", Content = toggle });
     }
 
     void CloseAppSettings()
@@ -733,30 +734,10 @@ public partial class MainWindow
         settingsReturnFocus = null;
     }
 
-    void IntegerRow(StackPanel parent, string title, string id, Func<int> read, Action<int> write)
+    void PathRow(StackPanel parent, string title, Func<string> read, Action<string> write, string fallback, bool directory, string helpId,
+        bool grid = false)
     {
-        var box = new TextBox { Text = read().ToString(CultureInfo.CurrentCulture), Width = 144 };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, title);
-        void Commit()
-        {
-            var values = appPreferences.FormValues();
-            var valid = int.TryParse(box.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out var value);
-            values[id] = valid ? value.ToString(CultureInfo.InvariantCulture) : box.Text;
-            if (SettingsCatalog.Check(values, id) is string message) { box.Description = message; return; }
-            write(value); SaveAppPreferences(); box.Description = null;
-        }
-        box.LostFocus += (_, _) => Commit();
-        box.KeyDown += (_, args) => {
-            if (args.Key == VirtualKey.Enter) { Commit(); args.Handled = true; }
-            if (args.Key == VirtualKey.Escape) { box.Text = read().ToString(CultureInfo.CurrentCulture); box.Description = null; args.Handled = true; }
-        };
-        parent.Children.Add(new SettingsCard { Header = DefaultsLabel(title, id), Content = box });
-    }
-
-    void PathRow(StackPanel parent, string title, Func<string> read, Action<string> write, string fallback, bool directory,
-        bool grid = false, bool tool = false)
-    {
-        PathCard(parent, title, () => read().Length > 0 ? read() : fallback, directory, read, write, grid, tool);
+        PathCard(parent, title, () => read().Length > 0 ? read() : fallback, directory, read, write, grid, false, helpId: helpId);
     }
 
     void ComponentRow(StackPanel parent, string title, string path, bool directory, Func<string>? read = null, Action<string>? write = null)
@@ -766,7 +747,7 @@ public partial class MainWindow
     }
 
     void PathCard(StackPanel parent, string title, Func<string> effective, bool directory, Func<string>? read = null,
-        Action<string>? write = null, bool grid = false, bool tool = true, bool component = false)
+        Action<string>? write = null, bool grid = false, bool tool = true, bool component = false, string? helpId = null)
     {
         var row = new StackPanel { Spacing = 8 };
         var description = new TextBlock { TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -781,7 +762,7 @@ public partial class MainWindow
         var open = new Button { Content = "Open" };
         ToolTipService.SetToolTip(open, directory ? "Open folder in File Explorer" : "Show in File Explorer");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(open, "Show " + title + " in File Explorer");
-        var card = new SettingsCard { Header = DefaultsLabel(title), Description = description, Content = actions };
+        var card = new SettingsCard { Header = DefaultsLabel(title, helpId), Description = description, Content = actions };
         if (title == "Mesh2HRTF") ToolTipService.SetToolTip(card, "Mesh2HRTF export resources: choose the mesh2hrtf folder containing Mesh2Input. The Python package used for SOFA export belongs to the selected Python environment.");
         actions.Children.Add(reveal);
         if (component) actions.Children.Add(open);
@@ -790,7 +771,7 @@ public partial class MainWindow
         void Update()
         {
             var path = effective();
-            var available = title == "Mesh2HRTF" ? File.Exists(Path.Combine(path, "Mesh2Input", "mesh2input.py")) : directory ? Directory.Exists(path) : File.Exists(path);
+            var available = title == "Mesh2HRTF" ? HasMesh2Input(path) : directory ? Directory.Exists(path) : File.Exists(path);
             var shortPath = path.Length == 0 ? "Not configured" : (directory ? @"\" : "") + Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
             var useDefault = read != null && read().Length == 0;
             description.Text = component ? (available ? "Available · " : "Missing · ") + shortPath
@@ -816,8 +797,8 @@ public partial class MainWindow
             {
                 if (title == "Mesh2HRTF")
                 {
-                    if (File.Exists(Path.Combine(path, "mesh2hrtf", "Mesh2Input", "mesh2input.py"))) path = Path.Combine(path, "mesh2hrtf");
-                    if (!File.Exists(Path.Combine(path, "Mesh2Input", "mesh2input.py"))) throw new IOException("Choose a Mesh2HRTF installation containing mesh2hrtf/Mesh2Input/mesh2input.py.");
+                    if (HasMesh2Input(Path.Combine(path, "mesh2hrtf"))) path = Path.Combine(path, "mesh2hrtf");
+                    if (!HasMesh2Input(path)) throw new IOException("Choose a Mesh2HRTF installation containing mesh2hrtf/Mesh2Input/mesh2input.py.");
                 }
                 if (grid) await RequestPythonAsync("project", new { action = "validate-grid", path });
                 if (!(directory ? Directory.Exists(path) : File.Exists(path))) throw new IOException("The selected path is unavailable.");
