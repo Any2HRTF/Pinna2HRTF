@@ -512,9 +512,20 @@ class ProjectStatus:
         expected = [name[:-5] + "_merged.sofa" for name in names[0]] if len(names) == 2 else names[0]
         if not all(file_has_data(self.output_folder / name) and is_sofa_container(self.output_folder / name) for name in expected):
             return "Postprocessing did not produce all expected HRTF and HRIR files."
-        from .Project import validate_outputs
-        validate_outputs({"paths": [str(path) for path in listing(self.output_folder) if path.suffix.lower() == ".sofa"]})
+        validate_sofa([path for path in listing(self.output_folder) if path.suffix.lower() == ".sofa"])
         return None
+
+
+def validate_sofa(paths):
+    from .SofaIO import install_windows_paths
+    install_windows_paths()
+    import numpy as np
+    import sofar
+    for path in paths:
+        sofa = sofar.read_sofa(str(path), verify=True, verbose=False)
+        arrays = [np.asarray(getattr(sofa, key)) for key in ("Data_IR", "Data_Real", "Data_Imag") if hasattr(sofa, key)]
+        if not arrays or any(not array.size or not np.all(np.isfinite(array)) for array in arrays):
+            raise ValueError("SOFA contains missing or nonfinite data: " + str(path))
 
 
 def status(command):

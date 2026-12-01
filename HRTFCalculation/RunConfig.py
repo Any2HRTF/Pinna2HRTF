@@ -89,7 +89,7 @@ def project_dirs(config: PipelineConfig) -> list[Path]:
 
 def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None, dry_run: bool = False, logger: Logger = log_default) -> None:
     from .Outputs import stage_outputs
-    from .StageReceipt import execute as stage_receipt
+    from .StageReceipt import record as record_receipt
     selected = list(stages or ["all"])
     config = config.resolved()
 
@@ -109,7 +109,7 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
         with stage_outputs(config, "inference", dry_run):
             run_inference(config, dry_run, logger)
             if not dry_run:
-                stage_receipt({"action": "record-stage", "stage": "inference", "config": config.model_dump()})
+                record_receipt(config, "inference")
     if wanted("preprocessing"):
         with stage_outputs(config, "preprocessing", dry_run):
             if "preprocessing" in selected and config.scan_preparation.enabled and "scan-preparation" not in selected:
@@ -128,7 +128,7 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
         with stage_outputs(config, "postprocessing", dry_run):
             run_postprocessing(config, dry_run, logger)
             if not dry_run:
-                stage_receipt({"action": "record-stage", "stage": "postprocessing", "config": config.model_dump()})
+                record_receipt(config, "postprocessing")
 
 
 def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:

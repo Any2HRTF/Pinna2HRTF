@@ -53,12 +53,12 @@ Owner: `HRTFCalculation/Postprocessing/locadyn.py`, called from `spatial_upsampl
 
 ### Stage receipts
 
-Owner: `HRTFCalculation/StageReceipt.py`. Both apps ask `project stage-status` for a final verdict and keep no receipt logic of their own (`Services/StageReceipt.swift`, `WindowsStageFreshness.cs`).
+Owner: `HRTFCalculation/StageReceipt.py`. Both apps read receipt verdicts through `project status` (`ProjectStatus.py`) and keep no receipt logic of their own.
 
 Preprocessing verification uses `HRTFCalculation/SolverProjectFiles.py` to fingerprint the solver decks, object meshes, evaluation grids and project parameters. Solver results are outside this fingerprint. The Mac sidebar reuses receipt verdicts in the initial and detailed passes of one refresh. A new refresh reads new verdicts.
 
 - Current receipts: `.pinna2hrtf-{inference,postprocessing}-receipt.json` with `version: 2` (`signature`) and `.pinna2hrtf-preprocessing-inputs-v1.json` (`RunConfig.preprocessing_input_signature`). They need only the pipeline `config`.
-- Receipts written by older app versions are not read. A missing receipt reports `missing-receipt`; an unreadable or non-version-2 receipt reports `receipt-unreadable`. Both mean the stage must run again.
+- Receipts written by older app versions are not read. A missing, unreadable or non-version-2 receipt means the stage must run again.
 - Postprocessing is current only when its receipt matches and, with spatial upsampling enabled, every `Upsampled/HRIR_*/upsampling.json` records `LocaDyn-1948`, the current subdivisions and normalisation, the input and dense output identities (`size`, `mtime` within 1 ms) and the dense file is an HDF5 or netCDF container (`spatial_upsampling_current`).
 
 #### Manual fit source identities

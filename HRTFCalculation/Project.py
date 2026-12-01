@@ -14,7 +14,7 @@ import uuid
 
 import yaml
 
-from .Config import DEFAULT_EVALUATION_GRID, PipelineConfig, config_from_text, default_resource, load_config, settings_text
+from .Config import DEFAULT_EVALUATION_GRID, PipelineConfig, config_from_text, default_resource, settings_text
 from .FileIdentity import file_lock, replace_text, sha256, windows_mesh_identity, write_json
 from .MicrophonePlacement import ignore_stale_placements, placements_path, read_placements, statuses, updated_placements
 
@@ -552,25 +552,6 @@ def bundled_models(models: dict) -> dict:
     return {key: bundled_model(models[key]) for key in MODEL_KEYS if models.get(key)}
 
 
-def validate_outputs(command: dict) -> dict:
-    from .SofaIO import install_windows_paths
-    install_windows_paths()
-    import numpy as np
-    import sofar
-    for path in command["paths"]:
-        sofa = sofar.read_sofa(path, verify=True, verbose=False)
-        arrays = [np.asarray(getattr(sofa, key)) for key in ("Data_IR", "Data_Real", "Data_Imag") if hasattr(sofa, key)]
-        if not arrays or any(not array.size or not np.all(np.isfinite(array)) for array in arrays):
-            raise ValueError("SOFA contains missing or nonfinite data: " + path)
-    return {"valid": True}
-
-
-def validate_prepared(command: dict) -> dict:
-    from .ScanPreparation import validate_prepared
-    validate_prepared(load_config(command["path"]))
-    return {"valid": True}
-
-
 def check_settings(command: dict) -> dict:
     from .SettingsRules import check, field_messages, issues
     if "form_values" in command:
@@ -597,15 +578,11 @@ ACTIONS = {
     "load": load,
     "models": lambda command: {"models": [bundled_models(models) for models in command["models"]]},
     "save": lambda command: save_settings(command, Path(command["path"])),
-    "validate_outputs": validate_outputs,
-    "validate-prepared": validate_prepared,
     "read": read,
     "copy-input": lambda command: {"path": str(copy_input(Path(command["source"]), Path(command["folder"])))},
     "publish-editor": delegated(".EditorPublication", "publish"),
     "status": delegated(".ProjectStatus", "status"),
     "verify-outputs": delegated(".ProjectStatus", "verify_outputs"),
-    "stage-status": delegated(".StageReceipt", "execute"),
-    "record-stage": delegated(".StageReceipt", "execute"),
     "prepare-folder": prepare_folder,
     "recycle-plan": delegated(".ProjectTrash", "execute"),
     "recycle": delegated(".ProjectTrash", "execute"),

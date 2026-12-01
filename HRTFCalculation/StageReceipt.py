@@ -2,20 +2,10 @@ import json
 import os
 from pathlib import Path
 
-from .Config import PipelineConfig
 from .FileIdentity import cached_sha256 as sha256, json_digest, write_json
 from .SolverProjectFiles import preprocessing_outputs
 from .RunConfig import PREPROCESSING_INPUT_RECEIPT, input_paths, predicted_stl, preprocessing_input_signature, validate_preprocessing_inputs
 
-STAGES = ("inference", "preprocessing", "postprocessing")
-MESSAGES = {
-    "current": "Up to date.",
-    "missing-receipt": "Not run yet.",
-    "inputs-changed": "Inputs, settings or outputs changed since the last run.",
-    "inputs-unavailable": "Inputs or outputs of the last run are missing.",
-    "receipt-unreadable": "The stage record can't be read.",
-    "spatial-upsampling-stale": "Spatially upsampled HRIRs are missing or out of date.",
-}
 CHECK_ERRORS = (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError)
 
 
@@ -96,26 +86,16 @@ def preprocessing_outputs_match(config, recorded):
                for side, ear in zip(("left", "right"), input_paths(config)) if ear is not None)
 
 
-def record_preprocessing(config, inputs=None):
-    inputs = inputs or preprocessing_input_signature(config)
+def record_preprocessing(config, inputs):
     outputs = {side: preprocessing_outputs(config.paths.output_dir / "Projects" / side.title()) for side in inputs["ears"]}
-    path = config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT
-    write_json(path, {**inputs, "outputs": outputs})
-    return path
-
-
-def verdict(reason):
-    return {"current": reason == "current", "reason": reason, "message": MESSAGES[reason]}
+    write_json(config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT, {**inputs, "outputs": outputs})
 
 
 def checked(check):
     try:
-        matches = check()
-    except StageNotCurrent:
-        return verdict("inputs-changed")
+        return bool(check())
     except CHECK_ERRORS:
-        return verdict("inputs-unavailable")
-    return verdict("current" if matches else "inputs-changed")
+        return False
 
 
 def read_receipt(config, stage):
@@ -124,21 +104,6 @@ def read_receipt(config, stage):
     except (OSError, ValueError):
         return None
     return receipt if isinstance(receipt, dict) and receipt.get("version") == 2 else None
-
-
-def receipt_status(config, stage):
-    if not receipt_path(config, stage).exists():
-        return verdict("missing-receipt")
-    receipt = read_receipt(config, stage)
-    if receipt is None:
-        return verdict("receipt-unreadable")
-    return checked(lambda: receipt.get("sha256") == signature(config, stage))
-
-
-def preprocessing_status(config):
-    if not (config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT).exists():
-        return verdict("missing-receipt")
-    return checked(lambda: validate_preprocessing_inputs(config) or True)
 
 
 def spatial_upsampling_current(config):
@@ -196,39 +161,18 @@ def is_sofa_container(path):
     return head == b"\x89HDF\r\n\x1a\n" or (len(head) == 8 and head[:3] == b"CDF" and head[3] in (1, 2, 5))
 
 
-def config_status(config, stage):
-    if stage == "preprocessing":
-        return preprocessing_status(config)
-    result = receipt_status(config, stage)
-    if stage == "postprocessing" and result["current"] and not spatial_upsampling_current(config):
-        return verdict("spatial-upsampling-stale")
-    return result
-
-
 def receipt_current(config, stage):
-    return config_status(config, stage)["current"]
-
-
-def stage_status(command):
-    return config_status(PipelineConfig.model_validate(command["config"]).resolved(), command["stage"])
-
-
-def execute(command):
-    stage = command["stage"]
-    if stage not in STAGES:
-        raise ValueError("Unknown receipt stage")
-    if command["action"] == "stage-status":
-        return stage_status(command)
-    config = PipelineConfig.model_validate(command["config"]).resolved()
     if stage == "preprocessing":
-        status = stage_status(command)
-        if not status["current"]:
-            raise StageNotCurrent(f"Preprocessing outputs can't be recorded ({status['reason']}): {status['message']} Run preprocessing again.")
-        return {"path": str(record_preprocessing(config))}
+        return (config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT).exists() and checked(lambda: validate_preprocessing_inputs(config) or True)
+    receipt = read_receipt(config, stage)
+    return receipt is not None and checked(lambda: receipt.get("sha256") == signature(config, stage)) \
+        and (stage != "postprocessing" or spatial_upsampling_current(config))
+
+
+def record(config, stage):
     if stage == "inference":
         overall, sides = inference_signatures(config)
         receipt = {"version": 2, "sha256": overall, "ears": sides}
     else:
         receipt = {"version": 2, "sha256": signature(config, stage)}
     write_json(receipt_path(config, stage), receipt)
-    return receipt
