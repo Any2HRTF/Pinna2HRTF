@@ -158,7 +158,6 @@ internal static class ProjectDocument
             var position = side == "left" ? pre.SourcePositionInputLeft : pre.SourcePositionInputRight;
             Set("preprocessing", "source_position_input_" + side, position == null ? null : new[] { position.X, position.Y, position.Z });
         }
-        Section("preprocessing").Remove("head_radius");
         Set("preprocessing", "title", p.Name); Set("preprocessing", "ear_distance", pre.EarDistance == null ? null : Number(pre.EarDistance));
         foreach (var (key, id, text) in new[] { ("min_frequency", "mesh2hrtf.min_frequency", pre.MinFrequency), ("max_frequency", "mesh2hrtf.max_frequency", pre.MaxFrequency),
             ("frequency_step_count", "mesh2hrtf.frequency_steps", pre.FrequencyStepCount), ("source_assignment_face_count", "mesh2hrtf.microphone_faces", pre.SourceAssignmentFaceCount),

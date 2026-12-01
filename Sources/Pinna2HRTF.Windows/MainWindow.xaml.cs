@@ -63,7 +63,6 @@ public partial class MainWindow : Window
     readonly ActivityCounter outputScans = new();
     readonly Dictionary<Guid, DateTime> lastOutputScan = [];
     readonly Dictionary<Guid, string> projectLogs = [];
-    readonly Dictionary<Guid, string> legacyProjectLogs = [];
     readonly Dictionary<Guid, string> technicalLogPaths = [];
     readonly Dictionary<Guid, Dictionary<string, int>> projectLogKeyIndices = [];
     readonly HashSet<Guid> projectsBeingRemoved = [];
@@ -92,7 +91,6 @@ public partial class MainWindow : Window
     string registryPath = "";
     string viewerStatePath = "";
     string uiStatePath = "";
-    string logsPath = "";
     double projectsExpandedWidth = 280;
     double liveLogExpandedHeight = 170;
     double settingsExpandedWidth = 390;
@@ -290,7 +288,6 @@ public partial class MainWindow : Window
         registryPath = Path.Combine(appData, "projects.json");
         viewerStatePath = Path.Combine(appData, "viewer-state.json");
         uiStatePath = Path.Combine(appData, "ui-state.json");
-        logsPath = Path.Combine(appData, "logs.json");
         EnsureStateDirectory(appData);
         WriteRuntimeInfo();
         EnsureStateDirectory(Path.Combine(appData, "Cache", "matplotlib"));
@@ -301,9 +298,6 @@ public partial class MainWindow : Window
         try
         {
             await SettingsCatalog.InitializeAsync(action => RequestPythonAsync("project", new { action }));
-            foreach (var path in new[] { AppPreferencesPath, registryPath })
-                if (File.Exists(path) && HeadGeometry.NeedsHeadSettingsMigration(File.ReadAllText(path)))
-                    await RequestPythonAsync("project", new { action = "migrate-head-settings", path });
         }
         catch (Exception error) when (error is IOException or JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException)
         {
@@ -1969,7 +1963,6 @@ public partial class MainWindow : Window
             }
 
             projectLogs.Remove(project.Id);
-            legacyProjectLogs.Remove(project.Id);
             technicalLogPaths.Remove(project.Id);
             projectLogKeyIndices.Remove(project.Id);
             viewerStates.Remove(project.Id);
@@ -3244,7 +3237,7 @@ public partial class MainWindow : Window
         projectLogs[selectedProject.Id] = "";
         projectLogKeyIndices.Remove(selectedProject.Id);
         logText.Text = "";
-        if (!SaveProjectLog(selectedProject.Id)) SaveProjectLogs();
+        SaveProjectLog(selectedProject.Id);
     }
 
     static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
@@ -3364,14 +3357,13 @@ public partial class MainWindow : Window
                     projectLogKeyIndices[id.Value] = keyIndices;
                 }
             }
-            if (current.Count > 400)
+            if (current.Count > ActivityLogLineLimit)
             {
-                current.RemoveRange(0, current.Count - 400);
+                current.RemoveRange(0, current.Count - ActivityLogLineLimit);
                 projectLogKeyIndices.Remove(id.Value);
             }
             projectLogs[id.Value] = string.Join(Environment.NewLine, current);
-            if (!SaveProjectLog(id.Value)) legacyProjectLogs[id.Value] = projectLogs[id.Value];
-            else legacyProjectLogs.Remove(id.Value);
+            SaveProjectLog(id.Value);
             if (selectedProject?.Id == id)
             {
                 logText.Text = projectLogs[id.Value];
@@ -3892,14 +3884,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                var original = File.ReadAllText(registryPath);
-                var migrated = HeadGeometry.MigrateRegistry(original, out var changed);
-                registry = JsonSerializer.Deserialize<ProjectRegistry>(migrated, jsonOptions) ?? throw new InvalidDataException("Invalid registry.");
-                if (changed)
-                {
-                    File.Copy(registryPath, registryPath + ".compatibility-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff") + ".bak");
-                    HeadGeometry.AtomicWrite(registryPath, migrated);
-                }
+                registry = JsonSerializer.Deserialize<ProjectRegistry>(File.ReadAllText(registryPath), jsonOptions) ?? throw new InvalidDataException("Invalid registry.");
             }
             catch (Exception error) {
                 registrySavingBlocked = true;
@@ -3946,15 +3931,6 @@ public partial class MainWindow : Window
 
     void LoadProjectLogs()
     {
-        if (File.Exists(logsPath))
-        {
-            try
-            {
-                foreach (var pair in JsonSerializer.Deserialize<Dictionary<Guid, string>>(File.ReadAllText(logsPath), jsonOptions) ?? [])
-                    legacyProjectLogs[pair.Key] = pair.Value;
-            }
-            catch { legacyProjectLogs.Clear(); }
-        }
         foreach (var project in projects)
         {
             var activityPath = ProjectActivityLogPath(project);
@@ -3965,29 +3941,17 @@ public partial class MainWindow : Window
                     var savedText = File.ReadAllText(activityPath);
                     var normalizedText = NormalizeActivityLog(savedText);
                     projectLogs[project.Id] = normalizedText;
-                    legacyProjectLogs.Remove(project.Id);
                     if (!string.Equals(savedText, normalizedText, StringComparison.Ordinal)) SaveProjectLog(project.Id);
                 }
                 catch { }
             }
-            else if (legacyProjectLogs.TryGetValue(project.Id, out var oldLog))
-            {
-                projectLogs[project.Id] = NormalizeActivityLog(oldLog);
-                if (SaveProjectLog(project.Id)) legacyProjectLogs.Remove(project.Id);
-            }
             if (LatestTechnicalLogPath(project) is string path) technicalLogPaths[project.Id] = path;
         }
-        SaveLegacyProjectLogs();
     }
 
     void SaveProjectLogs()
     {
-        foreach (var pair in projectLogs.ToArray())
-        {
-            if (SaveProjectLog(pair.Key)) legacyProjectLogs.Remove(pair.Key);
-            else legacyProjectLogs[pair.Key] = pair.Value;
-        }
-        SaveLegacyProjectLogs();
+        foreach (var id in projectLogs.Keys.ToArray()) SaveProjectLog(id);
     }
 
     bool SaveProjectLog(Guid projectId)
@@ -4006,21 +3970,12 @@ public partial class MainWindow : Window
         catch { return false; }
     }
 
+    const int ActivityLogLineLimit = 400;
+
     static string NormalizeActivityLog(string text)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        return string.Join(Environment.NewLine, lines.TakeLast(400));
-    }
-
-    void SaveLegacyProjectLogs()
-    {
-        if (string.IsNullOrWhiteSpace(logsPath)) return;
-        if (legacyProjectLogs.Count == 0)
-        {
-            try { if (File.Exists(logsPath)) File.Delete(logsPath); } catch { }
-            return;
-        }
-        try { File.WriteAllText(logsPath, JsonSerializer.Serialize(legacyProjectLogs, jsonOptions)); } catch { }
+        return string.Join(Environment.NewLine, lines.TakeLast(ActivityLogLineLimit));
     }
 
     static string? ProjectLogDirectory(ProjectRecord project) => string.IsNullOrWhiteSpace(project.SaveLocation)
