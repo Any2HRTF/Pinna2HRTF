@@ -398,17 +398,7 @@ struct ProjectInspectorView: View {
     }
 
     var modelNameBinding: Binding<String> {
-        Binding(
-            get: { store.selectedModelName(for: store.library.selectedProject) },
-            set: { value in store.setSelectedModelName(value) }
-        )
-    }
-
-    func preprocessingBinding(_ keyPath: WritableKeyPath<PreprocessingSettings, String>) -> Binding<String> {
-        Binding(
-            get: { store.library.selectedProject?.settings.preprocessing[keyPath: keyPath] ?? "" },
-            set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: keyPath] = value } }
-        )
+        Binding(get: { store.selectedModelName(for: store.library.selectedProject) }, set: store.setSelectedModelName)
     }
 
     private var headPreviewSettings: [String: String] {

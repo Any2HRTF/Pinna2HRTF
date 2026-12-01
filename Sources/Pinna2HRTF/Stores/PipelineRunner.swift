@@ -299,7 +299,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
             Task { @MainActor [weak self] in
                 if error != nil {
-                    self?.log("Primary desktop notifications unavailable; stage completions will use the macOS fallback.")
+                    self?.log("Desktop notifications are unavailable.")
                 } else if !granted {
                     self?.log("Desktop notifications are disabled in macOS settings.")
                 }
@@ -312,28 +312,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         content.title = title
         content.body = body
         content.sound = .default
-        let identifier = "Pinna2HRTF-\(UUID().uuidString)"
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request) { [weak self] error in
-            if error != nil {
-                Task { @MainActor [weak self] in
-                    self?.log("Primary completion notification failed; using the macOS fallback.")
-                    self?.sendFallbackNotification(title: title, body: body)
-                }
-            }
-        }
-    }
-
-    private func sendFallbackNotification(title: String, body: String) {
-        guard AppPreferences.enabled(AppPreferences.notifyAll) else { return }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", "display notification \(Self.appleScriptString(body)) with title \(Self.appleScriptString(title))"]
-        try? launcher.launch(process)
-    }
-
-    private static func appleScriptString(_ value: String) -> String {
-        "\"\(value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "Pinna2HRTF-\(UUID().uuidString)", content: content, trigger: nil))
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
