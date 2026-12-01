@@ -245,11 +245,10 @@ final class AppStore: ObservableObject {
     func importProject(from folder: URL) {
         if showExistingProject(at: folder) { return }
         let index = library.projects.count + 1
-        let root = library.packageURL
         Task { @MainActor in
             do {
                 let imported = try await Task.detached(priority: .userInitiated) {
-                    try ProjectLibrary.importedRecord(from: folder, index: index, packageRoot: root)
+                    try ProjectLibrary.importedRecord(from: folder, index: index)
                 }.value
                 if showExistingProject(at: folder) { return }
                 runner.failedStagesByProject[imported.project.id] = []
@@ -355,7 +354,6 @@ final class AppStore: ObservableObject {
             return
         }
         let folder = URL(fileURLWithPath: project.saveLocation, isDirectory: true)
-        let root = library.packageURL
         Task { @MainActor in
             do {
                 let reloaded = try await Task.detached(priority: .userInitiated) {
@@ -365,10 +363,7 @@ final class AppStore: ObservableObject {
                         reloaded.settingsRevision = nil
                         return reloaded
                     }
-                    let settings = try ProjectConfigDocument.read(settingsURL)
-                    var reloaded = try ProjectConfigDocument.restore(settings, into: project, folder: folder, packageRoot: root)
-                    reloaded.settingsRevision = settings.revision
-                    return reloaded
+                    return try ProjectConfigDocument.restore(project, from: settingsURL, folder: folder)
                 }.value
                 guard !runner.isBusy(projectID) else { return }
                 mutateProject(projectID) { $0 = reloaded }

@@ -107,7 +107,7 @@ enum Defaults {
         return nil
     }
 
-    static func settings(packageRoot: URL) -> ProjectSettings {
+    static var settings: ProjectSettings {
         ProjectSettings(
             inference: InferenceSettings(
                 modelConfig: SettingsCatalog.text("inference.model_config_file"),
@@ -130,7 +130,7 @@ enum Defaults {
         return modelCheckpointURL(resources: resources, stem: stem)
     }
 
-    static func newProject(packageRoot: URL, index: Int) -> ProjectRecord {
+    static func newProject(index: Int) -> ProjectRecord {
         let id = UUID()
         return ProjectRecord(
             id: id,
@@ -138,7 +138,7 @@ enum Defaults {
             leftEar: "",
             rightEar: "",
             saveLocation: appDataURL.appendingPathComponent("Projects/Project \(index)-\(id.uuidString)").path,
-            settings: settings(packageRoot: packageRoot)
+            settings: settings
         )
     }
 }

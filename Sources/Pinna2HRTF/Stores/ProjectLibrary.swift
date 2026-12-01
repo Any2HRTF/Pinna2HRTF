@@ -137,7 +137,7 @@ final class ProjectLibrary: ObservableObject {
 
     func newProject() -> ProjectRecord {
         let index = projects.count + 1
-        var project = Defaults.newProject(packageRoot: packageURL, index: index)
+        var project = Defaults.newProject(index: index)
         let defaults = UserDefaults.standard
         if let value = defaults.string(forKey: AppPreferences.inputHandling),
            let handling = InputHandling(rawValue: value) {
@@ -165,9 +165,7 @@ final class ProjectLibrary: ObservableObject {
               let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let location = reply["save_location"] as? String,
               let config = reply["config"] as? [String: [String: Any]] else { return project }
-        let folder = URL(fileURLWithPath: location, isDirectory: true)
-        let settings = ProjectConfigDocument.Settings(config: config, revision: "", microphonePlacements: [:])
-        guard var created = try? ProjectConfigDocument.restore(settings, into: project, folder: folder, packageRoot: packageURL) else { return project }
+        guard var created = try? ProjectConfigDocument.restore(config, into: project) else { return project }
         created.saveLocation = location
         created.preservedConfigJSON = nil
         if grid.isEmpty { created.settings.preprocessing.evaluationGrid = nil }
@@ -211,8 +209,8 @@ final class ProjectLibrary: ObservableObject {
         return duplicate
     }
 
-    nonisolated static func importedRecord(from folder: URL, index: Int, packageRoot root: URL) throws -> (project: ProjectRecord, note: String?) {
-        var project = Defaults.newProject(packageRoot: root, index: index)
+    nonisolated static func importedRecord(from folder: URL, index: Int) throws -> (project: ProjectRecord, note: String?) {
+        var project = Defaults.newProject(index: index)
         project.name = folder.lastPathComponent
         project.leftEar = importedMesh(in: folder, side: "Left")
         project.rightEar = importedMesh(in: folder, side: "Right")
@@ -221,9 +219,7 @@ final class ProjectLibrary: ObservableObject {
         let configURL = ["Project Settings.yaml", ".pinna2hrtf_native_run.yaml", "pipeline.yaml"]
             .map { folder.appendingPathComponent($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
         if let configURL {
-            let settings = try ProjectConfigDocument.read(configURL)
-            project = try ProjectConfigDocument.restore(settings, into: project, folder: folder, packageRoot: root)
-            project.settingsRevision = configURL.lastPathComponent == "Project Settings.yaml" ? settings.revision : nil
+            project = try ProjectConfigDocument.restore(project, from: configURL, folder: folder)
         }
         var note: String?
         let entries = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []

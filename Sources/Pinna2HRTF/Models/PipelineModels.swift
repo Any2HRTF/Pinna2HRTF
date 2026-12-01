@@ -284,12 +284,10 @@ struct PostprocessingSettings: Codable, Equatable {
     var spatialUpsampling = SettingsCatalog.flag("postprocessing.spatial_upsampling")
     var spatialSubdivisions = Int(SettingsCatalog.text("postprocessing.spatial_subdivisions")) ?? 0
     var spatialNormalize = SettingsCatalog.flag("postprocessing.spatial_normalize")
-    var matlabExecutable: String?
-    var amtPath: String?
 
     enum CodingKeys: String, CodingKey {
         case normalize, levelOffsetDB, resampleHrirs, samplingRate, outputFolder
-        case spatialUpsampling, spatialSubdivisions, spatialNormalize, matlabExecutable, amtPath
+        case spatialUpsampling, spatialSubdivisions, spatialNormalize
     }
 
     init() {}
@@ -304,13 +302,6 @@ struct PostprocessingSettings: Codable, Equatable {
         if let value = try values.decodeIfPresent(Bool.self, forKey: .spatialUpsampling) { spatialUpsampling = value }
         if let value = try values.decodeIfPresent(Int.self, forKey: .spatialSubdivisions) { spatialSubdivisions = value }
         if let value = try values.decodeIfPresent(Bool.self, forKey: .spatialNormalize) { spatialNormalize = value }
-        matlabExecutable = try values.decodeIfPresent(String.self, forKey: .matlabExecutable)
-        amtPath = try values.decodeIfPresent(String.self, forKey: .amtPath)
-    }
-
-    var normalizedSamplingRate: Int {
-        if SettingsCatalog.fieldMessage("postprocessing.sampling_rate", text: samplingRate) == nil, let rate = Int(samplingRate.trimmingCharacters(in: .whitespacesAndNewlines)) { return rate }
-        return Int(SettingsCatalog.text("postprocessing.sampling_rate")) ?? 0
     }
 }
 

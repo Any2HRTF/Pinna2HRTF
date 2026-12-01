@@ -27,8 +27,14 @@ enum SettingsCatalog {
         let stages: [String]
     }
 
+    struct Switch: Decodable {
+        let id: String
+        let config: String
+    }
+
     struct Rules: Decodable {
         var fields: [FieldRule] = []
+        var switches: [Switch] = []
         var relations: [Relation] = []
         var parseMessages: [String: String] = [:]
     }
