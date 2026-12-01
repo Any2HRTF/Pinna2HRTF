@@ -65,7 +65,7 @@ struct MeshViewerView: View {
                     .scaledToFit()
                     .padding(18)
             } else if store.viewer.selectedMesh == nil {
-                noPreview
+                ContentUnavailableView("No Preview", systemImage: "cube.transparent")
             } else {
                 PersistentSceneView(scene: store.viewer.selectedScene, darkMode: colorScheme == .dark, tintMesh: true, placementMode: store.viewer.isPlacingMicrophone, resetView: store.viewer.resetSelectedMeshView, cameraPositionChanged: { [scene = store.viewer.selectedScene] position, target, orientation in
                     guard store.viewer.selectedScene === scene else { return }
@@ -154,7 +154,7 @@ struct MeshViewerView: View {
                         .textSelection(.enabled)
                         .id("log-bottom")
                 }
-                .onChange(of: store.activity.text) { _ in
+                .onChange(of: store.activity.text) {
                     proxy.scrollTo("log-bottom", anchor: .bottom)
                 }
             }
@@ -188,37 +188,14 @@ struct MeshViewerView: View {
         .padding(.vertical, 8)
     }
 
-    @ViewBuilder private var noProject: some View {
-        if #available(macOS 14.0, *) {
-            ContentUnavailableView {
-                Label("No Project Selected", systemImage: "folder")
-            } actions: {
-                HStack {
-                    Button("New Project", action: store.createProject)
-                    Button("Import Project…", action: store.importProject)
-                }
+    private var noProject: some View {
+        ContentUnavailableView {
+            Label("No Project Selected", systemImage: "folder")
+        } actions: {
+            HStack {
+                Button("New Project", action: store.createProject)
+                Button("Import Project…", action: store.importProject)
             }
-        } else {
-            VStack(spacing: 12) {
-                Text("No Project Selected")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Button("New Project", action: store.createProject)
-                    Button("Import Project…", action: store.importProject)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    @ViewBuilder private var noPreview: some View {
-        if #available(macOS 14.0, *) {
-            ContentUnavailableView("No Preview", systemImage: "cube.transparent")
-        } else {
-            Text("No Preview")
-                .font(.title2)
-                .foregroundStyle(.secondary)
         }
     }
 

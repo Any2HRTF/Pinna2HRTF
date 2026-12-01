@@ -323,6 +323,6 @@ private struct DefaultsOption<Content: View>: View {
         DisclosureGroup(isExpanded: $expanded) { content.disabled(!isOn) } label: {
             SettingToggle(title: title, helpID: helpID, isOn: $isOn)
         }
-        .onChange(of: isOn) { expanded = $0 }
+        .onChange(of: isOn) { expanded = $1 }
     }
 }

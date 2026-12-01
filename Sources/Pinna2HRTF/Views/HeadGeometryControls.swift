@@ -48,8 +48,8 @@ struct HeadGeometryControls: View {
         .disabled(store.selectedProjectIsRunning || store.geometryEditing)
         .onAppear { store.refreshGeometry(); sync() }
         .task(id: store.earDistanceFocusRequest) { focusRequested() }
-        .onChange(of: store.geometryValues) { _ in sync() }
-        .onChange(of: store.library.selectedProjectID) { _ in focused = false; sync() }
-        .onChange(of: focused) { value in if value { editStart = distance } else { commit() } }
+        .onChange(of: store.geometryValues) { sync() }
+        .onChange(of: store.library.selectedProjectID) { focused = false; sync() }
+        .onChange(of: focused) { _, value in if value { editStart = distance } else { commit() } }
     }
 }

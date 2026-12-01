@@ -104,7 +104,7 @@ struct PPMFittingView: View {
                 Picker("Show", selection: $displayMode) {
                     ForEach(["Overlay", "Target", "Error Map", "Hidden"], id: \.self) { Text($0).tag($0) }
                 }
-                .onChange(of: displayMode) { mode in
+                .onChange(of: displayMode) { _, mode in
                     model.showTarget = mode == "Overlay" || mode == "Target"
                     model.showPPM = mode == "Overlay" || mode == "Error Map"
                 }

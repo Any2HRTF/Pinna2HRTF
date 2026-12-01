@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "Pinna2HRTF",
     platforms: [
-        .macOS(.v13)
+        .macOS(.v14)
     ],
     products: [
         .executable(name: "Pinna2HRTF", targets: ["Pinna2HRTF"])

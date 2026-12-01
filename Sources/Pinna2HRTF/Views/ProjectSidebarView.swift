@@ -55,7 +55,7 @@ struct ProjectSidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
         }
-        .onChange(of: store.library.selectedProjectID) { _ in selectedFolderID = nil }
+        .onChange(of: store.library.selectedProjectID) { selectedFolderID = nil }
         .sheet(item: $folderEditor) { request in
             FolderEditorSheet(request: request) { name in
                 if let folder = request.folder {

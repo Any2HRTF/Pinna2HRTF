@@ -429,14 +429,12 @@ final class AppStore: ObservableObject {
 
     func setHeadScan(_ path: String) {
         updateSelectedProject { project in
-            var scan = project.scanPreparation
-            guard scan.scanPath != path else { return }
-            scan.scanPath = path
-            scan.originalScanPath = nil
-            scan.rotationDegrees = "0"
-            scan.reviewedLeftPath = nil
-            scan.reviewedRightPath = nil
-            project.settings.scanPreparation = scan
+            guard project.scanPreparation.scanPath != path else { return }
+            project.scanPreparation.scanPath = path
+            project.scanPreparation.originalScanPath = nil
+            project.scanPreparation.rotationDegrees = "0"
+            project.scanPreparation.reviewedLeftPath = nil
+            project.scanPreparation.reviewedRightPath = nil
         }
     }
 
@@ -560,18 +558,17 @@ final class AppStore: ObservableObject {
     func finishMeshEditing(_ request: MeshEditorRequest) {
         guard let index = library.projects.firstIndex(where: { $0.id == request.projectID }) else { return }
         var project = library.projects[index]
-        var scan = project.scanPreparation
         if let side = request.side {
-            scan.setEarEdit(request.destination.path, side: side)
+            project.scanPreparation.setEarEdit(request.destination.path, side: side)
         } else {
-            scan.prepareLeft = request.prepareLeft
-            scan.prepareRight = request.prepareRight
-            scan.originalScanPath = request.originalSource.path
-            scan.scanPath = request.destination.path
-            scan.rotationDegrees = "0"
-            scan.reviewedLeftPath = nil; scan.reviewedRightPath = nil
+            project.scanPreparation.prepareLeft = request.prepareLeft
+            project.scanPreparation.prepareRight = request.prepareRight
+            project.scanPreparation.originalScanPath = request.originalSource.path
+            project.scanPreparation.scanPath = request.destination.path
+            project.scanPreparation.rotationDegrees = "0"
+            project.scanPreparation.reviewedLeftPath = nil
+            project.scanPreparation.reviewedRightPath = nil
         }
-        project.settings.scanPreparation = scan
         project.settings.preprocessing.sourcePositionInputLeft = nil
         project.settings.preprocessing.sourcePositionInputRight = nil
         runner.recordEditorOutputs(for: project, urls: [request.destination,

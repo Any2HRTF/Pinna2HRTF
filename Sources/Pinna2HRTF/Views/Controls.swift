@@ -189,7 +189,7 @@ struct NumberStepperField: View {
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
                 .frame(width: FieldWidth.number)
-                .onChange(of: value) { newValue in
+                .onChange(of: value) { _, newValue in
                     let bounded = min(max(newValue, range.lowerBound), range.upperBound)
                     if bounded != newValue { value = bounded }
                 }

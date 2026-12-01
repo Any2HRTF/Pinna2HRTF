@@ -45,8 +45,8 @@ struct PressureFieldView: View {
         }
         .task { await model.open() }
         .task(id: model.selection) { await model.load() }
-        .onChange(of: model.quantity) { _ in model.changeQuantity() }
-        .onChange(of: model.lockScale) { _ in model.recolor() }
+        .onChange(of: model.quantity) { model.changeQuantity() }
+        .onChange(of: model.lockScale) { model.recolor() }
     }
 
     @ViewBuilder private var selectors: some View {

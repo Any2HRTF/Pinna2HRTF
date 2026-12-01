@@ -15,9 +15,7 @@ enum PipelineConfigWriter {
         })
         var prepared = project
         if project.inputHandling == .copy && project.scanPreparation.enabled {
-            var scan = project.scanPreparation
-            scan.scanPath = try copyInput(scan.scanPath, to: output.appendingPathComponent("Input/Scan"))
-            prepared.settings.scanPreparation = scan
+            prepared.scanPreparation.scanPath = try copyInput(project.scanPreparation.scanPath, to: output.appendingPathComponent("Input/Scan"))
         }
         if project.inputHandling == .copy && !project.scanPreparation.enabled {
             if !project.leftEar.isEmpty {
@@ -56,7 +54,7 @@ enum PipelineConfigWriter {
         let manual = project.settings.manualPPMFitting
         let pre = project.settings.preprocessing
         let numcalc = project.settings.numcalc
-        let post = project.settings.postprocessing ?? PostprocessingSettings()
+        let post = project.settings.postprocessing
         let grid = pre.evaluationGrid?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let positions = manualPositions ?? Dictionary(uniqueKeysWithValues: EarSide.allCases.compactMap { side in
             ArtifactScanner.validManualMicrophonePosition(for: project, side: side).map { (side, $0) }

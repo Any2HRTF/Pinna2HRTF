@@ -16,7 +16,7 @@ struct MeshEditorView: View {
             document: MeshEditorModel(request: request, saved: store.finishMeshEditing),
             content: { model, actions in
                 MeshEditorView(model: model, actions: actions)
-                    .onChange(of: model.canSave) { value in
+                    .onChange(of: model.canSave) { _, value in
                         if request.isAlignment, store.meshEditorRequest?.id == request.id { store.alignmentCanSave = value }
                     }
             },
@@ -48,7 +48,7 @@ struct MeshEditorView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .onChange(of: model.tool) { _ in model.refreshOverlays() }
+                        .onChange(of: model.tool) { model.refreshOverlays() }
                     }
                     if model.tool == .selection { selectionSection }
                     if model.tool == .plane { planeSection }
@@ -195,14 +195,14 @@ struct MeshEditorView: View {
             .help("Removes the faces on the red side")
             .disabled(model.normal == nil || !model.planeOffset.isFinite)
         }
-        .onChange(of: model.planeNormalX) { _ in model.refreshOverlays() }
-        .onChange(of: model.planeNormalY) { _ in model.refreshOverlays() }
-        .onChange(of: model.planeNormalZ) { _ in model.refreshOverlays() }
-        .onChange(of: model.planeOffset) { _ in model.refreshOverlays() }
-        .onChange(of: model.flipPlane) { _ in model.refreshOverlays() }
-        .onChange(of: model.fitPlanePreview) { _ in model.updatePlanePreviewSizing() }
-        .onChange(of: model.planePreviewWidth) { _ in model.refreshOverlays() }
-        .onChange(of: model.planePreviewHeight) { _ in model.refreshOverlays() }
+        .onChange(of: model.planeNormalX) { model.refreshOverlays() }
+        .onChange(of: model.planeNormalY) { model.refreshOverlays() }
+        .onChange(of: model.planeNormalZ) { model.refreshOverlays() }
+        .onChange(of: model.planeOffset) { model.refreshOverlays() }
+        .onChange(of: model.flipPlane) { model.refreshOverlays() }
+        .onChange(of: model.fitPlanePreview) { model.updatePlanePreviewSizing() }
+        .onChange(of: model.planePreviewWidth) { model.refreshOverlays() }
+        .onChange(of: model.planePreviewHeight) { model.refreshOverlays() }
     }
 }
 

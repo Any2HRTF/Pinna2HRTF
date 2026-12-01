@@ -345,7 +345,7 @@ enum ArtifactScanner {
     }
 
     static func postprocessingDirectory(for project: ProjectRecord) -> URL {
-        if let folder = project.settings.postprocessing?.outputFolder { return URL(fileURLWithPath: folder) }
+        if let folder = project.settings.postprocessing.outputFolder { return URL(fileURLWithPath: folder) }
         return URL(fileURLWithPath: project.saveLocation, isDirectory: true).appendingPathComponent("HRTF")
     }
 

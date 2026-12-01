@@ -251,9 +251,10 @@ struct PreprocessingSettings: Codable, Equatable {
         (\.headTaperPercent, "head_taper_percent", "head.taper_percent"),
         (\.torsoWidthMM, "torso_width_mm", "torso.width"),
         (\.torsoDepthMM, "torso_depth_mm", "torso.depth"),
-        (\.torsoHeightMM, "torso_height_mm", "torso.height"),
-
+        (\.torsoHeightMM, "torso_height_mm", "torso.height")
     ]
+
+    static let settingFields = geometryFields + attachmentFields + choiceFields
 }
 
 struct NumCalcSettings: Codable, Equatable {
@@ -323,21 +324,14 @@ struct ProjectSettings: Codable, Equatable {
     var preprocessing = PreprocessingSettings()
     var acousticTorso: AcousticTorsoSettings?
     var numcalc = NumCalcSettings()
-    var postprocessing: PostprocessingSettings? = PostprocessingSettings()
+    var postprocessing = PostprocessingSettings()
 
     private enum CodingKeys: String, CodingKey {
         case inference, manualPPMFitting, scanPreparation, preprocessing, acousticTorso, numcalc, postprocessing
     }
 
-    init(inference: InferenceSettings, manualPPMFitting: ManualPPMFittingSettings = ManualPPMFittingSettings(),
-         scanPreparation: ScanPreparationSettings? = nil, preprocessing: PreprocessingSettings = PreprocessingSettings(),
-         numcalc: NumCalcSettings = NumCalcSettings(), postprocessing: PostprocessingSettings? = PostprocessingSettings()) {
+    init(inference: InferenceSettings) {
         self.inference = inference
-        self.manualPPMFitting = manualPPMFitting
-        self.scanPreparation = scanPreparation
-        self.preprocessing = preprocessing
-        self.numcalc = numcalc
-        self.postprocessing = postprocessing
     }
 
     init(from decoder: Decoder) throws {
@@ -401,7 +395,10 @@ extension ProjectRecord {
         }
     }
 
-    var scanPreparation: ScanPreparationSettings { settings.scanPreparation ?? ScanPreparationSettings() }
+    var scanPreparation: ScanPreparationSettings {
+        get { settings.scanPreparation ?? ScanPreparationSettings() }
+        set { settings.scanPreparation = newValue }
+    }
     var pipelineLeftEar: String { pipelineEar(for: .left) }
     var pipelineRightEar: String { pipelineEar(for: .right) }
 

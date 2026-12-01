@@ -8,7 +8,7 @@ struct ProjectInspectorView: View {
     var body: some View {
         Group {
             if store.library.selectedProject == nil {
-                NoProjectSelectedView()
+                ContentUnavailableView("No Project Selected", systemImage: "folder")
             } else {
                 VStack(spacing: 0) {
                     stepList
@@ -21,10 +21,10 @@ struct ProjectInspectorView: View {
                 }
             }
         }
-        .onChange(of: headPreviewSettings) { _ in if headPreviewProjectID == store.library.selectedProjectID { store.viewer.requestHeadPreview() } }
-        .onChange(of: store.workflowStep) { step in if step == .head || step == .torso { showHeadPreview() } }
-        .onChange(of: store.library.selectedProjectID) { _ in if store.workflowStep == .head || store.workflowStep == .torso { showHeadPreview() } }
-        .onChange(of: store.earDistanceFocusRequest) { _ in store.workflowStep = .head }
+        .onChange(of: headPreviewSettings) { if headPreviewProjectID == store.library.selectedProjectID { store.viewer.requestHeadPreview() } }
+        .onChange(of: store.workflowStep) { _, step in if step == .head || step == .torso { showHeadPreview() } }
+        .onChange(of: store.library.selectedProjectID) { if store.workflowStep == .head || store.workflowStep == .torso { showHeadPreview() } }
+        .onChange(of: store.earDistanceFocusRequest) { store.workflowStep = .head }
     }
 
     private var stepList: some View {
@@ -78,14 +78,14 @@ struct ProjectInspectorView: View {
 
     @ViewBuilder var projectSections: some View {
         Section {
-            LabeledTextField("Project name", helpID: "project.name", text: projectStringBinding(\.name))
-            PathField("Save location", helpID: "project.save_location", text: projectStringBinding(\.saveLocation), mode: .directory)
+            LabeledTextField("Project name", helpID: "project.name", text: binding(\.name, default: ""))
+            PathField("Save location", helpID: "project.save_location", text: binding(\.saveLocation, default: ""), mode: .directory)
         }
     }
 
     @ViewBuilder var prepareSections: some View {
         Section {
-            Picker("Input", selection: scanBoolBinding(\.enabled)) {
+            Picker("Input", selection: binding(\.scanPreparation.enabled, default: false)) {
                 Text("Full-head scan").tag(true)
                 Text("Ear meshes").tag(false)
             }
@@ -95,8 +95,8 @@ struct ProjectInspectorView: View {
             if store.library.selectedProject?.scanPreparation.enabled == true {
                 PathField("Head scan", helpID: "scan.path", text: Binding(get: { store.library.selectedProject?.scanPreparation.scanPath ?? "" }, set: { store.setHeadScan($0) }), mode: .file)
             } else {
-                PathField("Left ear", helpID: "project.left_ear", text: projectStringBinding(\.leftEar), mode: .file)
-                PathField("Right ear", helpID: "project.right_ear", text: projectStringBinding(\.rightEar), mode: .file)
+                PathField("Left ear", helpID: "project.left_ear", text: binding(\.leftEar, default: ""), mode: .file)
+                PathField("Right ear", helpID: "project.right_ear", text: binding(\.rightEar, default: ""), mode: .file)
             }
         }
         if store.library.selectedProject?.scanPreparation.enabled == true {
@@ -106,27 +106,21 @@ struct ProjectInspectorView: View {
                 }
                 LabeledContent("Prepare") {
                     HStack(spacing: 12) {
-                        Toggle("Left", isOn: scanBoolBinding(\.prepareLeft))
+                        Toggle("Left", isOn: binding(\.scanPreparation.prepareLeft, default: false))
                             .accessibilityLabel("Prepare left ear")
-                        Toggle("Right", isOn: scanBoolBinding(\.prepareRight))
+                        Toggle("Right", isOn: binding(\.scanPreparation.prepareRight, default: false))
                             .accessibilityLabel("Prepare right ear")
                     }
                     .toggleStyle(.checkbox)
                 }
                 DisclosureGroup("Ear Cropping & Remeshing") {
-                    Toggle("Review ears before continuing", isOn: Binding(
-                        get: { store.library.selectedProject?.scanPreparation.requireManualReview ?? false },
-                        set: { value in store.updateSelectedProject { project in
-                            var scan = project.scanPreparation
-                            scan.requireManualReview = value
-                            project.settings.scanPreparation = scan
-                        } }
-                    ))
-                    LabeledTextField("Target edge (mm)", helpID: "scan.target_edge", text: scanTextBinding(\.targetEdgeMM))
-                    LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: scanTextBinding(\.leftMarginMM))
-                    LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: scanTextBinding(\.rightMarginMM))
-                    LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: scanTextBinding(\.sideMinMM))
-                    LabeledTextField("Outer crop limit (mm)", helpID: "scan.side_max", text: scanTextBinding(\.sideMaxMM))
+                    Toggle("Review ears before continuing", isOn: Binding(get: { store.library.selectedProject?.scanPreparation.requireManualReview ?? false },
+                                                                          set: { value in store.updateSelectedProject { $0.scanPreparation.requireManualReview = value } }))
+                    LabeledTextField("Target edge (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
+                    LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
+                    LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
+                    LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: binding(\.scanPreparation.sideMinMM, default: ""))
+                    LabeledTextField("Outer crop limit (mm)", helpID: "scan.side_max", text: binding(\.scanPreparation.sideMaxMM, default: ""))
                 }
             }
         }
@@ -141,17 +135,14 @@ struct ProjectInspectorView: View {
 
     @ViewBuilder var earModelSections: some View {
         Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Ear model")
+            Picker("Ear model", selection: Binding(get: { store.earModelMethod }, set: { if let method = $0 { store.selectEarModelMethod(method) } })) {
                 ForEach(EarModelMethod.allCases) { method in
-                    HStack(spacing: 4) {
-                        EarModelRadioButton(title: method.title, isSelected: store.earModelMethod == method) {
-                            store.selectEarModelMethod(method)
-                        }
-                        SettingHelpButton(helpID: "ear_model.\(method.rawValue)")
-                    }
+                    Text(method.title)
+                        .help(SettingHelpCatalog.entry("ear_model.\(method.rawValue)")?.description ?? "")
+                        .tag(Optional(method))
                 }
             }
+            .pickerStyle(.radioGroup)
             if store.earModelMethod == nil {
                 FieldWarning("Choose one method")
             }
@@ -167,27 +158,13 @@ struct ProjectInspectorView: View {
     }
 
     func choiceRow(_ title: String, id: String, options: [(value: String, title: String)]) -> some View {
-        let field = PreprocessingSettings.choiceFields.first { $0.id == id }!
-        let binding = Binding<String>(
-            get: { store.library.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
-            set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: field.keyPath] = value } }
-        )
-        return HelpRow(title, helpID: id) {
-            Picker(title, selection: binding) {
+        HelpRow(title, helpID: id) {
+            Picker(title, selection: preprocessingField(id)) {
                 ForEach(options, id: \.value) { option in Text(option.title).tag(option.value) }
             }
             .labelsHidden()
             .fixedSize()
         }
-    }
-
-    func attachmentField(_ title: String, id: String) -> some View {
-        let field = PreprocessingSettings.attachmentFields.first { $0.id == id }!
-        let binding = Binding<String>(
-            get: { store.library.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
-            set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: field.keyPath] = value } }
-        )
-        return LabeledTextField(title, helpID: id, text: binding)
     }
 
     private var earCutMode: String {
@@ -210,11 +187,7 @@ struct ProjectInspectorView: View {
                     .disabled(!fittable)
                 if hasEdit {
                     Button("Use Original") {
-                        store.updateSelectedProject {
-                            var scan = $0.scanPreparation
-                            scan.setEarEdit(nil, side: side)
-                            $0.settings.scanPreparation = scan
-                        }
+                        store.updateSelectedProject { $0.scanPreparation.setEarEdit(nil, side: side) }
                     }
                     .help("Discard the saved edit for the \(side.rawValue) ear")
                 }
@@ -254,10 +227,10 @@ struct ProjectInspectorView: View {
     @ViewBuilder var headSections: some View {
         Section("Head") {
             HeadGeometryControls(store: store)
-            headShapeField("Ear-to-ear radius scale", id: "head.radius_scale")
-            headShapeField("Front-to-back scale", id: "head.width_scale")
-            headShapeField("Height scale", id: "head.height_scale")
-            headShapeField("Head taper (%)", id: "head.taper_percent")
+            LabeledTextField("Ear-to-ear radius scale", helpID: "head.radius_scale", text: preprocessingField("head.radius_scale", previewsHead: true))
+            LabeledTextField("Front-to-back scale", helpID: "head.width_scale", text: preprocessingField("head.width_scale", previewsHead: true))
+            LabeledTextField("Height scale", helpID: "head.height_scale", text: preprocessingField("head.height_scale", previewsHead: true))
+            LabeledTextField("Head taper (%)", helpID: "head.taper_percent", text: preprocessingField("head.taper_percent", previewsHead: true))
         }
         earAttachmentSection
     }
@@ -265,7 +238,7 @@ struct ProjectInspectorView: View {
     @ViewBuilder var torsoSections: some View {
         Section("Torso") {
             LabeledContent {
-                Picker("Torso modelling", selection: torsoModeBinding) {
+                Picker("Torso modelling", selection: torsoMode) {
                     Text("Off").tag("off")
                     Text("Geometric").tag("geometric")
                     Text("Acoustic").tag("acoustic")
@@ -273,12 +246,12 @@ struct ProjectInspectorView: View {
                 .labelsHidden()
                 .fixedSize()
             } label: { SettingLabel(title: "Torso modelling", helpID: "torso.mode") }
-            if torsoModeBinding.wrappedValue == "geometric" {
-                headShapeField("Torso width (mm)", id: "torso.width")
-                headShapeField("Torso depth (mm)", id: "torso.depth")
-                headShapeField("Torso height (mm)", id: "torso.height")
+            if torsoMode.wrappedValue == "geometric" {
+                LabeledTextField("Torso width (mm)", helpID: "torso.width", text: preprocessingField("torso.width", previewsHead: true))
+                LabeledTextField("Torso depth (mm)", helpID: "torso.depth", text: preprocessingField("torso.depth", previewsHead: true))
+                LabeledTextField("Torso height (mm)", helpID: "torso.height", text: preprocessingField("torso.height", previewsHead: true))
             }
-            if torsoModeBinding.wrappedValue == "acoustic" {
+            if torsoMode.wrappedValue == "acoustic" {
                 AcousticTorsoControls(settings: acousticTorsoBinding)
                 AcousticTorsoGridStatus(request: acousticGridStatusRequest)
                     .id(String(store.selectedProjectIsRunning))
@@ -290,10 +263,10 @@ struct ProjectInspectorView: View {
         Section {
             DisclosureGroup("Ear Attachment") {
                 choiceRow("Head opening", id: "attachment.cut_mode", options: [("ellipse", "Ellipse"), ("projected_footprint", "Bounding box"), ("exact", "Ear outline")])
-                if earCutMode == "ellipse" { attachmentField("Opening clearance", id: "attachment.clearance") }
-                if earCutMode == "projected_footprint" { attachmentField("Opening margin (mm)", id: "attachment.margin") }
-                attachmentField("Smoothing passes", id: "attachment.smoothing_passes")
-                attachmentField("Smoothing strength", id: "attachment.smoothing_strength")
+                if earCutMode == "ellipse" { LabeledTextField("Opening clearance", helpID: "attachment.clearance", text: preprocessingField("attachment.clearance")) }
+                if earCutMode == "projected_footprint" { LabeledTextField("Opening margin (mm)", helpID: "attachment.margin", text: preprocessingField("attachment.margin")) }
+                LabeledTextField("Smoothing passes", helpID: "attachment.smoothing_passes", text: preprocessingField("attachment.smoothing_passes"))
+                LabeledTextField("Smoothing strength", helpID: "attachment.smoothing_strength", text: preprocessingField("attachment.smoothing_strength"))
             }
         }
     }
@@ -310,22 +283,22 @@ struct ProjectInspectorView: View {
                 }
                 .fixedSize()
             }
-            numberRow("Microphone faces", helpID: "mesh2hrtf.microphone_faces", value: sourceAssignmentFaceCountBinding, range: SettingsCatalog.range("mesh2hrtf.microphone_faces"))
+            numberRow("Microphone faces", helpID: "mesh2hrtf.microphone_faces", value: clampedInt(text(\.settings.preprocessing.sourceAssignmentFaceCount), rule: "mesh2hrtf.microphone_faces", config: "preprocessing.source_assignment_face_count"), range: SettingsCatalog.range("mesh2hrtf.microphone_faces"))
         }
         Section("Frequencies") {
-            PathField("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", text: optionalPreprocessingBinding(\.evaluationGrid), mode: .directory,
+            PathField("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", text: text(\.settings.preprocessing.evaluationGrid), mode: .directory,
                       defaultName: Defaults.evaluationGrid)
-            LabeledTextField("Min frequency (Hz)", helpID: "mesh2hrtf.min_frequency", text: preprocessingBinding(\.minFrequency))
-            LabeledTextField("Max frequency (Hz)", helpID: "mesh2hrtf.max_frequency", text: preprocessingBinding(\.maxFrequency), validationError: validationMessage("mesh2hrtf.max_frequency"))
-            numberRow("Frequency steps", helpID: "mesh2hrtf.frequency_steps", value: frequencyStepCountBinding, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
+            LabeledTextField("Min frequency (Hz)", helpID: "mesh2hrtf.min_frequency", text: binding(\.settings.preprocessing.minFrequency, default: ""))
+            LabeledTextField("Max frequency (Hz)", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""), validationError: validationMessage("mesh2hrtf.max_frequency"))
+            numberRow("Frequency steps", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
         }
         Section {
             DisclosureGroup("Mesh Grading") {
-                LabeledTextField("Min edge length (mm)", helpID: "mesh_grading.min_edge_length", text: preprocessingBinding(\.meshMinEdgeLength))
-                LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: preprocessingBinding(\.meshMaxEdgeLength), validationError: validationMessage("mesh_grading.max_edge_length"))
-                LabeledTextField("Max error (mm)", helpID: "mesh_grading.max_error", text: preprocessingBinding(\.meshMaxError))
-                LabeledTextField("Gamma", helpID: "mesh_grading.gamma", text: preprocessingBinding(\.meshGamma))
-                LabeledTextField("Gamma opposite", helpID: "mesh_grading.gamma_opposite", text: preprocessingBinding(\.meshGammaOpposite))
+                LabeledTextField("Min edge length (mm)", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
+                LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""), validationError: validationMessage("mesh_grading.max_edge_length"))
+                LabeledTextField("Max error (mm)", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
+                LabeledTextField("Gamma", helpID: "mesh_grading.gamma", text: binding(\.settings.preprocessing.meshGamma, default: ""))
+                LabeledTextField("Gamma opposite", helpID: "mesh_grading.gamma_opposite", text: binding(\.settings.preprocessing.meshGammaOpposite, default: ""))
             }
         }
     }
@@ -337,32 +310,32 @@ struct ProjectInspectorView: View {
             }
         }
         Section {
-            LabeledTextField("Parallel instances", helpID: "numcalc.parallel_instances", text: numcalcBinding(\.maxInstances))
-            LabeledTextField("CPU limit (%)", helpID: "numcalc.cpu_limit", text: numcalcBinding(\.maxCPULoad))
-            SettingToggle(title: "Adaptive FMM expansion", helpID: "numcalc.adaptive_fmm", isOn: numcalcBoolBinding(\.adaptiveFmmLength))
+            LabeledTextField("Parallel instances", helpID: "numcalc.parallel_instances", text: binding(\.settings.numcalc.maxInstances, default: ""))
+            LabeledTextField("CPU limit (%)", helpID: "numcalc.cpu_limit", text: binding(\.settings.numcalc.maxCPULoad, default: ""))
+            SettingToggle(title: "Adaptive FMM expansion", helpID: "numcalc.adaptive_fmm", isOn: binding(\.settings.numcalc.adaptiveFmmLength, default: true))
         }
     }
 
     @ViewBuilder var exportSections: some View {
         Section {
-            SettingToggle(title: "Apply level offset", helpID: "postprocessing.normalize", isOn: postprocessingValue(\.normalize))
-            if postprocessingValue(\.normalize).wrappedValue {
-                LabeledTextField("Level offset (dB)", helpID: "postprocessing.level_offset", text: postprocessingValue(\.levelOffsetDB))
+            SettingToggle(title: "Apply level offset", helpID: "postprocessing.normalize", isOn: postprocessing(\.normalize))
+            if postprocessing(\.normalize).wrappedValue {
+                LabeledTextField("Level offset (dB)", helpID: "postprocessing.level_offset", text: postprocessing(\.levelOffsetDB))
             }
-            SettingToggle(title: "Resample HRIRs", helpID: "postprocessing.resample_hrirs", isOn: postprocessingValue(\.resampleHrirs))
-            if postprocessingValue(\.resampleHrirs).wrappedValue {
-                LabeledTextField("Sampling rate (Hz)", helpID: "postprocessing.sampling_rate", text: postprocessingValue(\.samplingRate))
-            }
-        }
-        Section {
-            SettingToggle(title: "Spatial upsampling", helpID: "postprocessing.spatial_upsampling", isOn: postprocessingValue(\.spatialUpsampling))
-            if postprocessingValue(\.spatialUpsampling).wrappedValue {
-                numberRow("Subdivision level", helpID: "postprocessing.spatial_subdivisions", value: postprocessingValue(\.spatialSubdivisions), range: 0...5)
-                SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: postprocessingValue(\.spatialNormalize))
+            SettingToggle(title: "Resample HRIRs", helpID: "postprocessing.resample_hrirs", isOn: postprocessing(\.resampleHrirs))
+            if postprocessing(\.resampleHrirs).wrappedValue {
+                LabeledTextField("Sampling rate (Hz)", helpID: "postprocessing.sampling_rate", text: postprocessing(\.samplingRate))
             }
         }
         Section {
-            PathField("Output folder", helpID: "postprocessing.output_folder", text: postprocessingOutputFolderBinding, mode: .directory,
+            SettingToggle(title: "Spatial upsampling", helpID: "postprocessing.spatial_upsampling", isOn: postprocessing(\.spatialUpsampling))
+            if postprocessing(\.spatialUpsampling).wrappedValue {
+                numberRow("Subdivision level", helpID: "postprocessing.spatial_subdivisions", value: postprocessing(\.spatialSubdivisions), range: 0...5)
+                SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: postprocessing(\.spatialNormalize))
+            }
+        }
+        Section {
+            PathField("Output folder", helpID: "postprocessing.output_folder", text: text(\.settings.postprocessing.outputFolder), mode: .directory,
                       defaultName: "HRTF", defaultPath: store.library.selectedProject.map { ArtifactScanner.postprocessingDirectory(for: $0).path })
             LabeledContent("Results") {
                 Button("Open Output Folder") {
@@ -403,32 +376,33 @@ struct ProjectInspectorView: View {
         return status.validFitSides.contains(side) ? "Fitted" : "Refit needed"
     }
 
-    func scanTextBinding(_ keyPath: WritableKeyPath<ScanPreparationSettings, String>) -> Binding<String> {
-        Binding(get: { store.library.selectedProject?.scanPreparation[keyPath: keyPath] ?? "" }, set: { value in
-            store.updateSelectedProject { project in
-                var scan = project.scanPreparation
-                guard scan[keyPath: keyPath] != value else { return }
-                scan[keyPath: keyPath] = value
-                project.settings.scanPreparation = scan
-            }
+    private func binding<Value>(_ keyPath: WritableKeyPath<ProjectRecord, Value>, default fallback: Value, previewsHead: Bool = false) -> Binding<Value> {
+        Binding(get: { store.library.selectedProject?[keyPath: keyPath] ?? fallback }, set: { value in
+            if previewsHead { headPreviewProjectID = store.library.selectedProjectID }
+            store.updateSelectedProject { $0[keyPath: keyPath] = value }
         })
     }
 
-    func scanBoolBinding(_ keyPath: WritableKeyPath<ScanPreparationSettings, Bool>) -> Binding<Bool> {
-        Binding(get: { store.library.selectedProject?.scanPreparation[keyPath: keyPath] ?? false }, set: { value in
-            store.updateSelectedProject { project in
-                var scan = project.scanPreparation
-                scan[keyPath: keyPath] = value
-                project.settings.scanPreparation = scan
-            }
-        })
+    private func text(_ keyPath: WritableKeyPath<ProjectRecord, String?>, default fallback: String? = nil, previewsHead: Bool = false) -> Binding<String> {
+        let value = binding(keyPath, default: nil, previewsHead: previewsHead)
+        return Binding(get: { value.wrappedValue ?? fallback ?? "" }, set: { value.wrappedValue = fallback == nil && $0.isEmpty ? nil : $0 })
     }
 
-    func projectStringBinding(_ keyPath: WritableKeyPath<ProjectRecord, String>) -> Binding<String> {
-        Binding(
-            get: { store.library.selectedProject?[keyPath: keyPath] ?? "" },
-            set: { value in store.updateSelectedProject { $0[keyPath: keyPath] = value } }
-        )
+    private func preprocessingField(_ id: String, previewsHead: Bool = false) -> Binding<String> {
+        let field = PreprocessingSettings.settingFields.first { $0.id == id }!
+        return text((\ProjectRecord.settings.preprocessing).appending(path: field.keyPath),
+                    default: SettingsCatalog.text("preprocessing." + field.config), previewsHead: previewsHead)
+    }
+
+    private func clampedInt(_ text: Binding<String>, rule: String, config: String) -> Binding<Int> {
+        let range = SettingsCatalog.range(rule)
+        func clamped(_ value: Int) -> Int { min(max(value, range.lowerBound), range.upperBound) }
+        return Binding(get: { clamped(Int(text.wrappedValue) ?? Int(SettingsCatalog.text(config)) ?? range.lowerBound) },
+                       set: { text.wrappedValue = "\(clamped($0))" })
+    }
+
+    private func postprocessing<Value>(_ keyPath: WritableKeyPath<PostprocessingSettings, Value>) -> Binding<Value> {
+        binding((\ProjectRecord.settings.postprocessing).appending(path: keyPath), default: PostprocessingSettings()[keyPath: keyPath])
     }
 
     var modelNameBinding: Binding<String> {
@@ -464,143 +438,8 @@ struct ProjectInspectorView: View {
         return String(decoding: data, as: UTF8.self)
     }
 
-    var torsoModeBinding: Binding<String> {
-        Binding(get: { store.library.selectedProject?.settings.preprocessing.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode") },
-                set: { value in
-                    headPreviewProjectID = store.library.selectedProjectID
-                    store.updateSelectedProject { $0.settings.preprocessing.torsoMode = value }
-                })
-    }
-
-    func headShapeField(_ title: String, id: String) -> some View {
-        let field = PreprocessingSettings.geometryFields.first { $0.id == id }!
-        let binding = Binding<String>(
-            get: { store.library.selectedProject?.settings.preprocessing[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config) },
-            set: { value in
-                headPreviewProjectID = store.library.selectedProjectID
-                store.updateSelectedProject { $0.settings.preprocessing[keyPath: field.keyPath] = value }
-            }
-        )
-        return LabeledTextField(title, helpID: id, text: binding)
-    }
-
-
-    func optionalPreprocessingBinding(_ keyPath: WritableKeyPath<PreprocessingSettings, String?>) -> Binding<String> {
-        Binding(
-            get: { store.library.selectedProject?.settings.preprocessing[keyPath: keyPath] ?? "" },
-            set: { value in store.updateSelectedProject { $0.settings.preprocessing[keyPath: keyPath] = value.isEmpty ? nil : value } }
-        )
-    }
-
-    func numcalcBinding(_ keyPath: WritableKeyPath<NumCalcSettings, String>) -> Binding<String> {
-        Binding(
-            get: { store.library.selectedProject?.settings.numcalc[keyPath: keyPath] ?? "" },
-            set: { value in store.updateSelectedProject { $0.settings.numcalc[keyPath: keyPath] = value } }
-        )
-    }
-
-    func numcalcBoolBinding(_ keyPath: WritableKeyPath<NumCalcSettings, Bool>) -> Binding<Bool> {
-        Binding(
-            get: { store.library.selectedProject?.settings.numcalc[keyPath: keyPath] ?? true },
-            set: { value in store.updateSelectedProject { $0.settings.numcalc[keyPath: keyPath] = value } }
-        )
-    }
-
-    var sourceAssignmentFaceCountBinding: Binding<Int> {
-        Binding(
-            get: {
-                let range = SettingsCatalog.range("mesh2hrtf.microphone_faces")
-                let value = Int(store.library.selectedProject?.settings.preprocessing.sourceAssignmentFaceCount ?? "") ?? Int(SettingsCatalog.text("preprocessing.source_assignment_face_count")) ?? range.lowerBound
-                return min(max(value, range.lowerBound), range.upperBound)
-            },
-            set: { value in
-                let range = SettingsCatalog.range("mesh2hrtf.microphone_faces")
-                store.updateSelectedProject {
-                    $0.settings.preprocessing.sourceAssignmentFaceCount = "\(min(max(value, range.lowerBound), range.upperBound))"
-                }
-            }
-        )
-    }
-
-    var frequencyStepCountBinding: Binding<Int> {
-        Binding(
-            get: {
-                let range = SettingsCatalog.range("mesh2hrtf.frequency_steps")
-                let value = Int(store.library.selectedProject?.settings.preprocessing.frequencyStepCount ?? "") ?? Int(SettingsCatalog.text("preprocessing.frequency_step_count")) ?? range.lowerBound
-                return min(max(value, range.lowerBound), range.upperBound)
-            },
-            set: { value in
-                let range = SettingsCatalog.range("mesh2hrtf.frequency_steps")
-                store.updateSelectedProject {
-                    $0.settings.preprocessing.frequencyStepCount = "\(min(max(value, range.lowerBound), range.upperBound))"
-                }
-            }
-        )
-    }
-
-    func postprocessingValue<T>(_ keyPath: WritableKeyPath<PostprocessingSettings, T>) -> Binding<T> {
-        Binding(get: { (store.library.selectedProject?.settings.postprocessing ?? PostprocessingSettings())[keyPath: keyPath] }, set: { value in
-            store.updateSelectedProject {
-                var settings = $0.settings.postprocessing ?? PostprocessingSettings()
-                settings[keyPath: keyPath] = value
-                $0.settings.postprocessing = settings
-            }
-        })
-    }
-
-    var postprocessingOutputFolderBinding: Binding<String> {
-        Binding(
-            get: { store.library.selectedProject?.settings.postprocessing?.outputFolder ?? "" },
-            set: { value in
-                store.updateSelectedProject {
-                    var settings = $0.settings.postprocessing ?? PostprocessingSettings()
-                    settings.outputFolder = value.isEmpty ? nil : value
-                    $0.settings.postprocessing = settings
-                }
-            }
-        )
-    }
-}
-
-struct NoProjectSelectedView: View {
-    var body: some View {
-        if #available(macOS 14.0, *) {
-            ContentUnavailableView("No Project Selected", systemImage: "folder")
-        } else {
-            Text("No Project Selected")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-private struct EarModelRadioButton: NSViewRepresentable {
-    @Environment(\.isEnabled) private var isEnabled
-    let title: String
-    let isSelected: Bool
-    let select: () -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> NSButton {
-        NSButton(radioButtonWithTitle: title, target: context.coordinator, action: #selector(Coordinator.selectModel))
-    }
-
-    func updateNSView(_ button: NSButton, context: Context) {
-        button.state = isSelected ? .on : .off
-        button.isEnabled = isEnabled
-        context.coordinator.select = isSelected ? nil : select
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
-        nsView.fittingSize
-    }
-
-    final class Coordinator: NSObject {
-        var select: (() -> Void)?
-
-        @objc func selectModel() { select?() }
+    private var torsoMode: Binding<String> {
+        text(\.settings.preprocessing.torsoMode, default: SettingsCatalog.text("preprocessing.torso_mode"), previewsHead: true)
     }
 }
 

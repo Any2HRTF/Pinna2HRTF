@@ -77,16 +77,16 @@ struct SettingsPaneView: View {
         .fixedSize(horizontal: false, vertical: pane != .projects)
         .frame(width: AppSettingsView.paneWidth, height: pane == .projects ? AppSettingsView.projectsPaneHeight : nil)
         .animation(.default, value: developerMode)
-        .onChange(of: developerMode) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerNumCalc) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerMeshGrading) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerUV) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerPython) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerExternalDir) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerModelConfig) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerModelCheckpoint) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: developerMesh2HRTF) { _ in store.environmentPreferencesDidChange() }
-        .onChange(of: notifyAll) { enabled in
+        .onChange(of: developerMode) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerNumCalc) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerMeshGrading) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerUV) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerPython) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerExternalDir) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerModelConfig) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerModelCheckpoint) { store.environmentPreferencesDidChange() }
+        .onChange(of: developerMesh2HRTF) { store.environmentPreferencesDidChange() }
+        .onChange(of: notifyAll) { _, enabled in
             if !enabled { UNUserNotificationCenter.current().removeAllPendingNotificationRequests() }
         }
         .alert("The folder isn’t an evaluation grid.", isPresented: $invalidGrid) {

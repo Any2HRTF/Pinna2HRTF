@@ -38,17 +38,17 @@ struct ContentView: View {
         } message: {
             Text(store.library.registryStore.recoveryMessage ?? store.library.persistenceMessage ?? "The original file is kept.")
         }
-        .onChange(of: store.workflowRevealRequest) { _ in inspectorPresented = true }
+        .onChange(of: store.workflowRevealRequest) { inspectorPresented = true }
         .sheet(item: $store.projectDuplicationRequest) { request in
             ProjectDuplicationView(store: store, request: request)
         }
-        .onChange(of: store.meshEditorRequest?.id) { _ in
+        .onChange(of: store.meshEditorRequest?.id) {
             if let request = store.meshEditorRequest { MeshEditorView.present(request, store: store) }
         }
-        .onChange(of: store.ppmFittingRequest?.id) { _ in
+        .onChange(of: store.ppmFittingRequest?.id) {
             if let request = store.ppmFittingRequest { PPMFittingView.present(request, store: store) }
         }
-        .onChange(of: store.editorRevealRequest) { _ in EditorWindowController.revealOpenEditors() }
+        .onChange(of: store.editorRevealRequest) { EditorWindowController.revealOpenEditors() }
         .alert("Original Scan Not Found", isPresented: Binding(get: { store.missingOriginalScan != nil }, set: { if !$0 { store.missingOriginalScan = nil } })) {
             Button("Choose Scan…") { store.missingOriginalScan = nil; store.chooseHeadScanAndAlign() }
             Button("Cancel", role: .cancel) { store.missingOriginalScan = nil }
@@ -64,34 +64,16 @@ struct ContentView: View {
         .focusedSceneValue(\.pipelineCommands, commandContext)
     }
 
-    @ViewBuilder var workspace: some View {
-        if #available(macOS 14.0, *) {
-            navigationWorkspace {
-                meshViewer
-                    .inspector(isPresented: $inspectorPresented) {
-                        ProjectInspectorView(store: store)
-                            .inspectorColumnWidth(min: 320, ideal: 340, max: 560)
-                    }
-            }
-        } else {
-            HSplitView {
-                navigationWorkspace { meshViewer }
-                    .frame(minWidth: PressureFieldView.minimumViewerWidth + 180, maxWidth: .infinity)
-                    .layoutPriority(1)
-                if inspectorPresented {
-                    ProjectInspectorView(store: store)
-                        .frame(minWidth: 320, idealWidth: 340, maxWidth: 560)
-                }
-            }
-        }
-    }
-
-    private func navigationWorkspace<Detail: View>(@ViewBuilder detail: () -> Detail) -> some View {
+    private var workspace: some View {
         NavigationSplitView {
             ProjectSidebarView(store: store, selectedFolderID: $selectedFolderID, folderEditor: $folderEditor)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 240, max: 320)
         } detail: {
-            detail()
+            meshViewer
+                .inspector(isPresented: $inspectorPresented) {
+                    ProjectInspectorView(store: store)
+                        .inspectorColumnWidth(min: 320, ideal: 340, max: 560)
+                }
         }
     }
 

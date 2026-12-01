@@ -57,9 +57,9 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
             }
         }
         let inputs = projects.flatMap { $0.protectedOutputInputs(resettingProjectID: resettingOutputs ? project.id : nil) }.sorted()
-        let key = project.saveLocation + "\n" + (project.settings.postprocessing?.outputFolder ?? "") + "\n" + inputs.joined(separator: "\n")
+        let key = project.saveLocation + "\n" + (project.settings.postprocessing.outputFolder ?? "") + "\n" + inputs.joined(separator: "\n")
         if let existing = outputStores[key] { return existing }
-        let outputs = try GeneratedOutputManifest(projectRoot: project.saveLocation, inputs: inputs, outputFolder: project.settings.postprocessing?.outputFolder)
+        let outputs = try GeneratedOutputManifest(projectRoot: project.saveLocation, inputs: inputs, outputFolder: project.settings.postprocessing.outputFolder)
         outputStores[key] = outputs
         return outputs
     }
@@ -213,11 +213,9 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         }
         if (stage == .scanPreparation || stage == .inference), outcome == .done { store.clearStaleMicrophonePositions(for: project.id) }
         if stage == .scanPreparation, outcome == .done {
-            store.mutateProject(project.id) { project in
-                var scan = project.scanPreparation
-                scan.reviewedLeftPath = nil
-                scan.reviewedRightPath = nil
-                project.settings.scanPreparation = scan
+            store.mutateProject(project.id) {
+                $0.scanPreparation.reviewedLeftPath = nil
+                $0.scanPreparation.reviewedRightPath = nil
             }
         }
         do {
