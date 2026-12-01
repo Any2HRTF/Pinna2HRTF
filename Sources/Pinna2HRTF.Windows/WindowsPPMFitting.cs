@@ -65,14 +65,10 @@ public partial class MainWindow
         editor.NavigationButton.HorizontalAlignment = HorizontalAlignment.Left; editor.NavigationButton.Margin = new Thickness(16);
         camera.HorizontalAlignment = HorizontalAlignment.Right; camera.VerticalAlignment = VerticalAlignment.Bottom; camera.Margin = new Thickness(16);
         editor.ViewportHost.Children.Add(camera);
-        if (MacLayout)
-        {
-            editor.Toolbar.Children.Add(undo); editor.Toolbar.Children.Add(redo);
-            var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 }; cancel.Click += (_, _) => editor.Window.Close();
-            editor.FooterActions.Children.Add(cancel); editor.FooterActions.Children.Add(save); editor.FooterHost.Visibility = Visibility.Visible;
-            editor.CombineStatusAndActions();
-        }
-        else foreach (var button in new[] { undo, redo, save }) editor.Toolbar.Children.Add(button);
+        editor.Toolbar.Children.Add(undo); editor.Toolbar.Children.Add(redo);
+        var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 }; cancel.Click += (_, _) => editor.Window.Close();
+        editor.FooterActions.Children.Add(cancel); editor.FooterActions.Children.Add(save); editor.FooterHost.Visibility = Visibility.Visible;
+        editor.CombineStatusAndActions();
 
         editor.Subtitle.Text = Path.GetFileName(source); editor.Subtitle.Visibility = Visibility.Visible;
         var metricSummary = new TextBlock { Text = "Calculating mesh distances…", FontSize = 14, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };

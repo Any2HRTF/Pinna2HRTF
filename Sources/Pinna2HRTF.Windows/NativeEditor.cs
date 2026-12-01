@@ -41,7 +41,7 @@ internal sealed class NativeEditor
         header.Children.Add(drag); Toolbar.Margin = new Thickness(0); Toolbar.VerticalAlignment = VerticalAlignment.Center;
         Grid.SetColumn(Toolbar, 1); header.Children.Add(Toolbar);
         root.Children.Add(header); Grid.SetRow(Status, 2); root.Children.Add(Status);
-        var body = new Grid(); body.ColumnDefinitions.Add(new()); body.ColumnDefinitions.Add(new() { Width = new GridLength(MainWindow.MacLayout ? 320 : 370) });
+        var body = new Grid(); body.ColumnDefinitions.Add(new()); body.ColumnDefinitions.Add(new() { Width = new GridLength(320) });
         ViewportHost.Children.Add(Viewport);
         NavigationButton.HorizontalAlignment = HorizontalAlignment.Left; NavigationButton.VerticalAlignment = VerticalAlignment.Bottom; NavigationButton.Margin = new Thickness(12); ViewportHost.Children.Add(NavigationButton);
         body.Children.Add(ViewportHost);
@@ -56,18 +56,15 @@ internal sealed class NativeEditor
             body.SizeChanged += (_, args) =>
             {
                 var stack = args.NewSize.Width < 760;
-                body.ColumnDefinitions[1].Width = new GridLength(stack ? 0 : MainWindow.MacLayout ? 320 : 370);
+                body.ColumnDefinitions[1].Width = new GridLength(stack ? 0 : 320);
                 Grid.SetColumn(inspector, stack ? 0 : 1);
                 Grid.SetRow(inspector, stack ? 1 : 0);
                 inspector.MaxHeight = stack ? 240 : double.PositiveInfinity;
             };
         }
-        if (MainWindow.MacLayout)
-        {
-            var actions = new Grid(); actions.ColumnDefinitions.Add(new()); actions.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            actions.Children.Add(FooterLeading); Grid.SetColumn(FooterActions, 1); actions.Children.Add(FooterActions);
-            FooterHost.Child = actions; root.RowDefinitions.Add(new() { Height = GridLength.Auto }); Grid.SetRow(FooterHost, 3); root.Children.Add(FooterHost);
-        }
+        var actions = new Grid(); actions.ColumnDefinitions.Add(new()); actions.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        actions.Children.Add(FooterLeading); Grid.SetColumn(FooterActions, 1); actions.Children.Add(FooterActions);
+        FooterHost.Child = actions; root.RowDefinitions.Add(new() { Height = GridLength.Auto }); Grid.SetRow(FooterHost, 3); root.Children.Add(FooterHost);
         Window.Content = root;
         var chrome = new WindowChrome(Window, root, header, drag, minimumWidth: compactInspector ? 500 : 900, minimumHeight: 640);
         var navigation = new SharedNavigation(Viewport);

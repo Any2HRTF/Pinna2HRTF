@@ -263,7 +263,7 @@ public partial class MainWindow : Window
         var hwnd = WindowNative.GetWindowHandle(this);
         var id = Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(id);
-        appWindow.Title = "Pinna2HRTF " + ReviewVersion;
+        appWindow.Title = "Pinna2HRTF 2.0 beta";
         try
         {
             var icon = Path.Combine(AppContext.BaseDirectory, "app_icon.ico");
@@ -282,14 +282,11 @@ public partial class MainWindow : Window
 
     async void WindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (MacLayout) { projectsExpandedWidth = 240; settingsExpandedWidth = 360; }
+        projectsExpandedWidth = 240; settingsExpandedWidth = 360;
         var loading = new ProgressRing { IsActive = true, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         Root.Children.Add(loading);
         packageRoot = FindPackageRoot();
-        appData = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA") is string overrideData && Path.IsPathFullyQualified(overrideData) ? overrideData : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), MacReviewStorage ? "Pinna2HRTF-v2-review-macimitation" : "Pinna2HRTF-v2-review");
-#if PINNA2HRTF_REVIEW
-        appData = Path.Combine(AppContext.BaseDirectory, ".appdata");
-#endif
+        appData = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA") is string overrideData && Path.IsPathFullyQualified(overrideData) ? overrideData : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pinna2HRTF-v2-review-macimitation");
         registryPath = Path.Combine(appData, "projects.json");
         viewerStatePath = Path.Combine(appData, "viewer-state.json");
         uiStatePath = Path.Combine(appData, "ui-state.json");
@@ -410,7 +407,7 @@ public partial class MainWindow : Window
         Grid.SetColumn(settings, 4);
         contentGrid.Children.Add(settings);
         SetProjectsCollapsed(projectsCollapsed, false);
-        if (MacLayout) ApplyMacWorkspace();
+        ApplyMacWorkspace();
     }
 
     Grid BuildSplitter(bool vertical, DragDeltaEventHandler handler)
@@ -470,12 +467,6 @@ public partial class MainWindow : Window
         menu.HorizontalAlignment = HorizontalAlignment.Left;
         Grid.SetColumn(menu, 1);
         titleBar.Children.Add(menu);
-        if (!MacLayout) {
-            titleBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            workflowCompact.Click += (_, _) => PerformWorkflowAction();
-            workflowCompact.Margin = new Thickness(4, 8, 8, 8);
-            Grid.SetColumn(workflowCompact, 2); titleBar.Children.Add(workflowCompact);
-        }
         windowChrome?.Dispose(); windowChrome = new WindowChrome(this, Root, titleBar, titleBar);
         return titleBar;
     }
@@ -483,7 +474,7 @@ public partial class MainWindow : Window
     void ProjectSplitterDragged(object sender, DragDeltaEventArgs e)
     {
         if (projectsCollapsed || projectsColumn == null) return;
-        projectsExpandedWidth = Math.Clamp(projectsExpandedWidth + e.HorizontalChange, MacLayout ? 180 : 280, MacLayout ? 320 : 520);
+        projectsExpandedWidth = Math.Clamp(projectsExpandedWidth + e.HorizontalChange, 180, 320);
         projectsColumn.Width = new GridLength(projectsExpandedWidth);
         SaveUiState();
     }
@@ -498,7 +489,7 @@ public partial class MainWindow : Window
 
     void SetProjectsCollapsed(bool collapsed, bool persist)
     {
-        if (MacLayout && macSidebarReady) { SetMacSidebar(collapsed); if (persist) SaveUiState(); return; }
+        if (macSidebarReady) { SetMacSidebar(collapsed); if (persist) SaveUiState(); return; }
         projectsCollapsed = collapsed;
         SyncPaneMenu();
         if (projectsHeader != null) projectsHeader.ColumnSpacing = collapsed ? 0 : 8;
@@ -921,7 +912,7 @@ public partial class MainWindow : Window
             ((FontIcon)((StackPanel)logToggle.Content).Children[0]).Glyph = collapsed ? "\uE76C" : "\uE70D";
             AutomationProperties.SetName(logToggle, collapsed ? "Expand Live Log" : "Collapse Live Log");
         }
-        if (MacLayout) RefreshMacPresentation();
+        RefreshMacPresentation();
         if (!collapsed) RestoreLogScroll(0, true);
         if (persist) SaveUiState();
     }
@@ -3474,7 +3465,7 @@ public partial class MainWindow : Window
         UpdatePlacementButtons();
         RefreshProjectRows(inspection);
         RefreshNumCalcStatus(inspection);
-        if (MacLayout) RefreshMacPresentation(inspection);
+        RefreshMacPresentation(inspection);
         RefreshWorkflow(inspection);
         RefreshAcousticGridStatus();
     }

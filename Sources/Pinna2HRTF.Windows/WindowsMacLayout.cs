@@ -12,15 +12,6 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
-#if PINNA_MAC_LAYOUT
-    internal static bool MacLayout => true;
-    internal const bool MacReviewStorage = true;
-    internal const string ReviewVersion = "2.0 beta";
-#else
-    internal static bool MacLayout => true;
-    internal const bool MacReviewStorage = false;
-    internal const string ReviewVersion = "2.0 beta";
-#endif
     Grid? macSettingsDivider;
     TextBlock? macProjectTitle;
     ToggleButton? macLogToggle, macInspectorToggle;
@@ -141,7 +132,7 @@ public partial class MainWindow
         settingsColumn.Width = new GridLength(macInspectorVisible ? settingsExpandedWidth : 0);
         var divider = contentGrid.ColumnDefinitions[3];
         divider.MinWidth = 0;
-        divider.Width = new GridLength(macInspectorVisible ? (MacLayout ? 6 : 12) : 0);
+        divider.Width = new GridLength(macInspectorVisible ? 6 : 0);
         if (macSettingsDivider != null) macSettingsDivider.Visibility = macInspectorVisible ? Visibility.Visible : Visibility.Collapsed;
         workflowCompact.Visibility = macInspectorVisible ? Visibility.Collapsed : Visibility.Visible;
         RefreshMacPresentation();
@@ -149,7 +140,6 @@ public partial class MainWindow
 
     void RefreshMacPresentation(ArtifactInspection? inspection = null)
     {
-        if (!MacLayout) return;
         if (macProjectTitle != null) macProjectTitle.Text = selectedProject?.Name ?? "Pinna2HRTF";
         if (macLogToggle != null) macLogToggle.IsChecked = !logCollapsed;
         if (macInspectorToggle != null) macInspectorToggle.IsChecked = macInspectorVisible;

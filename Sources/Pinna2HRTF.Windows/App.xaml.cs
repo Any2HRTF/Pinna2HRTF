@@ -12,11 +12,7 @@ public partial class App : Application
     Window? window;
     private AppInstance? keyInstance;
     private string instanceKey = "";
-    #if PINNA_MAC_LAYOUT
     private const string InstanceKeyBase = "Pinna2HRTF.MacImitation.Instance";
-#else
-    private const string InstanceKeyBase = "Pinna2HRTF.Instance";
-#endif
     private bool closedCleanupCompleted;
 
     [DllImport("user32.dll")]
