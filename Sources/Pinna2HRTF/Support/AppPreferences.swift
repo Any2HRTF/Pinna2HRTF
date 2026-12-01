@@ -115,7 +115,7 @@ enum AppPreferences {
 
     static func workflowPayload() -> [String: Any] {
         let stored = storedWorkflow
-        let values = workflowFormValues(stored)
+        let messages = SettingsCatalog.fieldMessages(workflowFormValues(stored))
         var payload: [String: Any] = [:]
         if let method = stored["ear_model_method"] as? String { payload["ear_model_method"] = method }
         if let model = stored["inference_model"] as? String { payload["inference_model"] = model }
@@ -126,7 +126,7 @@ enum AppPreferences {
                 continue
             }
             let text = workflowText(field, in: stored).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard SettingsCatalog.check(values, id: rule) == nil else { continue }
+            guard messages[rule] == nil else { continue }
             if workflowTextKeys.contains(field.key) { payload[field.key] = text; continue }
             payload[field.key] = Int(text).map { $0 as Any } ?? Double(text).map { $0 as Any }
         }

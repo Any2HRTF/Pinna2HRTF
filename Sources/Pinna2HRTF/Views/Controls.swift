@@ -130,6 +130,30 @@ extension Locale {
     static let posix = Locale(identifier: "en_US_POSIX")
 }
 
+extension EnvironmentValues {
+    @Entry var fieldMessages: [String: String] = [:]
+}
+
+extension View {
+    func validatingFields(_ values: [String: String]) -> some View { modifier(FieldValidation(values: values)) }
+}
+
+private struct FieldValidation: ViewModifier {
+    let values: [String: String]
+    @State private var messages: [String: String] = [:]
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.fieldMessages, messages)
+            .task(id: values) {
+                guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+                let values = values
+                let checked = await Task.detached { SettingsCatalog.fieldMessages(values) }.value
+                if !Task.isCancelled { messages = checked }
+            }
+    }
+}
+
 enum FieldWidth {
     static let number: CGFloat = 96
     static let text: CGFloat = 220
@@ -141,6 +165,7 @@ struct LabeledTextField: View {
     let fieldEnabled: Bool
     @Binding var text: String
     var validationError: String?
+    @Environment(\.fieldMessages) private var fieldMessages
 
     init(_ title: String, helpID: String, text: Binding<String>, fieldEnabled: Bool = true, validationError: String? = nil) {
         self.title = title
@@ -164,7 +189,7 @@ struct LabeledTextField: View {
                     .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
                     .padding(.vertical, 3)
                     .disabled(!fieldEnabled)
-                if fieldEnabled, let error = validationError ?? SettingsCatalog.fieldMessage(helpID, text: text) {
+                if fieldEnabled, let error = validationError ?? fieldMessages[helpID] {
                     FieldWarning(error)
                 }
             }

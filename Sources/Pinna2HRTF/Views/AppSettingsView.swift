@@ -62,6 +62,7 @@ struct SettingsPaneView: View {
     @AppStorage(AppPreferences.developerModelConfig) private var developerModelConfig = ""
     @AppStorage(AppPreferences.developerModelCheckpoint) private var developerModelCheckpoint = ""
     @AppStorage(AppPreferences.developerMesh2HRTF) private var developerMesh2HRTF = ""
+    @AppStorage(AppPreferences.workflow) private var workflowJSON = ""
     @State private var invalidGrid = false
 
     var body: some View {
@@ -73,6 +74,7 @@ struct SettingsPaneView: View {
             }
         }
         .formStyle(.grouped)
+        .validatingFields(pane == .projects ? AppPreferences.workflowFormValues(WorkflowDefaults(workflowJSON).stored) : [:])
         .scrollDisabled(pane != .projects)
         .fixedSize(horizontal: false, vertical: pane != .projects)
         .frame(width: AppSettingsView.paneWidth, height: pane == .projects ? AppSettingsView.projectsPaneHeight : nil)

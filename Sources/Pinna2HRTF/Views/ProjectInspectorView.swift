@@ -15,6 +15,7 @@ struct ProjectInspectorView: View {
                     Divider()
                     Form { stageContent }
                         .formStyle(.grouped)
+                        .environment(\.fieldMessages, store.fieldMessages)
                         .disabled(store.selectedProjectIsRunning)
                         .safeAreaInset(edge: .bottom, spacing: 0) { WorkflowFooter(store: store) }
                         .modifier(FooterScrollEdge())
@@ -281,13 +282,13 @@ struct ProjectInspectorView: View {
             PathField("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", text: text(\.settings.preprocessing.evaluationGrid), mode: .directory,
                       defaultName: Defaults.evaluationGrid)
             LabeledTextField("Min frequency (Hz)", helpID: "mesh2hrtf.min_frequency", text: binding(\.settings.preprocessing.minFrequency, default: ""))
-            LabeledTextField("Max frequency (Hz)", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""), validationError: validationMessage("mesh2hrtf.max_frequency"))
+            LabeledTextField("Max frequency (Hz)", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
             numberRow("Frequency steps", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
         }
         Section {
             DisclosureGroup("Mesh Grading") {
                 LabeledTextField("Min edge length (mm)", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
-                LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""), validationError: validationMessage("mesh_grading.max_edge_length"))
+                LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""))
                 LabeledTextField("Max error (mm)", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
                 LabeledTextField("Gamma", helpID: "mesh_grading.gamma", text: binding(\.settings.preprocessing.meshGamma, default: ""))
                 LabeledTextField("Gamma opposite", helpID: "mesh_grading.gamma_opposite", text: binding(\.settings.preprocessing.meshGammaOpposite, default: ""))
@@ -341,7 +342,7 @@ struct ProjectInspectorView: View {
         LabeledContent {
             VStack(alignment: .trailing, spacing: 4) {
                 NumberStepperField(title: title, value: value, range: range)
-                if let error = validationMessage(helpID) { FieldWarning(error) }
+                if let error = store.fieldMessages[helpID] { FieldWarning(error) }
             }
         } label: {
             SettingLabel(title: title, helpID: helpID)
@@ -351,10 +352,6 @@ struct ProjectInspectorView: View {
     private var numcalcProgress: String {
         guard let status = store.selectedProjectStatus?.numcalcStatus else { return "Checking…" }
         return status.hasPrefix("NumCalc: ") ? String(status.dropFirst("NumCalc: ".count)) : status
-    }
-
-    func validationMessage(_ id: String) -> String? {
-        store.selectedValidationIssues.first { $0.id == id }?.message
     }
 
     func canFitManually(_ side: EarSide) -> Bool {

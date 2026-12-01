@@ -12,8 +12,7 @@ struct AcousticTorsoControls: View {
     }
 
     private func number(_ title: String, _ key: String) -> some View {
-        LabeledTextField(title, helpID: "acoustic_torso." + key, text: text(key),
-                         validationError: SettingsCatalog.fieldMessage("acoustic_torso." + key, text: settings.text(key)))
+        LabeledTextField(title, helpID: "acoustic_torso." + key, text: text(key))
     }
 
     private func choice(_ title: String, _ key: String, _ options: [(String, String)]) -> some View {

@@ -10,8 +10,7 @@ enum ProjectValidation {
         text["preprocessing.torso_mode"] = pre.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode")
         text["ui.ear_model_method"] = project.workflowMethod?.rawValue ?? ""
         for key in AcousticTorsoSettings.keys { text["acoustic_torso." + key] = AcousticTorsoSettings.effective(project).text(key) }
-        return Dictionary(uniqueKeysWithValues: (SettingsCatalog.rules.fields.map { ($0.id, $0.config) } + SettingsCatalog.rules.switches.map { ($0.id, $0.config) })
-            .compactMap { id, config in text[config].map { (id, $0) } })
+        return Dictionary(uniqueKeysWithValues: (SettingsCatalog.rules.fields + SettingsCatalog.rules.switches).compactMap { rule in text[rule.config].map { (rule.id, $0) } })
     }
 
     struct Failure: LocalizedError {

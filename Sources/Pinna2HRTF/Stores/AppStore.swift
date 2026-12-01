@@ -76,6 +76,9 @@ final class AppStore: ObservableObject {
     }
     var selectedProjectStatus: ProjectStatusSnapshot? { status.status(for: library.selectedProject, environment: environment) }
     var selectedValidationIssues: [(id: String, message: String)] { selectedProjectStatus?.issues ?? [] }
+    var fieldMessages: [String: String] {
+        Dictionary((status.latestStatus(for: library.selectedProjectID)?.issues ?? []).map { ($0.id, $0.message) }, uniquingKeysWith: { first, _ in first })
+    }
 
     func showSelectedProjectInFinder() {
         guard let project = library.selectedProject, !project.saveLocation.isEmpty else { return }

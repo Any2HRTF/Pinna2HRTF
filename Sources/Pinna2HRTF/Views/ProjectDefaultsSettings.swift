@@ -29,8 +29,7 @@ struct WorkflowDefaults {
 
     func numberField(_ title: String, key: String) -> some View {
         let rule = field(key).rule ?? key
-        return LabeledTextField(title, helpID: rule, text: text(key),
-                                validationError: SettingsCatalog.check(AppPreferences.workflowFormValues(stored), id: rule))
+        return LabeledTextField(title, helpID: rule, text: text(key))
     }
 }
 
