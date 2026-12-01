@@ -72,6 +72,14 @@ enum ProjectConfigDocument {
                 timeout: timeout, operation: action)
     }
 
+    static func bundledModels(_ models: [(config: String, checkpoint: String)]) -> [(config: String, checkpoint: String)] {
+        struct Reply: Decodable { let models: [[String: String]] }
+        let payload = models.map { ["model_config_file": $0.config, "model_checkpoint": $0.checkpoint] }
+        guard let data = try? request("models", ["models": payload]), let reply = try? JSONDecoder().decode(Reply.self, from: data),
+              reply.models.count == models.count else { return models }
+        return zip(models, reply.models).map { ($1["model_config_file"] ?? $0.config, $1["model_checkpoint"] ?? $0.checkpoint) }
+    }
+
     static func restore(_ project: ProjectRecord, from url: URL, folder: URL) throws -> ProjectRecord {
         let data = try request("load", ["path": url.path, "folder": folder.path, "as_saved": true])
         guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],

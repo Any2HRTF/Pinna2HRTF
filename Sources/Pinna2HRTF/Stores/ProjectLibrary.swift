@@ -26,7 +26,7 @@ final class ProjectLibrary: ObservableObject {
         rootURL = Defaults.runtimeRoot
         packageURL = Defaults.pipelineRoot
         registryStore = ProjectRegistryStore(rootURL: rootURL)
-        var registry = Self.relocated(registryStore.load(), rootURL: rootURL, packageURL: packageURL)
+        var registry = Self.relocated(registryStore.load(), rootURL: rootURL)
         for index in registry.projects.indices {
             for (stage, outcome) in registry.projects[index].stageOutcomes ?? [:] where outcome == .running {
                 registry.projects[index].stageOutcomes?[stage] = .stopped
@@ -306,7 +306,7 @@ final class ProjectLibrary: ObservableObject {
         return child == parent || child.hasPrefix(parent + "/")
     }
 
-    static func relocated(_ registry: ProjectRegistry, rootURL: URL, packageURL: URL) -> ProjectRegistry {
+    static func relocated(_ registry: ProjectRegistry, rootURL: URL) -> ProjectRegistry {
         var next = registry
         let defaultEnvironment = Defaults.environment(root: rootURL)
         if Defaults.isPackagedApp { next.environment = defaultEnvironment }
@@ -324,18 +324,9 @@ final class ProjectLibrary: ObservableObject {
             next.environment.externalDir = defaultEnvironment.externalDir
         }
         guard Defaults.isPackagedApp else { return next }
-        let resources = packageURL.appendingPathComponent("HRTFCalculation/Inference/resources", isDirectory: true)
-        for index in next.projects.indices {
-            var inference = next.projects[index].settings.inference
-            let bundledConfig = resources.appendingPathComponent(URL(fileURLWithPath: inference.modelConfig).lastPathComponent)
-            let bundledCheckpoint = Defaults.bundledModelCheckpoint(inference.modelCheckpoint, resources: resources)
-            if inference.modelConfig.contains("HRTFCalculation/Inference/resources/"), fileManager.fileExists(atPath: bundledConfig.path) {
-                inference.modelConfig = bundledConfig.path
-            }
-            if inference.modelCheckpoint.contains("HRTFCalculation/Inference/resources/"), fileManager.fileExists(atPath: bundledCheckpoint.path) {
-                inference.modelCheckpoint = bundledCheckpoint.path
-            }
-            next.projects[index].settings.inference = inference
+        let models = ProjectConfigDocument.bundledModels(next.projects.map { ($0.settings.inference.modelConfig, $0.settings.inference.modelCheckpoint) })
+        for (index, model) in models.enumerated() {
+            (next.projects[index].settings.inference.modelConfig, next.projects[index].settings.inference.modelCheckpoint) = model
         }
         return next
     }

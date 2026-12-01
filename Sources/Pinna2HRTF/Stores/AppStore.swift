@@ -180,15 +180,13 @@ final class AppStore: ObservableObject {
     static let customModelName = "Custom"
 
     func setSelectedModelName(_ name: String) {
-        var config = inferenceResourceURL.appendingPathComponent("Local \(name).yaml").path
-        var checkpoint = Defaults.modelCheckpointURL(resources: inferenceResourceURL, stem: "Local \(name)").path
-        if name == Self.customModelName {
-            guard let custom = AppPreferences.developerModel else { return }
-            (config, checkpoint) = custom
-        }
-        updateSelectedProject {
-            $0.settings.inference.modelConfig = config
-            $0.settings.inference.modelCheckpoint = checkpoint
+        let stem = inferenceResourceURL.appendingPathComponent("Local \(name)").path
+        let custom = name == Self.customModelName ? AppPreferences.developerModel : nil
+        guard let projectID = library.selectedProjectID, name != Self.customModelName || custom != nil else { return }
+        updateSelectedProject { $0.settings.inference.modelConfig = custom?.config ?? stem + ".yaml" }
+        Task { @MainActor in
+            let checkpoint = await Task.detached { custom?.checkpoint ?? ProjectConfigDocument.bundledModels([(stem + ".yaml", stem + ".pth")])[0].checkpoint }.value
+            if library.selectedProjectID == projectID { updateSelectedProject { $0.settings.inference.modelCheckpoint = checkpoint } }
         }
     }
 
