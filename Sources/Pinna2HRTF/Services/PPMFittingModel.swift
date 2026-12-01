@@ -575,19 +575,12 @@ final class PPMFittingModel: EditorDocument {
     var cameraSpan: Double { Double(cameraExtent) }
 
     func resetCamera() {
-        setCameraView(request.side == .right ? "Right" : "Left")
+        setCameraView(CameraView(side: request.side))
     }
 
-    func setCameraView(_ direction: String) {
+    func setCameraView(_ view: CameraView) {
         guard let cameraNode else { return }
-        let distance = cameraExtent * 1.8
-        let offset = direction == "Front" ? SCNVector3(1, 0, 0.08)
-            : SCNVector3(0, direction == "Right" ? -1 : 1, 0.08)
-        cameraNode.position = SCNVector3(targetCenter.x + offset.x * distance,
-                                        targetCenter.y + offset.y * distance,
-                                        targetCenter.z + offset.z * distance)
-        cameraNode.constraints = nil
-        cameraNode.look(at: targetCenter, up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 0, -1))
+        view.aim(cameraNode, at: SIMD3<Float>(targetCenter), distance: Float(cameraExtent * 1.8))
         cameraRevision += 1
     }
 
@@ -608,21 +601,12 @@ final class PPMFittingModel: EditorDocument {
         target.name = "cameraTarget"
         target.position = targetCenter
         scene.rootNode.addChildNode(target)
-        let camera = SCNCamera()
-        camera.fieldOfView = 38
-        camera.zFar = max(extent * 10, 10_000)
-        let node = SCNNode()
-        node.camera = camera
+        let node = SCNNode.camera(in: scene, zFar: max(extent * 10, 10_000))
         let front: CGFloat = request.side == .left ? 1 : -1
         node.position = SCNVector3(targetCenter.x, targetCenter.y + front * distance, targetCenter.z + extent * 0.12)
-        let lookAt = SCNLookAtConstraint(target: target)
-        lookAt.isGimbalLockEnabled = true
-        lookAt.worldUp = SCNVector3(0, 0, 1)
-        node.constraints = [lookAt]
-        scene.rootNode.addChildNode(node)
+        node.look(at: target)
         cameraNode = node
         cameraRevision += 1
-        EvenMeshLighting.install(in: scene, camera: node)
     }
 
     private func archivedTemplate() -> (source: URL, destination: URL)? {

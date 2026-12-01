@@ -68,7 +68,7 @@ private struct EditorPaneSplit<Viewport: View, Inspector: View>: NSViewRepresent
 
 struct EditorCameraControls: View {
     let reset: () -> Void
-    let direction: (String) -> Void
+    let direction: (CameraView) -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
@@ -90,11 +90,11 @@ struct EditorCameraControls: View {
                 .labelStyle(.iconOnly)
                 .keyboardShortcut("0", modifiers: .command)
                 .help("Reset View (⌘0)")
-            ForEach(Array(["Front", "Left", "Right"].enumerated()), id: \.offset) { index, name in
-                Button(name) { direction(name) }
+            ForEach(Array(CameraView.allCases.enumerated()), id: \.offset) { index, view in
+                Button(view.rawValue) { direction(view) }
                     .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                    .help("\(name) View (⌘\(index + 1))")
-                    .accessibilityLabel("\(name) View")
+                    .help("\(view.rawValue) View (⌘\(index + 1))")
+                    .accessibilityLabel("\(view.rawValue) View")
             }
         }
         .controlSize(.regular)

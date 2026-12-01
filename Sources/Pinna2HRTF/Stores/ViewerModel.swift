@@ -193,11 +193,7 @@ final class ViewerModel: ObservableObject {
         targetNode.name = "cameraTarget"
         targetNode.position = savedCamera?.target.flatMap { $0.count == 3 ? SCNVector3($0[0], $0[1], $0[2]) : nil } ?? center
         scene.rootNode.addChildNode(targetNode)
-        let camera = SCNCamera()
-        camera.zFar = 10_000
-        camera.fieldOfView = 38
-        let cameraNode = SCNNode()
-        cameraNode.camera = camera
+        let cameraNode = SCNNode.camera(in: scene, zFar: 10_000)
         let frontDirection: CGFloat = url.path.lowercased().contains("left") ? 1 : -1
         let defaultPosition = ears.isEmpty ? SCNVector3(center.x, center.y + frontDirection * distance, center.z + maximumDimension * 0.12) : SCNVector3(center.x + distance, center.y - maximumDimension * 0.25, center.z + maximumDimension * 0.2)
         let cameraPosition: SCNVector3
@@ -208,16 +204,11 @@ final class ViewerModel: ObservableObject {
             cameraPosition = defaultPosition
         }
         cameraNode.position = cameraPosition
-        let cameraConstraint = SCNLookAtConstraint(target: targetNode)
-        cameraConstraint.isGimbalLockEnabled = true
-        cameraConstraint.worldUp = SCNVector3(0, 0, 1)
-        cameraNode.constraints = [cameraConstraint]
+        cameraNode.look(at: targetNode)
         if let q = savedCamera?.orientation, q.count == 4 {
             cameraNode.constraints = nil
             cameraNode.orientation = SCNQuaternion(q[0], q[1], q[2], q[3])
         }
-        scene.rootNode.addChildNode(cameraNode)
-        EvenMeshLighting.install(in: scene, camera: cameraNode)
         return LoadedScene(scene: scene, center: center, maximumDimension: maximumDimension, cameraPosition: cameraPosition)
     }
 

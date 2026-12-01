@@ -102,10 +102,7 @@ extension ViewerModel {
             let size = loaded.maximumDimension
             let position = SCNVector3(loaded.center.x + size * 1.7, loaded.center.y - size * 0.25, loaded.center.z + size * 0.2)
             cameraNode.position = position
-            let look = SCNLookAtConstraint(target: target)
-            look.worldUp = SCNVector3(0, 0, 1)
-            look.isGimbalLockEnabled = true
-            cameraNode.constraints = [look]
+            cameraNode.look(at: target)
             loaded = LoadedScene(scene: loaded.scene, center: loaded.center, maximumDimension: size, cameraPosition: position)
         }
         finishLoadingMesh(loaded, url: identity, loadID: loadID, projectID: projectID,
