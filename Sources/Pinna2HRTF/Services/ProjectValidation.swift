@@ -1,13 +1,9 @@
 import Foundation
 
 enum ProjectValidation {
-    static func fieldMessage(_ id: String, text: String) -> String? {
-        SettingsCatalog.fieldMessage(id, text: text)
-    }
-
     static func formValues(for project: ProjectRecord) -> [String: String] {
         let pre = project.settings.preprocessing
-        let post = project.settings.postprocessing ?? PostprocessingSettings()
+        let post = project.settings.postprocessing
         let scan = project.scanPreparation
         var values = [
             "mesh2hrtf.min_frequency": pre.minFrequency, "mesh2hrtf.max_frequency": pre.maxFrequency,
@@ -26,7 +22,7 @@ enum ProjectValidation {
             "ear_model.method": project.workflowMethod?.rawValue ?? ""
         ]
         values["torso.mode"] = pre.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode")
-        for field in PreprocessingSettings.geometryFields + PreprocessingSettings.attachmentFields + PreprocessingSettings.choiceFields {
+        for field in PreprocessingSettings.settingFields {
             values[field.id] = pre[keyPath: field.keyPath] ?? SettingsCatalog.text("preprocessing." + field.config)
         }
         for key in AcousticTorsoSettings.keys { values["acoustic_torso." + key] = AcousticTorsoSettings.effective(project).text(key) }
@@ -35,7 +31,7 @@ enum ProjectValidation {
 
     static func issues(for project: ProjectRecord, stage: Stage? = nil, inspection: ArtifactScanner.Inspection = .init()) -> [(id: String, message: String)] {
         var errors = SettingsCatalog.issues(formValues(for: project), stage: stage)
-        let post = project.settings.postprocessing ?? PostprocessingSettings()
+        let post = project.settings.postprocessing
         if stage == nil || stage == .postprocessing, post.spatialUpsampling,
            EarSide.allCases.contains(where: { project.pipelineEar(for: $0, inspection: inspection).isEmpty }) {
             errors.append(("postprocessing.spatial_upsampling", "Spatial upsampling requires both left and right ears."))
@@ -55,9 +51,6 @@ enum ProjectValidation {
         return errors
     }
 
-    static func validate(_ project: ProjectRecord) throws {
-        if let issue = issues(for: project).first { throw Failure(message: issue.message) }
-    }
     struct Failure: LocalizedError {
         let message: String
         var errorDescription: String? { message }

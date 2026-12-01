@@ -343,7 +343,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
   <key>Pinna2HRTFGitHead</key>
   <string>$GIT_HEAD</string>
   <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
+  <string>14.0</string>
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.utilities</string>
   <key>NSHighResolutionCapable</key>

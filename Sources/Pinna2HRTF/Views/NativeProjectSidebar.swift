@@ -68,13 +68,13 @@ struct NativeProjectSidebar: NSViewRepresentable {
 
         func children(of item: Any?) -> [Node] {
             guard let node = item as? Node else {
-                return [root] + parent.store.projects.filter { $0.folderID == nil }.compactMap { projectNodes[$0.id] }
-                    + parent.store.folders.compactMap { folderNodes[$0.id] }
+                return [root] + parent.store.library.projects.filter { $0.folderID == nil }.compactMap { projectNodes[$0.id] }
+                    + parent.store.library.folders.compactMap { folderNodes[$0.id] }
             }
             switch node.kind {
             case .root: return []
             case let .folder(id):
-                return parent.store.projects.filter { $0.folderID == id }.compactMap { projectNodes[$0.id] }
+                return parent.store.library.projects.filter { $0.folderID == id }.compactMap { projectNodes[$0.id] }
             case .project: return []
             }
         }
@@ -83,18 +83,18 @@ struct NativeProjectSidebar: NSViewRepresentable {
             guard let outline else { return }
             updating = true
             defer { updating = false }
-            let changed = projectNodes.isEmpty || displayedProjects != parent.store.projects
-                || displayedFolders != parent.store.folders || displayedStages != parent.store.runningStages
-                || displayedSummaries != parent.store.projectSummaries
+            let changed = projectNodes.isEmpty || displayedProjects != parent.store.library.projects
+                || displayedFolders != parent.store.library.folders || displayedStages != parent.store.runner.runningStages
+                || displayedSummaries != parent.store.status.projectSummaries
             if changed {
-                displayedProjects = parent.store.projects
-                displayedFolders = parent.store.folders
-                displayedStages = parent.store.runningStages
-                displayedSummaries = parent.store.projectSummaries
-                projectNodes = Dictionary(uniqueKeysWithValues: parent.store.projects.map { ($0.id, projectNodes[$0.id] ?? Node(.project($0.id))) })
-                folderNodes = Dictionary(uniqueKeysWithValues: parent.store.folders.map { ($0.id, folderNodes[$0.id] ?? Node(.folder($0.id))) })
+                displayedProjects = parent.store.library.projects
+                displayedFolders = parent.store.library.folders
+                displayedStages = parent.store.runner.runningStages
+                displayedSummaries = parent.store.status.projectSummaries
+                projectNodes = Dictionary(uniqueKeysWithValues: parent.store.library.projects.map { ($0.id, projectNodes[$0.id] ?? Node(.project($0.id))) })
+                folderNodes = Dictionary(uniqueKeysWithValues: parent.store.library.folders.map { ($0.id, folderNodes[$0.id] ?? Node(.folder($0.id))) })
                 outline.reloadData()
-                for folder in parent.store.folders {
+                for folder in parent.store.library.folders {
                     guard let node = folderNodes[folder.id] else { continue }
                     if folder.isExpanded { outline.expandItem(node) } else { outline.collapseItem(node) }
                 }
@@ -102,12 +102,12 @@ struct NativeProjectSidebar: NSViewRepresentable {
             if let id = parent.selectedFolderID, let node = folderNodes[id], outline.row(forItem: node) >= 0 {
                 let row = outline.row(forItem: node)
                 if outline.selectedRow != row { outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
-            } else if let id = parent.store.selectedProjectID, let node = projectNodes[id], outline.row(forItem: node) >= 0 {
+            } else if let id = parent.store.library.selectedProjectID, let node = projectNodes[id], outline.row(forItem: node) >= 0 {
                 let row = outline.row(forItem: node)
                 if outline.selectedRow != row { outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
-                if lastRevealToken != parent.store.projectRevealToken {
+                if lastRevealToken != parent.store.library.projectRevealToken {
                     outline.scrollRowToVisible(row)
-                    lastRevealToken = parent.store.projectRevealToken
+                    lastRevealToken = parent.store.library.projectRevealToken
                 }
             } else {
                 outline.deselectAll(nil)
@@ -139,12 +139,12 @@ struct NativeProjectSidebar: NSViewRepresentable {
             case .root:
                 view = AnyView(Text("Projects").font(.caption.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading))
             case let .folder(id):
-                guard let folder = parent.store.folders.first(where: { $0.id == id }) else { return nil }
+                guard let folder = parent.store.library.folders.first(where: { $0.id == id }) else { return nil }
                 view = AnyView(Label(folder.name, systemImage: "folder").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading))
             case let .project(id):
-                guard let project = parent.store.projects.first(where: { $0.id == id }) else { return nil }
-                let summary = parent.store.projectSummaries[id] ?? ""
-                view = AnyView(ProjectRow(project: project, runningStage: parent.store.runningStages[id], summary: summary))
+                guard let project = parent.store.library.projects.first(where: { $0.id == id }) else { return nil }
+                let summary = parent.store.status.projectSummaries[id] ?? ""
+                view = AnyView(ProjectRow(project: project, runningStage: parent.store.runner.runningStages[id], summary: summary))
             }
             return SidebarRowHostingView(rootView: view)
         }
@@ -155,9 +155,9 @@ struct NativeProjectSidebar: NSViewRepresentable {
                 parent.selectedFolderID = id
             case let .project(id):
                 parent.selectedFolderID = nil
-                if parent.store.selectedProjectID != id {
-                    parent.store.selectedProjectID = id
-                    parent.store.persist()
+                if parent.store.library.selectedProjectID != id {
+                    parent.store.library.selectedProjectID = id
+                    parent.store.library.persist()
                 }
             case .root: break
             }
@@ -167,9 +167,9 @@ struct NativeProjectSidebar: NSViewRepresentable {
         func saveExpansion(_ notification: Notification, expanded: Bool) {
             guard !updating, let node = notification.userInfo?["NSObject"] as? Node,
                   case let .folder(id) = node.kind,
-                  let index = parent.store.folders.firstIndex(where: { $0.id == id }) else { return }
-            parent.store.folders[index].isExpanded = expanded
-            parent.store.persist()
+                  let index = parent.store.library.folders.firstIndex(where: { $0.id == id }) else { return }
+            parent.store.library.folders[index].isExpanded = expanded
+            parent.store.library.persist()
         }
 
         func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> NSPasteboardWriting? {
@@ -200,21 +200,21 @@ struct NativeProjectSidebar: NSViewRepresentable {
                 let siblings = children(of: item)
                 var beforeID: UUID?
                 if index >= 0 && index < siblings.count, case let .project(destination) = siblings[index].kind { beforeID = destination }
-                parent.store.moveProject(id, toFolder: folderID, before: beforeID)
-                if beforeID == nil, let sourceIndex = parent.store.projects.firstIndex(where: { $0.id == id }) {
-                    let moved = parent.store.projects.remove(at: sourceIndex)
-                    let last = parent.store.projects.lastIndex(where: { $0.folderID == folderID })
-                    parent.store.projects.insert(moved, at: last.map { $0 + 1 } ?? parent.store.projects.endIndex)
-                    parent.store.persist()
+                parent.store.library.moveProject(id, toFolder: folderID, before: beforeID)
+                if beforeID == nil, let sourceIndex = parent.store.library.projects.firstIndex(where: { $0.id == id }) {
+                    let moved = parent.store.library.projects.remove(at: sourceIndex)
+                    let last = parent.store.library.projects.lastIndex(where: { $0.folderID == folderID })
+                    parent.store.library.projects.insert(moved, at: last.map { $0 + 1 } ?? parent.store.library.projects.endIndex)
+                    parent.store.library.persist()
                 }
                 return true
             }
             if let value = info.draggingPasteboard.string(forType: Self.folderType), let id = UUID(uuidString: value),
-               let source = parent.store.folders.firstIndex(where: { $0.id == id }) {
-                let rootProjectCount = parent.store.projects.filter { $0.folderID == nil }.count
-                let destination = max(0, min(parent.store.folders.count, index - rootProjectCount - 1))
-                parent.store.folders.move(fromOffsets: IndexSet(integer: source), toOffset: destination)
-                parent.store.persist()
+               let source = parent.store.library.folders.firstIndex(where: { $0.id == id }) {
+                let rootProjectCount = parent.store.library.projects.filter { $0.folderID == nil }.count
+                let destination = max(0, min(parent.store.library.folders.count, index - rootProjectCount - 1))
+                parent.store.library.folders.move(fromOffsets: IndexSet(integer: source), toOffset: destination)
+                parent.store.library.persist()
                 return true
             }
             return false
@@ -241,33 +241,33 @@ struct NativeProjectSidebar: NSViewRepresentable {
                 add("New Project", to: menu) { self.parent.store.createProject() }
                 add("New Folder…", to: menu) { self.parent.editFolder(nil, nil) }
             case let .folder(id):
-                guard let folder = parent.store.folders.first(where: { $0.id == id }) else { return nil }
+                guard let folder = parent.store.library.folders.first(where: { $0.id == id }) else { return nil }
                 add("Rename Folder…", to: menu) { self.parent.editFolder(folder, nil) }
                 add("New Project in Folder", to: menu) {
                     self.parent.store.createProject()
-                    if let projectID = self.parent.store.selectedProjectID { self.parent.store.moveProject(projectID, toFolder: id) }
+                    if let projectID = self.parent.store.library.selectedProjectID { self.parent.store.library.moveProject(projectID, toFolder: id) }
                 }
                 menu.addItem(.separator())
                 add("Remove Folder", to: menu) {
                     if self.parent.selectedFolderID == id { self.parent.selectedFolderID = nil }
-                    self.parent.store.removeFolder(id)
+                    self.parent.store.library.removeFolder(id)
                 }
             case let .project(id):
                 let move = NSMenuItem(title: "Move to Folder", action: nil, keyEquivalent: "")
                 let submenu = NSMenu()
                 submenu.autoenablesItems = false
-                add("No Folder", to: submenu) { self.parent.store.moveProject(id, toFolder: nil) }
-                for folder in parent.store.folders {
-                    add(folder.name, to: submenu) { self.parent.store.moveProject(id, toFolder: folder.id) }
+                add("No Folder", to: submenu) { self.parent.store.library.moveProject(id, toFolder: nil) }
+                for folder in parent.store.library.folders {
+                    add(folder.name, to: submenu) { self.parent.store.library.moveProject(id, toFolder: folder.id) }
                 }
                 submenu.addItem(.separator())
                 add("New Folder…", to: submenu) { self.parent.editFolder(nil, id) }
                 move.submenu = submenu
                 menu.addItem(move)
-                add("Show in Finder", to: menu) { self.parent.store.selectedProjectID = id; self.parent.store.showSelectedProjectInFinder() }
-                add("Duplicate Project…", to: menu) { self.parent.store.selectedProjectID = id; self.parent.store.duplicateSelectedProject() }
+                add("Show in Finder", to: menu) { self.parent.store.library.selectedProjectID = id; self.parent.store.showSelectedProjectInFinder() }
+                add("Duplicate Project…", to: menu) { self.parent.store.library.selectedProjectID = id; self.parent.store.duplicateSelectedProject() }
                 menu.addItem(.separator())
-                add("Remove Project", to: menu, enabled: parent.store.canRemoveProject(id)) { self.parent.store.selectedProjectID = id; self.parent.store.removeSelectedProject() }
+                add("Remove Project", to: menu, enabled: parent.store.canRemoveProject(id)) { self.parent.store.library.selectedProjectID = id; self.parent.store.removeSelectedProject() }
             }
             return menu
         }

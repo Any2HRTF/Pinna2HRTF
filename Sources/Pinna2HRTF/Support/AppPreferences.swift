@@ -73,16 +73,6 @@ enum AppPreferences {
 
     static let workflowFlagRules: Set<String> = ["scan.prepare_left", "scan.prepare_right"]
 
-    static func migrateHeadSettings() throws {
-        guard let text = UserDefaults.standard.string(forKey: workflow), HeadGeometrySettings.needsHeadSettingsMigration(text) else { return }
-        let object = try JSONSerialization.jsonObject(with: Data(text.utf8))
-        let migrated = try HeadGeometrySettings.migrateHeadState(object)
-        let data = try JSONSerialization.data(withJSONObject: migrated, options: .sortedKeys)
-        let backup = workflow + ".head-shape-compat-backup"
-        if UserDefaults.standard.string(forKey: backup) == nil { UserDefaults.standard.set(text, forKey: backup) }
-        UserDefaults.standard.set(String(decoding: data, as: UTF8.self), forKey: workflow)
-    }
-
     static let workflowTextKeys: Set<String> = ["torso_mode", "ear_canal_closer_mode", "ear_cut_mode"]
 
     static var storedWorkflow: [String: Any] {

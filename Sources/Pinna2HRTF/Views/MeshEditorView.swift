@@ -5,7 +5,6 @@ import AppKit
 struct MeshEditorView: View {
     @ObservedObject var model: MeshEditorModel
     let actions: EditorWindowActions
-    @Environment(\.colorScheme) private var colorScheme
 
     static func present(_ request: MeshEditorRequest, store: AppStore) {
         EditorWindowController.present(
@@ -16,7 +15,7 @@ struct MeshEditorView: View {
             document: MeshEditorModel(request: request, saved: store.finishMeshEditing),
             content: { model, actions in
                 MeshEditorView(model: model, actions: actions)
-                    .onChange(of: model.canSave) { value in
+                    .onChange(of: model.canSave) { _, value in
                         if request.isAlignment, store.meshEditorRequest?.id == request.id { store.alignmentCanSave = value }
                     }
             },
@@ -31,7 +30,7 @@ struct MeshEditorView: View {
     var body: some View {
         EditorWindowLayout(saveTitle: model.request.isAlignment ? "Save Alignment" : "Save Ear",
                            canSave: model.canSave, isSaving: model.isSaving, actions: actions) {
-            EditorSceneView(model: model, darkMode: colorScheme == .dark)
+            EditorSceneView(model: model)
                 .overlay(alignment: .bottomTrailing) { NavigationHelpButton().padding(12) }
                 .overlay(alignment: .topTrailing) {
                     EditorCameraControls(reset: model.resetCamera, direction: model.setCameraView)
@@ -48,7 +47,7 @@ struct MeshEditorView: View {
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()
-                        .onChange(of: model.tool) { _ in model.refreshOverlays() }
+                        .onChange(of: model.tool) { model.refreshOverlays() }
                     }
                     if model.tool == .selection { selectionSection }
                     if model.tool == .plane { planeSection }
@@ -195,20 +194,19 @@ struct MeshEditorView: View {
             .help("Removes the faces on the red side")
             .disabled(model.normal == nil || !model.planeOffset.isFinite)
         }
-        .onChange(of: model.planeNormalX) { _ in model.refreshOverlays() }
-        .onChange(of: model.planeNormalY) { _ in model.refreshOverlays() }
-        .onChange(of: model.planeNormalZ) { _ in model.refreshOverlays() }
-        .onChange(of: model.planeOffset) { _ in model.refreshOverlays() }
-        .onChange(of: model.flipPlane) { _ in model.refreshOverlays() }
-        .onChange(of: model.fitPlanePreview) { _ in model.updatePlanePreviewSizing() }
-        .onChange(of: model.planePreviewWidth) { _ in model.refreshOverlays() }
-        .onChange(of: model.planePreviewHeight) { _ in model.refreshOverlays() }
+        .onChange(of: model.planeNormalX) { model.refreshOverlays() }
+        .onChange(of: model.planeNormalY) { model.refreshOverlays() }
+        .onChange(of: model.planeNormalZ) { model.refreshOverlays() }
+        .onChange(of: model.planeOffset) { model.refreshOverlays() }
+        .onChange(of: model.flipPlane) { model.refreshOverlays() }
+        .onChange(of: model.fitPlanePreview) { model.updatePlanePreviewSizing() }
+        .onChange(of: model.planePreviewWidth) { model.refreshOverlays() }
+        .onChange(of: model.planePreviewHeight) { model.refreshOverlays() }
     }
 }
 
 private struct EditorSceneView: NSViewRepresentable {
     @ObservedObject var model: MeshEditorModel
-    let darkMode: Bool
 
     func makeNSView(context: Context) -> EditorSCNView {
         let view = EditorSCNView()
@@ -221,7 +219,7 @@ private struct EditorSceneView: NSViewRepresentable {
 
     func updateNSView(_ view: EditorSCNView, context: Context) {
         view.model = model
-        view.backgroundColor = .viewportBackground(darkMode: darkMode)
+        view.backgroundColor = .viewportBackground(darkMode: context.environment.colorScheme == .dark)
         view.resetView = model.resetCamera
         view.showsCoordinateSystem = model.request.isAlignment && model.showCoordinateSystem
         if view.lastCameraRevision != model.cameraRevision || view.pointOfView == nil {

@@ -4,12 +4,12 @@ import AppKit
 
 extension ViewerModel {
     var headPreviewURL: URL? {
-        guard let id = store?.selectedProjectID else { return nil }
+        guard let id = store?.library.selectedProjectID else { return nil }
         return Defaults.appDataURL.appendingPathComponent("Cache/Head Preview/\(id.uuidString)/head.stl")
     }
 
     func requestHeadPreview(resetCamera: Bool = false) {
-        guard let store, let project = store.selectedProject, let identity = headPreviewURL, !isPlacingMicrophone else { return }
+        guard let store, let project = store.library.selectedProject, let identity = headPreviewURL, !isPlacingMicrophone else { return }
         let previous = selectedMesh == identity
         let camera = resetCamera ? nil : previous ? selectedCameraState : headPreviewCache[project.id]?.camera
         let values = ProjectValidation.formValues(for: project)
@@ -52,7 +52,6 @@ extension ViewerModel {
         if let distance = project.settings.preprocessing.earDistance { preprocessing["ear_distance"] = Double(distance).map { $0 as Any } ?? distance }
         var payload: [String: Any] = ["folder": folder.path, "preprocessing": preprocessing]
         for (side, path) in ears { payload[side] = path }
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         headPreviewPendingKey = key
         headPreviewTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: 400_000_000) } catch { return }
@@ -61,14 +60,14 @@ extension ViewerModel {
                 return Result {
                     let data = try ProjectConfigDocument.request("head-preview", payload, timeout: 120)
                     guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: String], let head = reply["head"],
-                          let scene = Self.loadScene(url: URL(fileURLWithPath: head), darkMode: dark, savedCamera: camera, microphonePreview: nil,
+                          let scene = Self.loadScene(url: URL(fileURLWithPath: head), savedCamera: camera, microphonePreview: nil,
                                                      ears: [reply["left"], reply["right"]].compactMap { $0 }.map { URL(fileURLWithPath: $0) }) else {
                         throw ProjectValidation.Failure(message: "The head preview is unavailable.")
                     }
                     return scene
                 }
             }.value
-            guard let self, !Task.isCancelled, self.meshLoadID == loadID, self.store?.selectedProjectID == project.id, self.selectedMesh == identity else { return }
+            guard let self, !Task.isCancelled, self.meshLoadID == loadID, self.store?.library.selectedProjectID == project.id, self.selectedMesh == identity else { return }
             self.headPreviewPendingKey = nil
             switch result {
             case .success(let loaded):
@@ -103,16 +102,11 @@ extension ViewerModel {
             let size = loaded.maximumDimension
             let position = SCNVector3(loaded.center.x + size * 1.7, loaded.center.y - size * 0.25, loaded.center.z + size * 0.2)
             cameraNode.position = position
-            let look = SCNLookAtConstraint(target: target)
-            look.worldUp = SCNVector3(0, 0, 1)
-            look.isGimbalLockEnabled = true
-            cameraNode.constraints = [look]
+            cameraNode.look(at: target)
             loaded = LoadedScene(scene: loaded.scene, center: loaded.center, maximumDimension: size, cameraPosition: position)
         }
         finishLoadingMesh(loaded, url: identity, loadID: loadID, projectID: projectID,
                           savedCamera: resetCamera ? nil : cached.camera, resetCamera: resetCamera)
         headPreviewCache[projectID] = CachedHeadPreview(key: cached.key, loaded: loaded, camera: selectedCameraState)
-        updateSceneBackground(darkMode: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
     }
-
 }

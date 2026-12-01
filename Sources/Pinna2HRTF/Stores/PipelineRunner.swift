@@ -23,7 +23,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
     var runningProcesses: [UUID: Process] { runs.mapValues(\.process) }
     var runningStages: [UUID: Stage] { runs.mapValues(\.stage) }
 
-    private func log(_ text: String, for projectID: UUID? = nil) { store?.appendLog(text, for: projectID) }
+    private func log(_ text: String, for projectID: UUID? = nil) { store?.activity.append(text, for: projectID) }
     private var activity: ActivityLog? { store?.activity }
 
     func beginOutputOperation(_ id: UUID) { outputOperationCounts[id, default: 0] += 1 }
@@ -48,7 +48,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
     func outputsFor(_ project: ProjectRecord, resettingOutputs: Bool = false) throws -> GeneratedOutputManifest {
         guard let store else { throw GeneratedOutputManifest.Failure.invalidRoot }
         guard !project.saveLocation.isEmpty else { throw GeneratedOutputManifest.Failure.invalidRoot }
-        let projects = store.projects
+        let projects = store.library.projects
         let root = ProjectLibrary.realPath(project.saveLocation)
         for other in projects where other.id != project.id && !other.saveLocation.isEmpty {
             let otherRoot = ProjectLibrary.realPath(other.saveLocation)
@@ -57,9 +57,9 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
             }
         }
         let inputs = projects.flatMap { $0.protectedOutputInputs(resettingProjectID: resettingOutputs ? project.id : nil) }.sorted()
-        let key = project.saveLocation + "\n" + (project.settings.postprocessing?.outputFolder ?? "") + "\n" + inputs.joined(separator: "\n")
+        let key = project.saveLocation + "\n" + (project.settings.postprocessing.outputFolder ?? "") + "\n" + inputs.joined(separator: "\n")
         if let existing = outputStores[key] { return existing }
-        let outputs = try GeneratedOutputManifest(projectRoot: project.saveLocation, inputs: inputs, outputFolder: project.settings.postprocessing?.outputFolder)
+        let outputs = try GeneratedOutputManifest(projectRoot: project.saveLocation, inputs: inputs, outputFolder: project.settings.postprocessing.outputFolder)
         outputStores[key] = outputs
         return outputs
     }
@@ -87,7 +87,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
                     try PipelineConfigWriter.prepare(project: project, environment: environment, stage: stage)
                 }.value
                 endOutputOperation(project.id)
-                guard store?.projects.contains(where: { $0.id == project.id }) == true else { return }
+                guard store?.library.projects.contains(where: { $0.id == project.id }) == true else { return }
                 store?.mutateProject(project.id) { $0.settingsRevision = settings.revision }
                 startProcess(stage: stage, project: project, configURL: settings.url, environment: environment)
             } catch {
@@ -202,7 +202,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         beginOutputOperation(project.id)
         runs[project.id] = nil
         activity?.liveStatusByProject[project.id] = "Checking outputs · \(stage.title)"
-        let stopped = stoppingProjects.contains(project.id) || store.projects.first(where: { $0.id == project.id })?.stageOutcomes?[stage.rawValue] == .stopped
+        let stopped = stoppingProjects.contains(project.id) || store.library.projects.first(where: { $0.id == project.id })?.stageOutcomes?[stage.rawValue] == .stopped
         var outcome: StageState = stopped ? .stopped : .failed
         var validationError: String?
         if status == 0 && !stopped {
@@ -213,11 +213,9 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         }
         if (stage == .scanPreparation || stage == .inference), outcome == .done { store.clearStaleMicrophonePositions(for: project.id) }
         if stage == .scanPreparation, outcome == .done {
-            store.mutateProject(project.id) { project in
-                var scan = project.scanPreparation
-                scan.reviewedLeftPath = nil
-                scan.reviewedRightPath = nil
-                project.settings.scanPreparation = scan
+            store.mutateProject(project.id) {
+                $0.scanPreparation.reviewedLeftPath = nil
+                $0.scanPreparation.reviewedRightPath = nil
             }
         }
         do {
@@ -301,7 +299,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         center.requestAuthorization(options: [.alert, .sound]) { [weak self] granted, error in
             Task { @MainActor [weak self] in
                 if error != nil {
-                    self?.log("Primary desktop notifications unavailable; stage completions will use the macOS fallback.")
+                    self?.log("Desktop notifications are unavailable.")
                 } else if !granted {
                     self?.log("Desktop notifications are disabled in macOS settings.")
                 }
@@ -314,28 +312,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         content.title = title
         content.body = body
         content.sound = .default
-        let identifier = "Pinna2HRTF-\(UUID().uuidString)"
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request) { [weak self] error in
-            if error != nil {
-                Task { @MainActor [weak self] in
-                    self?.log("Primary completion notification failed; using the macOS fallback.")
-                    self?.sendFallbackNotification(title: title, body: body)
-                }
-            }
-        }
-    }
-
-    private func sendFallbackNotification(title: String, body: String) {
-        guard AppPreferences.enabled(AppPreferences.notifyAll) else { return }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-e", "display notification \(Self.appleScriptString(body)) with title \(Self.appleScriptString(title))"]
-        try? launcher.launch(process)
-    }
-
-    private static func appleScriptString(_ value: String) -> String {
-        "\"\(value.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\""
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "Pinna2HRTF-\(UUID().uuidString)", content: content, trigger: nil))
     }
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {

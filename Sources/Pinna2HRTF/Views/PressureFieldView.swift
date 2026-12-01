@@ -4,7 +4,6 @@ import SceneKit
 struct PressureFieldView: View {
     static let minimumViewerWidth: CGFloat = 420
     @StateObject private var model: PressureFieldModel
-    @Environment(\.colorScheme) private var colorScheme
 
     init(source: URL) { _model = StateObject(wrappedValue: PressureFieldModel(source: source)) }
 
@@ -18,7 +17,7 @@ struct PressureFieldView: View {
             .padding(12)
             Divider()
             ZStack(alignment: .bottomLeading) {
-                PersistentSceneView(scene: model.scene, darkMode: colorScheme == .dark,
+                PersistentSceneView(scene: model.scene,
                     placementMode: false, resetView: model.resetCamera, cameraPositionChanged: { _, _, _ in }, surfaceSelected: { _ in })
                     .id(model.cameraRevision)
                     .opacity(model.loading ? 0.3 : 1)
@@ -45,8 +44,8 @@ struct PressureFieldView: View {
         }
         .task { await model.open() }
         .task(id: model.selection) { await model.load() }
-        .onChange(of: model.quantity) { _ in model.changeQuantity() }
-        .onChange(of: model.lockScale) { _ in model.recolor() }
+        .onChange(of: model.quantity) { model.changeQuantity() }
+        .onChange(of: model.lockScale) { model.recolor() }
     }
 
     @ViewBuilder private var selectors: some View {

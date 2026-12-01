@@ -71,7 +71,7 @@ enum ProjectConfigDocument {
     }
 
     static func read(_ url: URL) throws -> Settings {
-        let data = try request("read", ["path": url.path, "with_revision": true])
+        let data = try request("read", ["path": url.path])
         guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let config = reply["config"] as? [String: Any], let revision = reply["revision"] as? String else {
             throw ProjectValidation.Failure(message: "Project settings must contain a mapping.")
@@ -128,14 +128,12 @@ enum ProjectConfigDocument {
         for (key, path) in scanKeys { if let value = text(scan, key) { restoredScan[keyPath: path] = value } }
         project.settings.scanPreparation = restoredScan
         if let name = text(pre, "title"), !name.isEmpty { project.name = name }
-        for (key, side) in [("left_ear", EarSide.left), ("right_ear", EarSide.right)] {
+        for side in EarSide.allCases {
+            let key = "\(side.rawValue)_ear"
             if paths[key] is NSNull {
-                if side == .left { project.leftEar = "" } else { project.rightEar = "" }
-            } else if let value = text(paths, key) {
-                let path = relocated(value)
-                if FileManager.default.fileExists(atPath: path) || (side == .left ? project.leftEar : project.rightEar).isEmpty {
-                    if side == .left { project.leftEar = path } else { project.rightEar = path }
-                }
+                project[ear: side] = ""
+            } else if let path = text(paths, key).map(relocated), FileManager.default.fileExists(atPath: path) || project[ear: side].isEmpty {
+                project[ear: side] = path
             }
         }
         func modelPath(_ key: String, fallback: String) -> String {
@@ -186,10 +184,10 @@ enum ProjectConfigDocument {
         project.settings.preprocessing.evaluationGrid = text(paths, "evaluation_grid").map {
             $0 == Defaults.evaluationGrid ? $0 : relocated($0)
         }
-        project.settings.preprocessing.earDistance = text(pre, "ear_distance") ?? text(pre, "head_radius")
+        project.settings.preprocessing.earDistance = text(pre, "ear_distance")
         project.settings.acousticTorso = AcousticTorsoSettings(config: config["acoustic_torso"] as? [String: Any] ?? [:])
         project.settings.preprocessing.torsoMode = text(pre, "torso_mode") ?? SettingsCatalog.text("preprocessing.torso_mode")
-        for field in PreprocessingSettings.geometryFields + PreprocessingSettings.attachmentFields + PreprocessingSettings.choiceFields {
+        for field in PreprocessingSettings.settingFields {
             project.settings.preprocessing[keyPath: field.keyPath] = text(pre, field.config)
         }
         project.settings.preprocessing.sourceAssignmentFaceCount = text(pre, "source_assignment_face_count") ?? SettingsCatalog.text("preprocessing.source_assignment_face_count")
@@ -200,7 +198,7 @@ enum ProjectConfigDocument {
                let mesh = ArtifactScanner.preprocessingMesh(for: project, side: side), let identity = ArtifactScanner.meshIdentity(mesh) {
                 position = ManualMicrophonePosition(x: coordinates[0].doubleValue, y: coordinates[1].doubleValue, z: coordinates[2].doubleValue, meshPath: mesh.standardizedFileURL.path, meshIdentity: identity)
             }
-            if side == .left { project.settings.preprocessing.sourcePositionInputLeft = position } else { project.settings.preprocessing.sourcePositionInputRight = position }
+            project.settings.preprocessing[sourcePosition: side] = position
         }
         project.automaticMicrophoneSides = nil
         project.settings.numcalc.maxInstances = text(num, "max_instances") ?? SettingsCatalog.text("numcalc.max_instances")

@@ -70,9 +70,6 @@ final class PPMFittingModel: EditorDocument {
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
             if let initial = request.initialTemplateBlend, FileManager.default.fileExists(atPath: initial.path) {
                 templateBlendPath = initial.path
-            } else {
-                let desktopBlend = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop/PPM.blend")
-                if FileManager.default.fileExists(atPath: desktopBlend.path) { templateBlendPath = desktopBlend.path }
             }
             try await initialize(usingSavedParameters: request.savedParameters)
             try loadTarget()
@@ -196,7 +193,7 @@ final class PPMFittingModel: EditorDocument {
                 ], timeout: 600)
             }.value
             if let template { templateBlendPath = template.destination.path }
-            try installPPM(at: generated, isAlreadyMirrored: request.side == .right)
+            try installPPM(at: generated)
             savedControlValues = controlValues
             saved(request, templateBlendPath)
             return true
@@ -301,19 +298,9 @@ final class PPMFittingModel: EditorDocument {
         if let values = result["parameters"] as? [String: NSNumber] {
             parameters = values.mapValues(\.doubleValue)
         }
-        if let list = result["controls"] as? [[String: Any]] {
-            controls = list.compactMap { value in
-                guard let id = value["id"] as? String,
-                      let section = value["section"] as? String,
-                      let group = value["group"] as? String,
-                      let label = value["label"] as? String,
-                      let number = value["value"] as? NSNumber,
-                      let minimum = value["minimum"] as? NSNumber,
-                      let maximum = value["maximum"] as? NSNumber else { return nil }
-                return PPMFittingControl(id: id, section: section, group: group, label: label,
-                    value: number.doubleValue, minimum: minimum.doubleValue, maximum: maximum.doubleValue,
-                    unit: value["unit"] as? String ?? "")
-            }
+        if let list = result["controls"], let data = try? JSONSerialization.data(withJSONObject: list),
+           let decoded = try? JSONDecoder().decode([PPMFittingControl].self, from: data) {
+            controls = decoded
         }
         if let template = result["template_blend"] as? String, !template.isEmpty {
             templateBlendPath = template
@@ -403,57 +390,47 @@ final class PPMFittingModel: EditorDocument {
         configureCameraIfNeeded()
     }
 
-    private func installPPM(at url: URL, isAlreadyMirrored: Bool = false) throws {
+    private func installPPM(at url: URL) throws {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw ProjectValidation.Failure(message: "The PPM preview mesh is missing.")
         }
         let asset = MDLAsset(url: url)
         guard asset.count > 0 else { throw ProjectValidation.Failure(message: "The PPM preview mesh is empty or unreadable.") }
-        ppmNode?.removeFromParentNode()
-        let root = SCNNode()
-        root.name = "BezierPPM fit"
-        if request.side == .right && !isAlreadyMirrored {
-            root.scale = SCNVector3(1, -1, 1)
-        }
-        for index in 0..<asset.count {
-            let node = SCNNode(mdlObject: asset.object(at: index))
-            let material = SCNMaterial()
-            material.diffuse.contents = NSColor(calibratedRed: 0.92, green: 0.34, blue: 0.16, alpha: 1)
-            material.lightingModel = .blinn
-            material.roughness.contents = 0.48
-            material.isDoubleSided = true
-            node.geometry?.materials = [material]
-            root.addChildNode(node)
-        }
-        root.isHidden = !showPPM
-        scene.rootNode.addChildNode(root)
-        ppmNode = root
-        configureCameraIfNeeded()
+        replacePPM(with: (0..<asset.count).map { SCNNode(mdlObject: asset.object(at: $0)) }, mirrored: false)
     }
 
     private func installPPM(meshDataAt url: URL) throws {
         let geometry = try makePreviewGeometry(from: url)
+        if let ppmNode, let meshNode = ppmNode.childNodes.first {
+            meshNode.geometry = geometry
+            meshNode.geometry?.materials = [Self.ppmMaterial]
+            ppmNode.isHidden = !showPPM
+            configureCameraIfNeeded()
+        } else {
+            replacePPM(with: [SCNNode(geometry: geometry)], mirrored: request.side == .right)
+        }
+    }
+
+    private static var ppmMaterial: SCNMaterial {
         let material = SCNMaterial()
         material.diffuse.contents = NSColor(calibratedRed: 0.92, green: 0.34, blue: 0.16, alpha: 1)
         material.lightingModel = .blinn
         material.roughness.contents = 0.48
         material.isDoubleSided = true
-        geometry.materials = [material]
+        return material
+    }
 
-        if let ppmNode, let meshNode = ppmNode.childNodes.first {
-            meshNode.geometry = geometry
-            ppmNode.isHidden = !showPPM
-            configureCameraIfNeeded()
-            return
-        }
-
+    private func replacePPM(with nodes: [SCNNode], mirrored: Bool) {
         let root = SCNNode()
         root.name = "BezierPPM fit"
-        if request.side == .right { root.scale = SCNVector3(1, -1, 1) }
-        root.addChildNode(SCNNode(geometry: geometry))
+        if mirrored { root.scale = SCNVector3(1, -1, 1) }
+        for node in nodes {
+            node.geometry?.materials = [Self.ppmMaterial]
+            root.addChildNode(node)
+        }
         root.isHidden = !showPPM
-        scene.rootNode.addChildNode(root)
         ppmNode?.removeFromParentNode()
+        scene.rootNode.addChildNode(root)
         ppmNode = root
         configureCameraIfNeeded()
     }
@@ -575,19 +552,12 @@ final class PPMFittingModel: EditorDocument {
     var cameraSpan: Double { Double(cameraExtent) }
 
     func resetCamera() {
-        setCameraView(request.side == .right ? "Right" : "Left")
+        setCameraView(CameraView(side: request.side))
     }
 
-    func setCameraView(_ direction: String) {
+    func setCameraView(_ view: CameraView) {
         guard let cameraNode else { return }
-        let distance = cameraExtent * 1.8
-        let offset = direction == "Front" ? SCNVector3(1, 0, 0.08)
-            : SCNVector3(0, direction == "Right" ? -1 : 1, 0.08)
-        cameraNode.position = SCNVector3(targetCenter.x + offset.x * distance,
-                                        targetCenter.y + offset.y * distance,
-                                        targetCenter.z + offset.z * distance)
-        cameraNode.constraints = nil
-        cameraNode.look(at: targetCenter, up: SCNVector3(0, 0, 1), localFront: SCNVector3(0, 0, -1))
+        view.aim(cameraNode, at: SIMD3<Float>(targetCenter), distance: Float(cameraExtent * 1.8))
         cameraRevision += 1
     }
 
@@ -608,21 +578,12 @@ final class PPMFittingModel: EditorDocument {
         target.name = "cameraTarget"
         target.position = targetCenter
         scene.rootNode.addChildNode(target)
-        let camera = SCNCamera()
-        camera.fieldOfView = 38
-        camera.zFar = max(extent * 10, 10_000)
-        let node = SCNNode()
-        node.camera = camera
+        let node = SCNNode.camera(in: scene, zFar: max(extent * 10, 10_000))
         let front: CGFloat = request.side == .left ? 1 : -1
         node.position = SCNVector3(targetCenter.x, targetCenter.y + front * distance, targetCenter.z + extent * 0.12)
-        let lookAt = SCNLookAtConstraint(target: target)
-        lookAt.isGimbalLockEnabled = true
-        lookAt.worldUp = SCNVector3(0, 0, 1)
-        node.constraints = [lookAt]
-        scene.rootNode.addChildNode(node)
+        node.look(at: target)
         cameraNode = node
         cameraRevision += 1
-        EvenMeshLighting.install(in: scene, camera: node)
     }
 
     private func archivedTemplate() -> (source: URL, destination: URL)? {

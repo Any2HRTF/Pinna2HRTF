@@ -8,7 +8,7 @@ struct HeadGeometryControls: View {
     func display(_ value: Double) -> String { String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value) }
     func sync() {
         guard !focused else { return }
-        if let saved = store.selectedProject?.settings.preprocessing.earDistance {
+        if let saved = store.library.selectedProject?.settings.preprocessing.earDistance {
             distance = (try? HeadGeometrySettings.number(saved)).map { display($0) } ?? saved
         } else {
             distance = store.geometryValues.map { display($0.distance) } ?? ""
@@ -48,8 +48,8 @@ struct HeadGeometryControls: View {
         .disabled(store.selectedProjectIsRunning || store.geometryEditing)
         .onAppear { store.refreshGeometry(); sync() }
         .task(id: store.earDistanceFocusRequest) { focusRequested() }
-        .onChange(of: store.geometryValues) { _ in sync() }
-        .onChange(of: store.selectedProjectID) { _ in focused = false; sync() }
-        .onChange(of: focused) { value in if value { editStart = distance } else { commit() } }
+        .onChange(of: store.geometryValues) { sync() }
+        .onChange(of: store.library.selectedProjectID) { focused = false; sync() }
+        .onChange(of: focused) { _, value in if value { editStart = distance } else { commit() } }
     }
 }

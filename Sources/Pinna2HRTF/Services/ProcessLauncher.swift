@@ -85,11 +85,6 @@ final class ProcessLauncher: @unchecked Sendable {
         return process
     }
 
-    var hasRunningProcesses: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return tracked.values.contains { $0.isRunning }
-    }
-
     func register(_ process: Process) {
         lock.lock(); defer { lock.unlock() }
         tracked[ObjectIdentifier(process)] = process

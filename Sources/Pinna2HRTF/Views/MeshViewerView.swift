@@ -9,20 +9,20 @@ struct MeshViewerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if store.selectedProject == nil {
+            if store.library.selectedProject == nil {
                 noProject
             } else {
                 HStack {
                     let previews = store.artifacts.filter(\.exists)
-                    let previewTitle = previews.first(where: { $0.url == store.selectedMesh })?.title
-                        ?? store.selectedMesh?.lastPathComponent
+                    let previewTitle = previews.first(where: { $0.url == store.viewer.selectedMesh })?.title
+                        ?? store.viewer.selectedMesh?.lastPathComponent
                         ?? (previews.isEmpty ? "No Files" : "Choose File")
                     Menu {
                         ForEach(previews) { artifact in
                             Button {
-                                store.openArtifact(artifact)
+                                store.viewer.openArtifact(artifact)
                             } label: {
-                                if artifact.url == store.selectedMesh {
+                                if artifact.url == store.viewer.selectedMesh {
                                     Label(artifact.title, systemImage: "checkmark")
                                 } else {
                                     Text(artifact.title)
@@ -34,7 +34,7 @@ struct MeshViewerView: View {
                     }
                     .accessibilityLabel("Preview")
                     .accessibilityValue(Text(previewTitle))
-                    .disabled(store.isPlacingMicrophone || previews.isEmpty)
+                    .disabled(store.viewer.isPlacingMicrophone || previews.isEmpty)
                     Spacer()
                 }.padding(10)
                 Divider()
@@ -44,12 +44,12 @@ struct MeshViewerView: View {
             }
         }
         .onExitCommand {
-            store.cancelMicrophonePlacement()
+            store.viewer.cancelMicrophonePlacement()
         }
-        .alert("Cannot Place Microphone", isPresented: Binding(get: { store.microphonePlacementError != nil }, set: { if !$0 { store.microphonePlacementError = nil } })) {
-            Button("OK") { store.microphonePlacementError = nil }
+        .alert("Cannot Place Microphone", isPresented: Binding(get: { store.viewer.microphonePlacementError != nil }, set: { if !$0 { store.viewer.microphonePlacementError = nil } })) {
+            Button("OK") { store.viewer.microphonePlacementError = nil }
         } message: {
-            Text(store.microphonePlacementError ?? "")
+            Text(store.viewer.microphonePlacementError ?? "")
         }
     }
 
@@ -57,28 +57,28 @@ struct MeshViewerView: View {
         ZStack {
             Rectangle()
                 .fill(Color(nsColor: .viewportBackground(darkMode: colorScheme == .dark)))
-            if let source = store.selectedPressure {
+            if let source = store.viewer.selectedPressure {
                 PressureFieldView(source: source).id(source)
-            } else if let image = store.selectedImage {
+            } else if let image = store.viewer.selectedImage {
                 Image(nsImage: image)
                     .resizable()
                     .scaledToFit()
                     .padding(18)
-            } else if store.selectedMesh == nil {
-                noPreview
+            } else if store.viewer.selectedMesh == nil {
+                ContentUnavailableView("No Preview", systemImage: "cube.transparent")
             } else {
-                PersistentSceneView(scene: store.selectedScene, darkMode: colorScheme == .dark, tintMesh: true, placementMode: store.isPlacingMicrophone, resetView: store.resetSelectedMeshView, cameraPositionChanged: { [scene = store.selectedScene] position, target, orientation in
-                    guard store.selectedScene === scene else { return }
-                    store.updateCameraPosition(position, target: target, orientation: orientation)
-                }, surfaceSelected: store.previewMicrophonePosition)
-                    .id(ObjectIdentifier(store.selectedScene))
-                    .opacity(store.viewer.headPreviewMessage == "Updating head preview…" ? 0.3 : 1)
+                PersistentSceneView(scene: store.viewer.selectedScene, tintMesh: true, placementMode: store.viewer.isPlacingMicrophone, resetView: store.viewer.resetSelectedMeshView, cameraPositionChanged: { [scene = store.viewer.selectedScene] position, target, orientation in
+                    guard store.viewer.selectedScene === scene else { return }
+                    store.viewer.updateCameraPosition(position, target: target, orientation: orientation)
+                }, surfaceSelected: store.viewer.previewMicrophonePosition)
+                    .id(ObjectIdentifier(store.viewer.selectedScene))
+                    .opacity(store.viewer.isUpdatingHeadPreview ? 0.3 : 1)
             }
         }
         .overlay {
             if let message = store.viewer.headPreviewMessage {
                 Group {
-                    if message == "Updating head preview…" { ProgressView(message).controlSize(.small) }
+                    if store.viewer.isUpdatingHeadPreview { ProgressView(message).controlSize(.small) }
                     else { Text(message).textSelection(.enabled) }
                 }
                 .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
@@ -87,8 +87,8 @@ struct MeshViewerView: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             VStack(alignment: .trailing, spacing: 0) {
-                if store.selectedMesh != nil && store.selectedImage == nil && store.selectedPressure == nil {
-                    ViewerOverlayControls(resetView: store.resetSelectedMeshView)
+                if store.viewer.selectedMesh != nil && store.viewer.selectedImage == nil && store.viewer.selectedPressure == nil {
+                    ViewerOverlayControls(resetView: store.viewer.resetSelectedMeshView)
                 }
                 microphonePlacementPanel
             }
@@ -97,7 +97,7 @@ struct MeshViewerView: View {
     }
 
     @ViewBuilder private var microphonePlacementPanel: some View {
-        if let side = store.microphonePlacementSide {
+        if let side = store.viewer.microphonePlacementSide {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Label("Place \(side.title) Microphone", systemImage: "scope")
@@ -111,9 +111,9 @@ struct MeshViewerView: View {
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
                     Button("Use Automatic Position") {
-                        store.useAutomaticMicrophonePosition(side)
-                    }.disabled(store.isCalculatingAutomaticMicrophone)
-                    if store.isCalculatingAutomaticMicrophone {
+                        store.viewer.useAutomaticMicrophonePosition(side)
+                    }.disabled(store.viewer.isCalculatingAutomaticMicrophone)
+                    if store.viewer.isCalculatingAutomaticMicrophone {
                         HStack(spacing: 6) {
                             ProgressView()
                                 .controlSize(.small)
@@ -124,15 +124,15 @@ struct MeshViewerView: View {
                     }
                     Spacer()
                     Button("Cancel") {
-                        store.cancelMicrophonePlacement()
+                        store.viewer.cancelMicrophonePlacement()
                     }
                     .keyboardShortcut(.cancelAction)
                     Button("Done") {
-                        store.completeMicrophonePlacement()
+                        store.viewer.completeMicrophonePlacement()
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(store.pendingMicrophonePosition == nil)
+                    .disabled(store.viewer.pendingMicrophonePosition == nil)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
@@ -147,14 +147,14 @@ struct MeshViewerView: View {
         DisclosureGroup(isExpanded: $logExpanded.animation(.snappy)) {
             ScrollViewReader { proxy in
                 ScrollView {
-                    Text(store.logText.isEmpty ? "No activity yet" : store.logText)
+                    Text(store.activity.text.isEmpty ? "No activity yet" : store.activity.text)
                         .font(.system(.caption, design: .monospaced))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 8)
                         .textSelection(.enabled)
                         .id("log-bottom")
                 }
-                .onChange(of: store.logText) { _ in
+                .onChange(of: store.activity.text) {
                     proxy.scrollTo("log-bottom", anchor: .bottom)
                 }
             }
@@ -176,10 +176,10 @@ struct MeshViewerView: View {
                     }
                     .buttonStyle(.borderless)
                     .help("Open Technical Log")
-                    .disabled(store.selectedTechnicalLogURL == nil)
-                    Button("Clear") { store.clearSelectedProjectLog() }
+                    .disabled(store.activity.selectedTechnicalLogURL == nil)
+                    Button("Clear") { store.activity.clearSelected() }
                         .buttonStyle(.borderless)
-                        .disabled(store.logText.isEmpty)
+                        .disabled(store.activity.text.isEmpty)
                         .help("Clear Activity")
                 }
             }
@@ -188,50 +188,27 @@ struct MeshViewerView: View {
         .padding(.vertical, 8)
     }
 
-    @ViewBuilder private var noProject: some View {
-        if #available(macOS 14.0, *) {
-            ContentUnavailableView {
-                Label("No Project Selected", systemImage: "folder")
-            } actions: {
-                HStack {
-                    Button("New Project", action: store.createProject)
-                    Button("Import Project…", action: store.importProject)
-                }
+    private var noProject: some View {
+        ContentUnavailableView {
+            Label("No Project Selected", systemImage: "folder")
+        } actions: {
+            HStack {
+                Button("New Project", action: store.createProject)
+                Button("Import Project…", action: store.importProject)
             }
-        } else {
-            VStack(spacing: 12) {
-                Text("No Project Selected")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Button("New Project", action: store.createProject)
-                    Button("Import Project…", action: store.importProject)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    @ViewBuilder private var noPreview: some View {
-        if #available(macOS 14.0, *) {
-            ContentUnavailableView("No Preview", systemImage: "cube.transparent")
-        } else {
-            Text("No Preview")
-                .font(.title2)
-                .foregroundStyle(.secondary)
         }
     }
 
     var logSummary: String {
-        if let project = store.selectedProject, let stage = store.runningStages[project.id] { return "\(stage.title) running" }
+        if let project = store.library.selectedProject, let stage = store.runner.runningStages[project.id] { return "\(stage.title) running" }
         if store.selectedProjectIsRunning { return "Checking outputs" }
-        if let project = store.selectedProject, let status = store.liveLogStatusByProject[project.id] { return status }
-        if store.logText.isEmpty { return store.selectedTechnicalLogURL == nil ? "No activity yet" : "Technical log available" }
+        if let project = store.library.selectedProject, let status = store.activity.liveStatusByProject[project.id] { return status }
+        if store.activity.text.isEmpty { return store.activity.selectedTechnicalLogURL == nil ? "No activity yet" : "Technical log available" }
         return "Ready"
     }
 
     var microphoneCoordinates: String {
-        guard let position = store.pendingMicrophonePosition else { return "No position" }
+        guard let position = store.viewer.pendingMicrophonePosition else { return "No position" }
         return String(format: "X %.2f · Y %.2f · Z %.2f mm", position.x, position.y, position.z)
     }
 }
@@ -296,7 +273,6 @@ struct MicrophonePlacementSurface: ViewModifier {
 
 struct PersistentSceneView: NSViewRepresentable {
     let scene: SCNScene
-    let darkMode: Bool
     var tintMesh = false
     let placementMode: Bool
     let resetView: () -> Void
@@ -315,7 +291,7 @@ struct PersistentSceneView: NSViewRepresentable {
         view.allowsCameraControl = true
         view.resetView = resetView
         view.autoenablesDefaultLighting = false
-        applyAppearance(to: view)
+        applyAppearance(to: view, darkMode: context.environment.colorScheme == .dark)
         view.addGestureRecognizer(NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.selectSurface(_:))))
         context.coordinator.observeCamera(in: viewport)
         return viewport
@@ -338,10 +314,10 @@ struct PersistentSceneView: NSViewRepresentable {
             view.configureNavigation(camera: scene.rootNode.childNodes.first { $0.camera != nil })
             context.coordinator.lastPosition = nil
         }
-        applyAppearance(to: view)
+        applyAppearance(to: view, darkMode: context.environment.colorScheme == .dark)
     }
 
-    private func applyAppearance(to view: SCNView) {
+    private func applyAppearance(to view: SCNView, darkMode: Bool) {
         let background = NSColor.viewportBackground(darkMode: darkMode)
         view.backgroundColor = background
         scene.background.contents = background

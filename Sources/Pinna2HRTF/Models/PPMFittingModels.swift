@@ -13,7 +13,7 @@ struct PPMFittingRequest: Identifiable {
     let initialTemplateBlend: URL?
 }
 
-struct PPMFittingControl: Identifiable, Equatable {
+struct PPMFittingControl: Identifiable, Equatable, Decodable {
     let id: String
     let section: String
     let group: String

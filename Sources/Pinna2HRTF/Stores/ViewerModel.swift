@@ -44,11 +44,10 @@ final class ViewerModel: ObservableObject {
 
     var isPlacingMicrophone: Bool { microphonePlacementSide != nil }
     var isCalculatingAutomaticMicrophone: Bool { !automaticMicrophoneProcesses.isEmpty }
-    var automaticMicrophoneProcessList: [Process] { Array(automaticMicrophoneProcesses.values) }
 
-    private var selectedProjectID: UUID? { store?.selectedProjectID }
-    private var selectedProject: ProjectRecord? { store?.selectedProject }
-    private func log(_ text: String, for projectID: UUID? = nil) { store?.appendLog(text, for: projectID) }
+    private var selectedProjectID: UUID? { store?.library.selectedProjectID }
+    private var selectedProject: ProjectRecord? { store?.library.selectedProject }
+    private func log(_ text: String, for projectID: UUID? = nil) { store?.activity.append(text, for: projectID) }
 
     func forget(_ projectID: UUID) {
         viewerStateByProject[projectID] = nil
@@ -65,10 +64,16 @@ final class ViewerModel: ObservableObject {
         openArtifact(artifact)
     }
 
-    func resetViewer() {
+    var isUpdatingHeadPreview: Bool { headPreviewPendingKey != nil }
+
+    func cancelHeadPreview() {
         headPreviewTask?.cancel()
         headPreviewPendingKey = nil
         headPreviewMessage = nil
+    }
+
+    func resetViewer() {
+        cancelHeadPreview()
         meshLoadID = UUID()
         selectedPressure = nil
         selectedMesh = nil
@@ -81,9 +86,7 @@ final class ViewerModel: ObservableObject {
 
     func openArtifact(_ artifact: Artifact) {
         if artifact.url == headPreviewURL { requestHeadPreview(); return }
-        headPreviewTask?.cancel()
-        headPreviewPendingKey = nil
-        headPreviewMessage = nil
+        cancelHeadPreview()
         if artifact.isPressure {
             clearMicrophonePlacementSession()
             resetViewer()
@@ -108,22 +111,19 @@ final class ViewerModel: ObservableObject {
 
     func openMesh(_ url: URL, resetCamera: Bool = false) {
         if url == headPreviewURL { requestHeadPreview(resetCamera: resetCamera); return }
-        headPreviewTask?.cancel()
-        headPreviewPendingKey = nil
-        headPreviewMessage = nil
+        cancelHeadPreview()
         selectedPressure = nil
         guard FileManager.default.fileExists(atPath: url.path), ["stl", "ply"].contains(url.pathExtension.lowercased()) else {
             log("Could not open \(url.lastPathComponent).")
             return
         }
-        let darkMode = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let projectID = selectedProjectID
         let savedCamera = resetCamera ? nil : projectID.flatMap { viewerStateByProject[$0]?.cameraByArtifact[url.path] }
         let microphonePreview = selectedProject.map { MicrophonePreview(project: $0, microphonePlacementMeshURL: microphonePlacementMeshURL, pendingMicrophonePosition: pendingMicrophonePosition, automaticMicrophonePositionsByMesh: automaticMicrophonePositionsByMesh) }
         let loadID = UUID()
         meshLoadID = loadID
         Task.detached(priority: .userInitiated) { [weak self] in
-            let loaded = Self.loadScene(url: url, darkMode: darkMode, savedCamera: savedCamera, microphonePreview: microphonePreview)
+            let loaded = Self.loadScene(url: url, savedCamera: savedCamera, microphonePreview: microphonePreview)
             await self?.finishLoadingMesh(loaded, url: url, loadID: loadID, projectID: projectID, savedCamera: savedCamera, resetCamera: resetCamera)
         }
     }
@@ -157,8 +157,8 @@ final class ViewerModel: ObservableObject {
         rememberSelectedArtifact(url)
     }
 
-    nonisolated static func loadScene(url: URL, darkMode: Bool, savedCamera: ViewerCameraState?,
-                                              microphonePreview: MicrophonePreview?, ears: [URL] = []) -> LoadedScene? {
+    nonisolated static func loadScene(url: URL, savedCamera: ViewerCameraState?,
+                                      microphonePreview: MicrophonePreview?, ears: [URL] = []) -> LoadedScene? {
         let microphone = microphonePreview?.microphonePosition(for: url)
         let asset = MDLAsset(url: url)
         guard asset.count > 0 else { return nil }
@@ -167,7 +167,6 @@ final class ViewerModel: ObservableObject {
             let object = asset.object(at: index)
             let node = SCNNode(mdlObject: object)
             node.categoryBitMask = 1
-            node.geometry?.firstMaterial?.diffuse.contents = meshColor(darkMode: darkMode)
             node.geometry?.firstMaterial?.roughness.contents = 0.72
             scene.rootNode.addChildNode(node)
         }
@@ -184,7 +183,6 @@ final class ViewerModel: ObservableObject {
         let bounds = scene.rootNode.boundingBox
         let center = SCNVector3((bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, (bounds.min.z + bounds.max.z) / 2)
         let maximumDimension = max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z)
-        scene.background.contents = NSColor.viewportBackground(darkMode: darkMode)
         if let microphone {
             let markerNode = microphoneMarkerNode()
             markerNode.position = microphone
@@ -195,11 +193,7 @@ final class ViewerModel: ObservableObject {
         targetNode.name = "cameraTarget"
         targetNode.position = savedCamera?.target.flatMap { $0.count == 3 ? SCNVector3($0[0], $0[1], $0[2]) : nil } ?? center
         scene.rootNode.addChildNode(targetNode)
-        let camera = SCNCamera()
-        camera.zFar = 10_000
-        camera.fieldOfView = 38
-        let cameraNode = SCNNode()
-        cameraNode.camera = camera
+        let cameraNode = SCNNode.camera(in: scene, zFar: 10_000)
         let frontDirection: CGFloat = url.path.lowercased().contains("left") ? 1 : -1
         let defaultPosition = ears.isEmpty ? SCNVector3(center.x, center.y + frontDirection * distance, center.z + maximumDimension * 0.12) : SCNVector3(center.x + distance, center.y - maximumDimension * 0.25, center.z + maximumDimension * 0.2)
         let cameraPosition: SCNVector3
@@ -210,23 +204,16 @@ final class ViewerModel: ObservableObject {
             cameraPosition = defaultPosition
         }
         cameraNode.position = cameraPosition
-        let cameraConstraint = SCNLookAtConstraint(target: targetNode)
-        cameraConstraint.isGimbalLockEnabled = true
-        cameraConstraint.worldUp = SCNVector3(0, 0, 1)
-        cameraNode.constraints = [cameraConstraint]
+        cameraNode.look(at: targetNode)
         if let q = savedCamera?.orientation, q.count == 4 {
             cameraNode.constraints = nil
             cameraNode.orientation = SCNQuaternion(q[0], q[1], q[2], q[3])
         }
-        scene.rootNode.addChildNode(cameraNode)
-        EvenMeshLighting.install(in: scene, camera: cameraNode)
         return LoadedScene(scene: scene, center: center, maximumDimension: maximumDimension, cameraPosition: cameraPosition)
     }
 
     func openImage(_ url: URL) {
-        headPreviewTask?.cancel()
-        headPreviewPendingKey = nil
-        headPreviewMessage = nil
+        cancelHeadPreview()
         meshLoadID = UUID()
         selectedPressure = nil
         guard FileManager.default.fileExists(atPath: url.path), let image = NSImage(contentsOf: url) else {
@@ -248,18 +235,6 @@ final class ViewerModel: ObservableObject {
         viewerStateByProject[projectID, default: ProjectViewerState(selectedArtifactPath: selectedMesh.path)].cameraByArtifact[selectedMesh.path] = state
         if selectedMesh == headPreviewURL { headPreviewCache[projectID]?.camera = state }
         saveViewerStates()
-    }
-
-    func updateSceneBackground(darkMode: Bool) {
-        selectedScene.background.contents = NSColor.viewportBackground(darkMode: darkMode)
-        selectedScene.rootNode.enumerateChildNodes { node, _ in
-            guard node.categoryBitMask == 1 else { return }
-            node.geometry?.firstMaterial?.diffuse.contents = Self.meshColor(darkMode: darkMode)
-        }
-    }
-
-    private nonisolated static func meshColor(darkMode: Bool) -> NSColor {
-        darkMode ? NSColor(calibratedRed: 0.749, green: 0.702, blue: 0.651, alpha: 1) : NSColor(calibratedRed: 0.816, green: 0.773, blue: 0.722, alpha: 1)
     }
 
     private func rememberSelectedArtifact(_ url: URL) {
@@ -328,11 +303,7 @@ final class ViewerModel: ObservableObject {
               ArtifactScanner.preprocessingMesh(for: project, side: side)?.standardizedFileURL == meshURL.standardizedFileURL else { return }
         clearMicrophonePlacementSession()
         store.updateSelectedProject { project in
-            if side == .left {
-                project.settings.preprocessing.sourcePositionInputLeft = placement
-            } else {
-                project.settings.preprocessing.sourcePositionInputRight = placement
-            }
+            project.settings.preprocessing[sourcePosition: side] = placement
             project.automaticMicrophoneSides?.removeAll { $0 == side }
         }
         log("\(side.title) microphone saved.")
@@ -358,11 +329,7 @@ final class ViewerModel: ObservableObject {
             updateMicrophoneMarker(nil)
         } else {
             store.updateSelectedProject { project in
-                if side == .left {
-                    project.settings.preprocessing.sourcePositionInputLeft = nil
-                } else {
-                    project.settings.preprocessing.sourcePositionInputRight = nil
-                }
+                project.settings.preprocessing[sourcePosition: side] = nil
                 if project.automaticMicrophoneSides?.contains(side) != true {
                     project.automaticMicrophoneSides = (project.automaticMicrophoneSides ?? []) + [side]
                 }

@@ -16,11 +16,11 @@ struct ProjectSidebarView: View {
             folderEditor = FolderEditorRequest(folder: folder, movingProjectID: projectID)
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let message = store.persistenceMessage {
+            if let message = store.library.persistenceMessage {
                 VStack(alignment: .leading, spacing: 6) {
                     FieldWarning(message)
-                    if store.registryStore.savingBlocked {
-                        Button("Recovery Options…") { store.registryRecoveryPresented = true }
+                    if store.library.registryStore.savingBlocked {
+                        Button("Recovery Options…") { store.library.registryRecoveryPresented = true }
                             .controlSize(.small)
                     }
                 }
@@ -55,14 +55,14 @@ struct ProjectSidebarView: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
         }
-        .onChange(of: store.selectedProjectID) { _ in selectedFolderID = nil }
+        .onChange(of: store.library.selectedProjectID) { selectedFolderID = nil }
         .sheet(item: $folderEditor) { request in
             FolderEditorSheet(request: request) { name in
                 if let folder = request.folder {
-                    store.renameFolder(folder.id, to: name)
+                    store.library.renameFolder(folder.id, to: name)
                 } else {
-                    let id = store.createFolder(named: name)
-                    if let projectID = request.movingProjectID { store.moveProject(projectID, toFolder: id) }
+                    let id = store.library.createFolder(named: name)
+                    if let projectID = request.movingProjectID { store.library.moveProject(projectID, toFolder: id) }
                 }
             }
         }
@@ -71,7 +71,7 @@ struct ProjectSidebarView: View {
     private func removeSelection() {
         if let id = selectedFolderID {
             selectedFolderID = nil
-            store.removeFolder(id)
+            store.library.removeFolder(id)
         } else {
             store.removeSelectedProject()
         }

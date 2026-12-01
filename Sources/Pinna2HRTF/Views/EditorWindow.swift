@@ -36,7 +36,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
     private var closeConfirmed = false
     private var reviewCompletion: ((Bool) -> Void)?
 
-    static var hasOpenEditors: Bool { !openControllers.isEmpty }
     static var isSavingAny: Bool { openControllers.contains { $0.editorDocument.isSaving } }
     static var hasUnsavedChanges: Bool { openControllers.contains { $0.editorDocument.hasUnsavedChanges } }
 

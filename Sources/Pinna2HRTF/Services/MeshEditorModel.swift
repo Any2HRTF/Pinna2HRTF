@@ -282,24 +282,18 @@ final class MeshEditorModel: EditorDocument {
     private func configureCamera() {
         let target = SCNNode(); target.simdPosition = center
         scene.rootNode.addChildNode(target); targetNode = target
-        let node = SCNNode(); let camera = SCNCamera()
-        camera.zNear = 0.05; camera.zFar = max(span * 30, 10000); camera.fieldOfView = 38
-        node.camera = camera
-        scene.rootNode.addChildNode(node); cameraNode = node
-        EvenMeshLighting.install(in: scene, camera: node)
+        cameraNode = SCNNode.camera(in: scene, zFar: max(span * 30, 10000), zNear: 0.05)
         resetCamera()
     }
 
     func resetCamera() {
-        setCameraView(request.isAlignment ? "Front" : (request.side == .right ? "Right" : "Left"))
+        setCameraView(request.isAlignment ? .front : CameraView(side: request.side))
     }
 
-    func setCameraView(_ direction: String) {
+    func setCameraView(_ view: CameraView) {
         cameraRevision += 1
         targetNode?.simdPosition = center
-        let offset: SIMD3<Float> = direction == "Front" ? SIMD3(1, 0, 0.08) : SIMD3(0, direction == "Right" ? -1 : 1, 0.08)
-        cameraNode?.simdPosition = center + offset * Float(span * 1.4)
-        cameraNode?.look(at: SCNVector3(center), up: SCNVector3(0,0,1), localFront: SCNVector3(0,0,-1))
+        if let cameraNode { view.aim(cameraNode, at: center, distance: Float(span * 1.4)) }
         revision += 1
     }
     var pointOfView: SCNNode? { cameraNode }
