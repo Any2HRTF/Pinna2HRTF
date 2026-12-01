@@ -195,16 +195,21 @@ final class AppStore: ObservableObject {
     }
 
     func clearStaleMicrophonePositions(for projectID: UUID) {
-        guard let project = library.projects.first(where: { $0.id == projectID }) else { return }
-        var updated = project
-        for side in EarSide.allCases {
-            guard ArtifactScanner.manualMicrophonePosition(for: project, side: side) != nil,
-                  ArtifactScanner.validManualMicrophonePosition(for: project, side: side) == nil else { continue }
-            updated.settings.preprocessing[sourcePosition: side] = nil
-        }
-        if updated != project {
-            mutateProject(projectID) { $0 = updated }
-            activity.append("Previous microphone positions cleared.", for: projectID)
+        guard let project = library.projects.first(where: { $0.id == projectID }),
+              EarSide.allCases.contains(where: { project.settings.preprocessing[sourcePosition: $0] != nil }) else { return }
+        let environment = environment, projects = library.projects
+        Task { @MainActor in
+            guard let status = try? await Task.detached(priority: .userInitiated, operation: {
+                try ProjectStatusSnapshot.load(project: project, environment: environment, projects: projects, includeSolverResults: false)
+            }).value, library.projects.first(where: { $0.id == projectID }) == project else { return }
+            var updated = project
+            for side in EarSide.allCases where status.microphonePosition(side) == nil {
+                updated.settings.preprocessing[sourcePosition: side] = nil
+            }
+            if updated != project {
+                mutateProject(projectID) { $0 = updated }
+                activity.append("Previous microphone positions cleared.", for: projectID)
+            }
         }
     }
 
@@ -294,15 +299,7 @@ final class AppStore: ObservableObject {
                 guard response == .alertFirstButtonReturn, canRemoveProject(projectID) else { return }
                 finishRemovingProject(projectID)
             }
-        case .trash(let projectFolder):
-            let protected = library.projects.filter { $0.id != projectID }.map(\.saveLocation)
-            let request: [String: Any] = ["path": projectFolder.path, "protected": protected, "owned": true]
-            struct Plan: Decodable { let identity: String }
-            guard let data = try? ProjectConfigDocument.request("recycle-plan", request),
-                  let plan = try? JSONDecoder().decode(Plan.self, from: data) else {
-                showProjectRemovalError("The project folder could not be identified.")
-                return
-            }
+        case .trash(let request):
             let alert = NSAlert()
             alert.messageText = "Move “\(project.name)” to the Trash?"
             alert.informativeText = "The project folder and its contents move to the Trash."
@@ -315,11 +312,8 @@ final class AppStore: ObservableObject {
                 Task {
                     defer { library.endRemoving(projectID) }
                     do {
-                        let path = projectFolder.path
-                        _ = try await Task.detached {
-                            try ProjectConfigDocument.request("recycle", ["path": path, "protected": protected,
-                                "owned": true, "identity": plan.identity])
-                        }.value
+                        let payload = request
+                        _ = try await Task.detached { try ProjectConfigDocument.request("recycle", payload) }.value
                         finishRemovingProject(projectID)
                     } catch { showProjectRemovalError(error.localizedDescription) }
                 }
@@ -461,13 +455,13 @@ final class AppStore: ObservableObject {
                 meshEditorError = "Choose an existing ear mesh first."; return
             }
             let base = URL(fileURLWithPath: path)
-            let source = ArtifactScanner.sourceEar(for: project, side: side) ?? base
+            let source = status.latestStatus(for: project.id)?.sourceEar(side) ?? base
             meshEditorRequest = MeshEditorRequest(projectID: project.id, source: source, originalSource: base,
                 destination: URL(fileURLWithPath: project.saveLocation).appendingPathComponent("MeshEdits/Individual\(side.title).stl"),
                 side: side, preparedGeneration: nil, preparedReport: nil)
             return
         }
-        guard ArtifactScanner.scanPreparationIsCurrent(project) else {
+        guard let snapshot = status.latestStatus(for: project.id), snapshot.scanPreparationCurrent else {
             meshEditorError = "Run Ear preparation & modelling first."; return
         }
         let root = URL(fileURLWithPath: project.saveLocation)
@@ -479,7 +473,7 @@ final class AppStore: ObservableObject {
         }
         let base = root.appendingPathComponent("Prepared/\(side.title).stl")
         let reviewed = project.scanPreparation.earEdit(side)
-        let source = ArtifactScanner.earReviewIsCurrent(project, side: side) ? reviewed.map { URL(fileURLWithPath: $0) } ?? base : base
+        let source = snapshot.side(side)?.earEditCurrent == true ? reviewed.map { URL(fileURLWithPath: $0) } ?? base : base
         meshEditorRequest = MeshEditorRequest(projectID: project.id, source: source, originalSource: base,
             destination: root.appendingPathComponent("MeshEdits/\(side.title).stl"), side: side,
             preparedGeneration: generation, preparedReport: reportURL)
@@ -491,12 +485,13 @@ final class AppStore: ObservableObject {
         guard !project.saveLocation.isEmpty else {
             ppmFittingError = "Choose a project save location first."; return
         }
-        if project.scanPreparation.enabled && !ArtifactScanner.scanPreparationIsCurrent(project) {
+        let snapshot = status.latestStatus(for: project.id)
+        if project.scanPreparation.enabled && snapshot?.scanPreparationCurrent != true {
             ppmFittingError = "Run Ear preparation & modelling first."; return
         }
-        guard let target = ArtifactScanner.sourceEar(for: project, side: side),
+        guard let target = snapshot?.sourceEar(side),
               FileManager.default.fileExists(atPath: target.path),
-              let identity = ArtifactScanner.meshIdentity(target) else {
+              let identity = MeshIdentity.of(target) else {
             ppmFittingError = "Choose or prepare a valid \(side.rawValue) ear mesh first."; return
         }
         guard ["stl", "ply"].contains(target.pathExtension.lowercased()) else {
@@ -527,8 +522,8 @@ final class AppStore: ObservableObject {
 
     func finishManualPPMFitting(_ request: PPMFittingRequest, templateBlendPath: String) {
         guard let index = library.projects.firstIndex(where: { $0.id == request.projectID }) else { return }
-        guard let source = ArtifactScanner.sourceEar(for: library.projects[index], side: request.side),
-              ArtifactScanner.meshIdentity(source) == request.sourceIdentity else {
+        guard let source = status.latestStatus(for: request.projectID)?.sourceEar(request.side),
+              MeshIdentity.of(source) == request.sourceIdentity else {
             ppmFittingError = "The source ear changed before the fit could be saved. Reopen the fitting workspace for the current mesh."; return
         }
         var project = library.projects[index]
@@ -596,16 +591,17 @@ final class AppStore: ObservableObject {
         if selectedProjectIsRunning { return runner.stoppingProjects.contains(project.id) ? "Waiting for the task to stop." : "Wait for the current task and output checks to finish." }
         if stage == .preprocessing && viewer.isPlacingMicrophone { return "Finish microphone placement first." }
         guard let snapshot = selectedProjectStatus, !status.isCheckingProjectFiles else { return "Checking project files…" }
-        return snapshot.unavailableReasons[stage]
-    }
-
-    func stageUnavailableReason(_ stage: Stage, project: ProjectRecord) -> String? {
-        ProjectStatusSnapshot.unavailableReason(stage, project: project, environment: environment,
-                                               projects: library.projects, placingMicrophone: viewer.isPlacingMicrophone)
+        if let reason = snapshot.unavailableReasons[stage] { return reason }
+        if stage == .inference, Defaults.isPackagedApp, project.settings.inference.modelCheckpoint.lowercased().hasSuffix(".pth"),
+           AppPreferences.developerOverride(AppPreferences.developerPython) == nil {
+            return "PyTorch checkpoints need a Python with PyTorch. Choose one in Settings > Tools > Developer mode, or select a bundled model."
+        }
+        return nil
     }
 
     func outputLocationConflict(for project: ProjectRecord) -> String? {
-        ProjectStatusSnapshot.outputLocationConflict(for: project, projects: library.projects)
+        guard let snapshot = status.latestStatus(for: project.id) else { return "Checking project files…" }
+        return snapshot.outputLocationConflict
     }
 
     func preprocessingNeedsRerun(for project: ProjectRecord) -> Bool {
@@ -633,11 +629,7 @@ final class AppStore: ObservableObject {
             activity.append("Finish microphone placement first.")
             return
         }
-        guard (!project.pipelineLeftEar.isEmpty || !project.pipelineRightEar.isEmpty), !project.saveLocation.isEmpty else {
-            activity.append("Select an ear mesh and save location first.")
-            return
-        }
-        if let reason = stageUnavailableReason(stage, project: project) {
+        if let reason = runUnavailableReason(stage: stage) {
             activity.append(reason)
             return
         }

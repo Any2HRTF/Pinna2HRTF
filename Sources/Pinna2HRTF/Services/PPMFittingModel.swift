@@ -151,7 +151,7 @@ final class PPMFittingModel: EditorDocument {
         guard canSaveDocument else { return false }
         isSaving = true
         defer { isSaving = false }
-        guard ArtifactScanner.meshIdentity(request.targetMesh) == request.sourceIdentity else {
+        guard MeshIdentity.of(request.targetMesh) == request.sourceIdentity else {
             error = "The ear mesh changed. Close and reopen fitting before saving."
             return false
         }
@@ -165,7 +165,7 @@ final class PPMFittingModel: EditorDocument {
                 "controls": controlValues, "output": generated.path, "blend_output": generatedBlend.path,
                 "mirror_y": request.side == .right])
             install(result)
-            guard ArtifactScanner.meshIdentity(request.targetMesh) == request.sourceIdentity else {
+            guard MeshIdentity.of(request.targetMesh) == request.sourceIdentity else {
                 throw ProjectValidation.Failure(message: "The ear mesh changed. The previous fit was preserved. Reopen fitting before saving.")
             }
             guard FileManager.default.fileExists(atPath: generated.path) else {

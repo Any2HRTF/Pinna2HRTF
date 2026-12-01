@@ -70,6 +70,16 @@ struct ManualMicrophonePosition: Codable, Equatable {
     var meshIdentity: String
 }
 
+enum MeshIdentity {
+    static func of(_ url: URL) -> String? {
+        var freshURL = url
+        freshURL.removeAllCachedResourceValues()
+        guard let values = try? freshURL.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
+              let modified = values.contentModificationDate else { return nil }
+        return "\(url.standardizedFileURL.path)|\(Int64(values.fileSize ?? -1))|\(modified.timeIntervalSince1970)"
+    }
+}
+
 struct Artifact: Identifiable, Hashable {
     let title: String
     let url: URL
@@ -353,24 +363,6 @@ struct ProjectRecord: Identifiable, Codable, Equatable {
 }
 
 extension ProjectRecord {
-    func protectedOutputInputs(resettingProjectID: UUID? = nil) -> [String] {
-        let scan = scanPreparation
-        var paths = [leftEar, rightEar, scan.originalScanPath ?? "", settings.preprocessing.evaluationGrid ?? ""]
-        let alignedScan = URL(fileURLWithPath: saveLocation).appendingPathComponent("MeshEdits/AlignedScan.ply").standardizedFileURL.path
-        let canResetAlignment = id == resettingProjectID && !(scan.originalScanPath ?? "").isEmpty
-            && URL(fileURLWithPath: scan.scanPath).standardizedFileURL.path == alignedScan
-            && scan.originalScanPath != scan.scanPath
-        if !canResetAlignment { paths.append(scan.scanPath) }
-        if id != resettingProjectID {
-            paths += [scan.reviewedLeftPath ?? "", scan.reviewedRightPath ?? "", scan.individualLeftEdit ?? "", scan.individualRightEdit ?? ""]
-            let fitting = settings.manualPPMFitting
-            paths += [fitting.leftMeshPath ?? "", fitting.rightMeshPath ?? "",
-                      fitting.leftParametersPath ?? "", fitting.rightParametersPath ?? "",
-                      fitting.leftBlendPath ?? "", fitting.rightBlendPath ?? "", fitting.templateBlendPath ?? ""]
-        }
-        return paths.filter { !$0.isEmpty && $0 != "Default" && $0 != Defaults.evaluationGrid }
-    }
-
     mutating func reconcileAfterOutputReset() {
         settings.manualPPMFitting.reconcileAfterOutputReset()
         if var scan = settings.scanPreparation {
@@ -389,13 +381,6 @@ extension ProjectRecord {
     var scanPreparation: ScanPreparationSettings {
         get { settings.scanPreparation ?? ScanPreparationSettings() }
         set { settings.scanPreparation = newValue }
-    }
-    var pipelineLeftEar: String { pipelineEar(for: .left) }
-    var pipelineRightEar: String { pipelineEar(for: .right) }
-
-    func pipelineEar(for side: EarSide, inspection: ArtifactScanner.Inspection = .init()) -> String {
-        guard scanPreparation.enabled else { return ArtifactScanner.sourceEar(for: self, side: side, inspection: inspection)?.path ?? "" }
-        return ArtifactScanner.preparedEarURL(for: side, in: self, inspection: inspection)?.path ?? ""
     }
 }
 

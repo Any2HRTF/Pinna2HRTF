@@ -256,63 +256,35 @@ final class ProjectLibrary: ObservableObject {
 
     enum RemovalPlan {
         case listOnly(reason: String?)
-        case trash(URL)
+        case trash(request: [String: Any])
     }
 
     func removalPlan(for project: ProjectRecord) -> RemovalPlan {
         let location = project.saveLocation.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !location.isEmpty else { return .listOnly(reason: nil) }
         let folder = Self.realPath(location)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: folder, isDirectory: &isDirectory) else { return .listOnly(reason: nil) }
+        guard FileManager.default.fileExists(atPath: folder) else { return .listOnly(reason: nil) }
         let kept = "The folder stays at \(folder)."
         if project.inputHandling == .reference {
             return .listOnly(reason: "This project was imported from an existing folder, so only the list entry is removed. \(kept)")
         }
-        guard isDirectory.boolValue else {
-            return .listOnly(reason: "The saved project location is not a folder. \(kept)")
+        var request: [String: Any] = [
+            "path": folder, "owned": Self.isAppManaged(folder),
+            "protected": [rootURL, packageURL, Defaults.appDataURL, Defaults.appDataURL.appendingPathComponent("Projects")].map(\.path),
+            "other_projects": projects.filter { $0.id != project.id }.map { ["name": $0.name, "save_location": $0.saveLocation] }
+        ]
+        struct Plan: Decodable { let identity: String }
+        do {
+            request["identity"] = try JSONDecoder().decode(Plan.self, from: ProjectConfigDocument.request("recycle-plan", request)).identity
+            return .trash(request: request)
+        } catch {
+            return .listOnly(reason: "\((error as? ProjectConfigDocument.CommandFailure)?.reason ?? error.localizedDescription) \(kept)")
         }
-        guard !isProtected(folder) else {
-            return .listOnly(reason: "The project is saved in a protected location. \(kept)")
-        }
-        guard Self.isAppManaged(folder) || Self.hasProjectMarker(folder) else {
-            return .listOnly(reason: "The folder has no Pinna2HRTF project data, so it is not moved to Trash. \(kept)")
-        }
-        for other in projects where other.id != project.id && !other.saveLocation.isEmpty {
-            let otherPath = Self.realPath(other.saveLocation)
-            if Self.path(folder, contains: otherPath) || Self.path(otherPath, contains: folder) {
-                return .listOnly(reason: "The folder contains or is inside the project “\(other.name)”. \(kept)")
-            }
-        }
-        return .trash(URL(fileURLWithPath: folder, isDirectory: true))
-    }
-
-    private func isProtected(_ folder: String) -> Bool {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        var protected = ["/", "/Users", "/Volumes", "/Applications", "/System", "/Library", "/private", "/tmp", "/var"].map(Self.realPath)
-        protected += ["", "Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures", "Public", "Applications", "Library/Mobile Documents"]
-            .map { Self.realPath(home.appendingPathComponent($0).path) }
-        protected += [rootURL, packageURL, Defaults.appDataURL, Defaults.appDataURL.appendingPathComponent("Projects")].map { Self.realPath($0.path) }
-        if protected.contains(where: { Self.path(folder, contains: $0) }) { return true }
-        let url = URL(fileURLWithPath: folder, isDirectory: true)
-        if let volume = try? url.resourceValues(forKeys: [.volumeURLKey]).volume,
-           Self.realPath(volume.path) == folder { return true }
-        return false
     }
 
     nonisolated static func isAppManaged(_ folder: String) -> Bool {
         path(realPath(Defaults.appDataURL.appendingPathComponent("Projects").path), contains: folder)
             && realPath(Defaults.appDataURL.appendingPathComponent("Projects").path) != folder
-    }
-
-    nonisolated static func hasProjectMarker(_ folder: String) -> Bool {
-        let root = URL(fileURLWithPath: folder, isDirectory: true)
-        var isDirectory: ObjCBool = false
-        if FileManager.default.fileExists(atPath: root.appendingPathComponent(".pinna2hrtf").path, isDirectory: &isDirectory), isDirectory.boolValue {
-            return true
-        }
-        return ["Project Settings.yaml", ".pinna2hrtf_native_run.yaml", ".pinna2hrtf-preprocessing-signature"]
-            .contains { FileManager.default.fileExists(atPath: root.appendingPathComponent($0).path) }
     }
 
     func beginRemoving(_ id: UUID) { projectsBeingRemoved.insert(id) }

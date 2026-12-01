@@ -170,7 +170,7 @@ struct ProjectInspectorView: View {
         return LabeledContent {
             HStack(spacing: 6) {
                 Button("Inspect") {
-                    if let project = store.library.selectedProject, let url = ArtifactScanner.sourceEar(for: project, side: side) {
+                    if let url = store.selectedProjectStatus?.sourceEar(side) {
                         store.viewer.openArtifact(Artifact(title: "\(side.title) ear", url: url))
                     }
                 }
@@ -328,10 +328,10 @@ struct ProjectInspectorView: View {
         }
         Section {
             PathField("Output folder", helpID: "postprocessing.output_folder", text: text(\.settings.postprocessing.outputFolder), mode: .directory,
-                      defaultName: "HRTF", defaultPath: store.library.selectedProject.map { ArtifactScanner.postprocessingDirectory(for: $0).path })
+                      defaultName: store.selectedProjectStatus?.outputFolder?.lastPathComponent, defaultPath: store.selectedProjectStatus?.outputFolder?.path)
             LabeledContent("Results") {
                 Button("Open Output Folder") {
-                    if let project = store.library.selectedProject { NSWorkspace.shared.open(ArtifactScanner.postprocessingDirectory(for: project)) }
+                    if let folder = store.selectedProjectStatus?.outputFolder { NSWorkspace.shared.open(folder) }
                 }
             }
         }

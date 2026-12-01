@@ -47,6 +47,7 @@ final class ViewerModel: ObservableObject {
 
     private var selectedProjectID: UUID? { store?.library.selectedProjectID }
     private var selectedProject: ProjectRecord? { store?.library.selectedProject }
+    private var selectedStatus: ProjectStatusSnapshot? { store?.status.latestStatus(for: selectedProjectID) }
     private func log(_ text: String, for projectID: UUID? = nil) { store?.activity.append(text, for: projectID) }
 
     func forget(_ projectID: UUID) {
@@ -119,7 +120,7 @@ final class ViewerModel: ObservableObject {
         }
         let projectID = selectedProjectID
         let savedCamera = resetCamera ? nil : projectID.flatMap { viewerStateByProject[$0]?.cameraByArtifact[url.path] }
-        let microphonePreview = selectedProject.map { MicrophonePreview(project: $0, microphonePlacementMeshURL: microphonePlacementMeshURL, pendingMicrophonePosition: pendingMicrophonePosition, automaticMicrophonePositionsByMesh: automaticMicrophonePositionsByMesh) }
+        let microphonePreview = selectedProject.map { MicrophonePreview(project: $0, status: selectedStatus, microphonePlacementMeshURL: microphonePlacementMeshURL, pendingMicrophonePosition: pendingMicrophonePosition, automaticMicrophonePositionsByMesh: automaticMicrophonePositionsByMesh) }
         let loadID = UUID()
         meshLoadID = loadID
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -266,19 +267,19 @@ final class ViewerModel: ObservableObject {
     func beginMicrophonePlacement(_ side: EarSide) {
         guard let store, let project = selectedProject, !store.selectedProjectIsRunning else { return }
         microphonePlacementSession = UUID()
-        let sourcePath = side == .left ? project.pipelineLeftEar : project.pipelineRightEar
+        let sourcePath = selectedStatus?.pipelineEar(side) ?? ""
         guard !sourcePath.isEmpty else {
             microphonePlacementError = "Select a \(side.rawValue) ear mesh before placing its microphone."
             return
         }
-        guard let meshURL = ArtifactScanner.preprocessingMesh(for: project, side: side), let identity = ArtifactScanner.meshIdentity(meshURL) else {
-            let inferenceRequired = project.settings.inference.usePredictionsForPreprocessing && !project.pipelineLeftEar.isEmpty && !project.pipelineRightEar.isEmpty
+        guard let meshURL = selectedStatus?.preprocessingMesh(side), let identity = MeshIdentity.of(meshURL) else {
+            let inferenceRequired = project.settings.inference.usePredictionsForPreprocessing && selectedStatus?.pipelineSides.count == 2
             microphonePlacementError = inferenceRequired ? "Run Mesh2PPM before placing the \(side.rawValue) microphone." : "The \(side.rawValue) preprocessing mesh could not be opened."
             return
         }
         microphonePlacementSide = side
         microphonePlacementMeshURL = meshURL
-        pendingMicrophonePosition = ArtifactScanner.validManualMicrophonePosition(for: project, side: side)
+        pendingMicrophonePosition = selectedStatus?.microphonePosition(side)
         if let pendingMicrophonePosition, pendingMicrophonePosition.meshIdentity != identity {
             self.pendingMicrophonePosition = nil
         }
@@ -288,19 +289,19 @@ final class ViewerModel: ObservableObject {
     }
 
     func previewMicrophonePosition(_ position: SCNVector3) {
-        guard let meshURL = microphonePlacementMeshURL, let identity = ArtifactScanner.meshIdentity(meshURL), selectedMesh?.standardizedFileURL.path == meshURL.standardizedFileURL.path else { return }
+        guard let meshURL = microphonePlacementMeshURL, let identity = MeshIdentity.of(meshURL), selectedMesh?.standardizedFileURL.path == meshURL.standardizedFileURL.path else { return }
         let placement = ManualMicrophonePosition(x: Double(position.x), y: Double(position.y), z: Double(position.z), meshPath: meshURL.standardizedFileURL.path, meshIdentity: identity)
         pendingMicrophonePosition = placement
         updateMicrophoneMarker(position)
     }
 
     func completeMicrophonePlacement() {
-        guard let side = microphonePlacementSide, let placement = pendingMicrophonePosition, let meshURL = microphonePlacementMeshURL, placement.meshPath == meshURL.standardizedFileURL.path, placement.meshIdentity == ArtifactScanner.meshIdentity(meshURL) else {
+        guard let side = microphonePlacementSide, let placement = pendingMicrophonePosition, let meshURL = microphonePlacementMeshURL, placement.meshPath == meshURL.standardizedFileURL.path, placement.meshIdentity == MeshIdentity.of(meshURL) else {
             microphonePlacementError = "Click the mesh or find an automatic position first."
             return
         }
-        guard let store, let project = selectedProject, !store.selectedProjectIsRunning,
-              ArtifactScanner.preprocessingMesh(for: project, side: side)?.standardizedFileURL == meshURL.standardizedFileURL else { return }
+        guard let store, selectedProject != nil, !store.selectedProjectIsRunning,
+              selectedStatus?.preprocessingMesh(side)?.standardizedFileURL == meshURL.standardizedFileURL else { return }
         clearMicrophonePlacementSession()
         store.updateSelectedProject { project in
             project.settings.preprocessing[sourcePosition: side] = placement
@@ -320,7 +321,7 @@ final class ViewerModel: ObservableObject {
 
     func useAutomaticMicrophonePosition(_ side: EarSide) {
         guard let store, let project = selectedProject else { return }
-        let meshURL = ArtifactScanner.preprocessingMesh(for: project, side: side)
+        let meshURL = selectedStatus?.preprocessingMesh(side)
         guard !store.selectedProjectIsRunning, !isCalculatingAutomaticMicrophone else { return }
         let session = microphonePlacementSession
         let keepingPlacement = microphonePlacementSide == side
@@ -366,7 +367,7 @@ final class ViewerModel: ObservableObject {
 
     private func calculateAutomaticMicrophonePosition(for meshURL: URL, side: EarSide, environment: EnvironmentConfig,
                                                       completion: @escaping @MainActor (ManualMicrophonePosition?) -> Void) {
-        guard let identity = ArtifactScanner.meshIdentity(meshURL) else {
+        guard let identity = MeshIdentity.of(meshURL) else {
             completion(nil)
             return
         }

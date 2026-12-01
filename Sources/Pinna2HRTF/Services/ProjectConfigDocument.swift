@@ -6,6 +6,13 @@ enum ProjectConfigDocument {
         var errorDescription: String? { message }
     }
 
+    struct CommandFailure: LocalizedError {
+        let operation: String
+        let detail: String
+        let reason: String?
+        var errorDescription: String? { "\(operation) failed: \(detail)" }
+    }
+
     struct Settings {
         let config: [String: Any]
         let revision: String
@@ -60,7 +67,7 @@ enum ProjectConfigDocument {
             if reply?["error"] as? String == "SettingsRevisionConflict" {
                 throw SettingsRevisionConflict(message: reply?["message"] as? String ?? detail)
             }
-            throw ProjectValidation.Failure(message: "\(operation) failed: \(detail)")
+            throw CommandFailure(operation: operation, detail: detail, reason: reply?["message"] as? String)
         }
         return try Data(contentsOf: outputURL)
     }
@@ -191,14 +198,19 @@ enum ProjectConfigDocument {
             project.settings.preprocessing[keyPath: field.keyPath] = text(pre, field.config)
         }
         project.settings.preprocessing.sourceAssignmentFaceCount = text(pre, "source_assignment_face_count") ?? SettingsCatalog.text("preprocessing.source_assignment_face_count")
-        for side in EarSide.allCases {
-            var position: ManualMicrophonePosition?
-            if settings.microphonePlacements[side.rawValue] != "stale",
-               let coordinates = pre["source_position_input_\(side.rawValue)"] as? [NSNumber], coordinates.count == 3,
-               let mesh = ArtifactScanner.preprocessingMesh(for: project, side: side), let identity = ArtifactScanner.meshIdentity(mesh) {
-                position = ManualMicrophonePosition(x: coordinates[0].doubleValue, y: coordinates[1].doubleValue, z: coordinates[2].doubleValue, meshPath: mesh.standardizedFileURL.path, meshIdentity: identity)
+        project.settings.preprocessing.sourcePositionInputLeft = nil
+        project.settings.preprocessing.sourcePositionInputRight = nil
+        let placed = EarSide.allCases.compactMap { side -> (EarSide, [NSNumber])? in
+            guard settings.microphonePlacements[side.rawValue] != "stale",
+                  let coordinates = pre["source_position_input_\(side.rawValue)"] as? [NSNumber], coordinates.count == 3 else { return nil }
+            return (side, coordinates)
+        }
+        if !placed.isEmpty, let status = try? ProjectStatusSnapshot.load(project: project, environment: Defaults.environment(root: Defaults.runtimeRoot),
+                                                                         projects: [], includeSolverResults: false) {
+            for (side, coordinates) in placed {
+                guard let mesh = status.preprocessingMesh(side), let identity = MeshIdentity.of(mesh) else { continue }
+                project.settings.preprocessing[sourcePosition: side] = ManualMicrophonePosition(x: coordinates[0].doubleValue, y: coordinates[1].doubleValue, z: coordinates[2].doubleValue, meshPath: mesh.standardizedFileURL.path, meshIdentity: identity)
             }
-            project.settings.preprocessing[sourcePosition: side] = position
         }
         project.automaticMicrophoneSides = nil
         project.settings.numcalc.maxInstances = text(num, "max_instances") ?? SettingsCatalog.text("numcalc.max_instances")

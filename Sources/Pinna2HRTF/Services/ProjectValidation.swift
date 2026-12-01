@@ -29,28 +29,6 @@ enum ProjectValidation {
         return values
     }
 
-    static func issues(for project: ProjectRecord, stage: Stage? = nil, inspection: ArtifactScanner.Inspection = .init()) -> [(id: String, message: String)] {
-        var errors = SettingsCatalog.issues(formValues(for: project), stage: stage)
-        let post = project.settings.postprocessing
-        if stage == nil || stage == .postprocessing, post.spatialUpsampling,
-           EarSide.allCases.contains(where: { project.pipelineEar(for: $0, inspection: inspection).isEmpty }) {
-            errors.append(("postprocessing.spatial_upsampling", "Spatial upsampling requires both left and right ears."))
-        }
-        if stage == nil || stage == .preprocessing, project.settings.manualPPMFitting.useForPreprocessing {
-            for side in project.includedEars where ArtifactScanner.validManualPPMFittingMesh(for: project, side: side, inspection: inspection) == nil {
-                errors.append(("manual_ppm.\(side.rawValue)", "Fit the \(side.rawValue) ear: manual mode requires a current saved fit for every included ear."))
-            }
-        }
-        if stage == nil || stage == .inference || stage == .preprocessing {
-            for side in EarSide.allCases where !project.pipelineEar(for: side, inspection: inspection).isEmpty {
-                if project.scanPreparation.earEdit(side) != nil && !ArtifactScanner.earReviewIsCurrent(project, side: side, inspection: inspection) {
-                    errors.append(("ear_edit.\(side.rawValue)", "The saved \(side.rawValue) ear edit is outdated. Edit again or use the original ear in Ear preparation & modelling."))
-                }
-            }
-        }
-        return errors
-    }
-
     struct Failure: LocalizedError {
         let message: String
         var errorDescription: String? { message }

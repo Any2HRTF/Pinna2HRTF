@@ -4,6 +4,7 @@ import ModelIO
 
 struct MicrophonePreview {
     let project: ProjectRecord
+    let status: ProjectStatusSnapshot?
     let microphonePlacementMeshURL: URL?
     let pendingMicrophonePosition: ManualMicrophonePosition?
     let automaticMicrophonePositionsByMesh: [String: ManualMicrophonePosition]
@@ -11,16 +12,16 @@ struct MicrophonePreview {
         let project = self.project
         guard let side = meshSide(for: meshURL, project: project) else { return nil }
         let meshPath = meshURL.standardizedFileURL.path
-        let preprocessingPath = ArtifactScanner.preprocessingMesh(for: project, side: side)?.standardizedFileURL.path
+        let preprocessingPath = status?.preprocessingMesh(side)?.standardizedFileURL.path
         let simulationPath = URL(fileURLWithPath: project.saveLocation).appendingPathComponent("Intermediates/\(side.title)/graded_head.ply").standardizedFileURL.path
         guard meshPath == preprocessingPath || meshPath == simulationPath else { return nil }
         if let microphonePlacementMeshURL, microphonePlacementMeshURL.standardizedFileURL.path == meshURL.standardizedFileURL.path, let pendingMicrophonePosition {
             return microphoneDisplayPosition(SCNVector3(Float(pendingMicrophonePosition.x), Float(pendingMicrophonePosition.y), Float(pendingMicrophonePosition.z)), meshURL: meshURL, project: project, side: side, positionIsInput: true)
         }
-        if let position = ArtifactScanner.validManualMicrophonePosition(for: project, side: side) ?? ArtifactScanner.manualMicrophonePosition(for: project, side: side) {
+        if let position = project.settings.preprocessing[sourcePosition: side] {
             return microphoneDisplayPosition(SCNVector3(Float(position.x), Float(position.y), Float(position.z)), meshURL: meshURL, project: project, side: side, positionIsInput: true)
         }
-        if let identity = ArtifactScanner.meshIdentity(meshURL) {
+        if let identity = MeshIdentity.of(meshURL) {
             for position in automaticMicrophonePositionsByMesh.values where position.meshPath == meshURL.standardizedFileURL.path && position.meshIdentity == identity {
                 return microphoneDisplayPosition(SCNVector3(Float(position.x), Float(position.y), Float(position.z)), meshURL: meshURL, project: project, side: side, positionIsInput: true)
             }
@@ -32,7 +33,7 @@ struct MicrophonePreview {
 
     func microphoneDisplayPosition(_ position: SCNVector3, meshURL: URL, project: ProjectRecord, side: EarSide, positionIsInput: Bool) -> SCNVector3 {
         guard project.settings.preprocessing.earDistance != nil else { return position }
-        let sourceMesh = ArtifactScanner.preprocessingMesh(for: project, side: side)
+        let sourceMesh = status?.preprocessingMesh(side)
         let translatedMesh = URL(fileURLWithPath: project.saveLocation).appendingPathComponent("Intermediates/\(side.title)/input_ear.stl")
         guard let sourceMesh, FileManager.default.fileExists(atPath: translatedMesh.path), let sourceCenterY = meshCenterY(sourceMesh), let translatedCenterY = meshCenterY(translatedMesh) else { return position }
         let translation = translatedCenterY - sourceCenterY
@@ -52,8 +53,7 @@ struct MicrophonePreview {
 
     func meshSide(for meshURL: URL, project: ProjectRecord) -> EarSide? {
         let path = meshURL.standardizedFileURL.path
-        if !project.pipelineLeftEar.isEmpty && path == URL(fileURLWithPath: project.pipelineLeftEar).standardizedFileURL.path { return .left }
-        if !project.pipelineRightEar.isEmpty && path == URL(fileURLWithPath: project.pipelineRightEar).standardizedFileURL.path { return .right }
+        for side in EarSide.allCases where status?.sourceEar(side)?.standardizedFileURL.path == path { return side }
         let output = URL(fileURLWithPath: project.saveLocation).standardizedFileURL
         let leftPrefixes = [
             output.appendingPathComponent("Intermediates/Left").path,

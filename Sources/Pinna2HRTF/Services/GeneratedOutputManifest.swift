@@ -30,17 +30,16 @@ final class GeneratedOutputManifest {
         }
     }
     private let request: [String: Any]
-    let protectedInputs: [String]
+    private(set) var protectedInputs: [String] = []
     private let root: URL
     private let gate = NSLock()
     private var worker: CLIWorker?
     private(set) var token = ""
 
-    init(projectRoot: String, inputs: [String], outputFolder: String? = nil) throws {
-        guard !projectRoot.isEmpty, projectRoot != "/" else { throw Failure.invalidRoot }
+    init(request: [String: Any]) throws {
+        guard let projectRoot = request["root"] as? String, !projectRoot.isEmpty, projectRoot != "/" else { throw Failure.invalidRoot }
         root = URL(fileURLWithPath: projectRoot)
-        protectedInputs = inputs
-        request = ["root": projectRoot, "inputs": inputs, "output_folder": outputFolder ?? ""]
+        self.request = request
     }
 
     func begin(_ stage: OutputStage) throws {
@@ -53,10 +52,11 @@ final class GeneratedOutputManifest {
         var payload = request
         payload["stage"] = stage.rawValue
         let data = try session.execute(JSONSerialization.data(withJSONObject: payload))
-        struct Ready: Decodable { let ready: Bool; let token: String }
+        struct Ready: Decodable { let ready: Bool; let token: String; let inputs: [String] }
         let ready = try JSONDecoder().decode(Ready.self, from: data)
         guard ready.ready else { throw Failure.invalidManifest }
         token = ready.token
+        protectedInputs = ready.inputs
         worker = session
     }
 

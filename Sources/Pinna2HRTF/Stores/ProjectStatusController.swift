@@ -25,14 +25,17 @@ final class ProjectStatusController: ObservableObject {
         return status
     }
 
+    func latestStatus(for projectID: UUID?) -> ProjectStatusSnapshot? {
+        guard let status = projectStatus, status.project.id == projectID else { return nil }
+        return status
+    }
+
     func refreshSummaries(for projects: [ProjectRecord]) {
         summaryProgress?.cancel()
         let currentProjects = Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) })
         summarizedProjects = summarizedProjects.filter { currentProjects[$0.key] == $0.value }
         let summaries = Dictionary(uniqueKeysWithValues: projects.map { project in
-            (project.id, summarizedProjects[project.id] == project
-                ? projectSummaries[project.id, default: ""]
-                : ProjectStatusSnapshot.savedSummary(for: project))
+            (project.id, projectSummaries[project.id, default: ""])
         })
         if projectSummaries != summaries { projectSummaries = summaries }
 
@@ -42,11 +45,11 @@ final class ProjectStatusController: ObservableObject {
         let ordered = pending.filter { $0.id != selectedID } + pending.filter { $0.id == selectedID }
         let progress = Progress(totalUnitCount: Int64(ordered.count))
         summaryProgress = progress
+        let environment = store?.environment
         summaryQueue.asyncAfter(deadline: .now() + .milliseconds(400)) { [weak self] in
             for project in ordered {
-                guard !progress.isCancelled else { return }
-                let inspection = ArtifactScanner.Inspection(isCancelled: { progress.isCancelled })
-                let summary = ProjectStatusSnapshot.loadSummary(for: project, inspection: inspection)
+                guard !progress.isCancelled, let environment else { return }
+                guard let summary = try? ProjectStatusSnapshot.load(project: project, environment: environment, projects: projects).summary else { continue }
                 Task { @MainActor [weak self] in
                     guard let self, !progress.isCancelled,
                           self.store?.library.projects.first(where: { $0.id == project.id }) == project,
@@ -87,10 +90,9 @@ final class ProjectStatusController: ObservableObject {
         let solverQueue = solverRefreshQueue
         let workItem = DispatchWorkItem { [weak self] in
             guard !progress.isCancelled else { return }
-            let inspection = ArtifactScanner.Inspection(isCancelled: { progress.isCancelled })
-            let status = ProjectStatusSnapshot.load(project: project, environment: currentEnvironment, projects: currentProjects,
-                                                    inspection: inspection, includeSolverResults: false)
-            guard !progress.isCancelled else { return }
+            guard let status = try? ProjectStatusSnapshot.load(project: project, environment: currentEnvironment, projects: currentProjects,
+                                                               includeSolverResults: false),
+                  !progress.isCancelled else { return }
             Task { @MainActor [weak self] in
                 guard let self, self.isCurrent(refreshID, project: project, environment: currentEnvironment) else { return }
                 self.apply(status)
@@ -101,9 +103,9 @@ final class ProjectStatusController: ObservableObject {
                 }
                 let restorationLoadID = viewer.meshLoadID
                 solverQueue.async { [weak self] in
-                    guard !progress.isCancelled else { return }
-                    let detailed = ProjectStatusSnapshot.load(project: project, environment: currentEnvironment, projects: currentProjects,
-                                                              inspection: inspection)
+                    guard !progress.isCancelled,
+                          let detailed = try? ProjectStatusSnapshot.load(project: project, environment: currentEnvironment, projects: currentProjects)
+                    else { return }
                     Task { @MainActor [weak self] in
                         guard let self, !progress.isCancelled, self.isCurrent(refreshID, project: project, environment: currentEnvironment) else { return }
                         self.apply(detailed)
@@ -126,13 +128,13 @@ final class ProjectStatusController: ObservableObject {
         guard let store else { return }
         projectStatus = status
         artifacts = status.artifacts
+        store.refreshGeometry()
         if !status.checkingSolverResults { applySummary(status.summary, for: status.project) }
         var states = status.states
         for stage in Stage.allCases {
             if store.runner.failedStagesByProject[status.project.id]?.contains(stage) == true { states[stage] = .failed }
             if store.runner.runningStages[status.project.id] == stage { states[stage] = .running }
         }
-        if status.preprocessingNeedsRerun, states[.preprocessing] == .done { states[.preprocessing] = .ready }
         stageStates = states
     }
 

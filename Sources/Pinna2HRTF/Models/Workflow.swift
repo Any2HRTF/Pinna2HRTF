@@ -176,8 +176,8 @@ extension AppStore {
             EditorWindowController.saveEditor(requestID: request.id)
             return
         }
-        if action.step == .results && action.stage == nil, let project = library.selectedProject {
-            NSWorkspace.shared.open(ArtifactScanner.postprocessingDirectory(for: project))
+        if action.step == .results && action.stage == nil, let folder = selectedProjectStatus?.outputFolder {
+            NSWorkspace.shared.open(folder)
         } else if let side = action.fit { beginManualPPMFitting(side) }
         else if let stage = action.stage, canRun(stage: stage) { run(stage: stage) }
     }

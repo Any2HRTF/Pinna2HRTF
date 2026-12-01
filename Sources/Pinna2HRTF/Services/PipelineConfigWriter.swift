@@ -7,12 +7,12 @@ enum PipelineConfigWriter {
     }
 
     static func prepare(project: ProjectRecord, environment: EnvironmentConfig, stage: Stage? = nil) throws -> PreparedSettings {
-        if let issue = ProjectValidation.issues(for: project, stage: stage).first { throw ProjectValidation.Failure(message: issue.message) }
-
+        let status = try ProjectStatusSnapshot.load(project: project, environment: environment, projects: [], includeSolverResults: false)
+        if let issue = status.reply.issues.first(where: { stage == nil || $0.stages.contains(stage!.rawValue) }) {
+            throw ProjectValidation.Failure(message: issue.message)
+        }
         let output = URL(fileURLWithPath: project.saveLocation)
-        let manualPositions = Dictionary(uniqueKeysWithValues: EarSide.allCases.compactMap { side in
-            ArtifactScanner.validManualMicrophonePosition(for: project, side: side).map { (side, $0) }
-        })
+        let manualPositions = Dictionary(uniqueKeysWithValues: EarSide.allCases.compactMap { side in status.microphonePosition(side).map { (side, $0) } })
         var prepared = project
         if project.inputHandling == .copy && project.scanPreparation.enabled {
             prepared.scanPreparation.scanPath = try copyInput(project.scanPreparation.scanPath, to: output.appendingPathComponent("Input/Scan"))
@@ -57,7 +57,7 @@ enum PipelineConfigWriter {
         let post = project.settings.postprocessing
         let grid = pre.evaluationGrid?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let positions = manualPositions ?? Dictionary(uniqueKeysWithValues: EarSide.allCases.compactMap { side in
-            ArtifactScanner.validManualMicrophonePosition(for: project, side: side).map { (side, $0) }
+            pre[sourcePosition: side].map { (side, $0) }
         })
         var preprocessing: [String: Any] = [
             "title": project.name,
@@ -83,7 +83,7 @@ enum PipelineConfigWriter {
         for side in EarSide.allCases {
             if let position = positions[side] {
                 preprocessing["source_position_input_\(side.rawValue)"] = [position.x, position.y, position.z]
-            } else if ArtifactScanner.manualMicrophonePosition(for: project, side: side) == nil,
+            } else if pre[sourcePosition: side] == nil,
                       project.automaticMicrophoneSides?.contains(side) == true {
                 preprocessing["source_position_input_\(side.rawValue)"] = NSNull()
             }
@@ -93,7 +93,7 @@ enum PipelineConfigWriter {
                 "edited_left_ear": nullable(scan.individualLeftEdit), "edited_right_ear": nullable(scan.individualRightEdit),
                 "left_ear": path(project.leftEar), "right_ear": path(project.rightEar),
                 "output_dir": project.saveLocation, "external_deps_dir": environment.externalDir,
-                "mesh2hrtf_path": environment.effectiveMesh2HRTFPath,
+                "mesh2hrtf_path": nullable(environment.mesh2hrtfPath),
                 "numcalc_executable": environment.numcalcExecutable,
                 "mesh_grading_executable": environment.meshGradingExecutable,
                 "evaluation_grid": grid.isEmpty ? Defaults.evaluationGrid : grid
@@ -134,7 +134,7 @@ enum PipelineConfigWriter {
             ],
             "postprocessing": [
                 "enabled": false, "overwrite": true,
-                "output_sofa_dir": post.outputFolder ?? URL(fileURLWithPath: project.saveLocation).appendingPathComponent("HRTF").path,
+                "output_sofa_dir": nullable(post.outputFolder),
                 "normalize": post.normalize, "level_offset_db": number(post.levelOffsetDB),
                 "resample_hrirs": post.resampleHrirs, "sampling_rate": post.normalizedSamplingRate,
                 "spatial_upsampling": post.spatialUpsampling, "spatial_subdivisions": post.spatialSubdivisions,

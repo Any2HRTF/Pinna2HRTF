@@ -13,13 +13,14 @@ extension ViewerModel {
         let previous = selectedMesh == identity
         let camera = resetCamera ? nil : previous ? selectedCameraState : headPreviewCache[project.id]?.camera
         let values = ProjectValidation.formValues(for: project)
+        let status = store.status.latestStatus(for: project.id)
         let ears = Dictionary(uniqueKeysWithValues: project.includedEars.compactMap { side in
-            ArtifactScanner.preprocessingMesh(for: project, side: side).map { (side.rawValue, $0.path) }
+            status?.preprocessingMesh(side).map { (side.rawValue, $0.path) }
         })
         let parameters = values.keys.filter { ($0.hasPrefix("head.") || $0.hasPrefix("torso.")) || $0 == "mesh2hrtf.ear_distance" }.sorted().map { "\($0)=\(values[$0]!)" }
         let sources = ears.keys.sorted().map { side in
             let path = ears[side]!
-            return side + "=" + path + ":" + (ArtifactScanner.meshIdentity(URL(fileURLWithPath: path)) ?? "missing")
+            return side + "=" + path + ":" + (MeshIdentity.of(URL(fileURLWithPath: path)) ?? "missing")
         }
         let key = ([project.id.uuidString] + parameters + sources).joined(separator: "|")
         if previous && headPreviewPendingKey == key { return }

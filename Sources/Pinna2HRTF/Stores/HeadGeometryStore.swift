@@ -4,6 +4,7 @@ import AppKit
 extension AppStore {
     func refreshGeometry() {
         guard let project = library.selectedProject else { geometryValues = nil; return }
+        guard let projectStatus = status.latestStatus(for: project.id) else { geometryValues = nil; return }
         let generation = UUID().uuidString
         geometryKey = generation
         Task { @MainActor in
@@ -11,11 +12,9 @@ extension AppStore {
         var arguments = ["-m", "HRTFCalculation", "geometry"]
         var stamps = [project.id.uuidString]
         for side in EarSide.allCases {
-            let path = project.pipelineEar(for: side)
-            guard !path.isEmpty else { continue }
-            let selected = ArtifactScanner.preprocessingMesh(for: project, side: side)
-            let mesh = selected ?? URL(fileURLWithPath: path)
-            guard let identity = ArtifactScanner.meshIdentity(mesh) else { continue }
+            guard let source = projectStatus.sourceEar(side) else { continue }
+            let mesh = projectStatus.preprocessingMesh(side) ?? source
+            guard let identity = MeshIdentity.of(mesh) else { continue }
             arguments += [side == .left ? "--left" : "--right", mesh.path]
             stamps.append(mesh.standardizedFileURL.path + "|" + identity)
         }
@@ -110,10 +109,10 @@ extension AppStore {
 
     func inspectEarDistance(_ project: ProjectRecord) async throws -> GeometryValues {
         var arguments = ["-m", "HRTFCalculation", "geometry"]
+        let projectStatus = status.latestStatus(for: project.id)
         for side in EarSide.allCases {
-            let path = project.pipelineEar(for: side)
-            guard !path.isEmpty else { continue }
-            let mesh = ArtifactScanner.preprocessingMesh(for: project, side: side) ?? URL(fileURLWithPath: path)
+            guard let source = projectStatus?.sourceEar(side) else { continue }
+            let mesh = projectStatus?.preprocessingMesh(side) ?? source
             arguments += [side == .left ? "--left" : "--right", mesh.path]
         }
         return try await Self.measureGeometry(arguments, environment: environment, failure: "Distance measurement failed.")
