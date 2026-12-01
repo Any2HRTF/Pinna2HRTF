@@ -7,7 +7,6 @@ struct PPMFittingView: View {
     let actions: EditorWindowActions
     @State private var selectedSection = "Global"
     @State private var displayMode = "Overlay"
-    @Environment(\.colorScheme) private var colorScheme
 
     static func present(_ request: PPMFittingRequest, store: AppStore) {
         EditorWindowController.present(
@@ -26,7 +25,7 @@ struct PPMFittingView: View {
 
     var body: some View {
         EditorWindowLayout(saveTitle: "Save Fit", canSave: model.canSaveDocument, isSaving: model.isSaving, actions: actions) {
-            PPMFittingSceneViewport(model: model, darkMode: colorScheme == .dark)
+            PPMFittingSceneViewport(model: model)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Target ear and fitted PPM 3D preview")
                 .accessibilityAddTraits(.isImage)
@@ -250,7 +249,6 @@ private struct PPMFittingParameterRow: View {
 
 private struct PPMFittingSceneViewport: NSViewRepresentable {
     @ObservedObject var model: PPMFittingModel
-    let darkMode: Bool
 
     func makeNSView(context: Context) -> PPMFittingSceneView {
         let view = PPMFittingSceneView(frame: .zero)
@@ -261,7 +259,7 @@ private struct PPMFittingSceneViewport: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PPMFittingSceneView, context: Context) {
-        view.backgroundColor = .viewportBackground(darkMode: darkMode)
+        view.backgroundColor = .viewportBackground(darkMode: context.environment.colorScheme == .dark)
         view.resetView = model.resetCamera
         view.update(scene: model.scene, camera: model.pointOfView, target: model.cameraTarget,
                     span: model.cameraSpan, cameraRevision: model.cameraRevision, busy: model.busy)

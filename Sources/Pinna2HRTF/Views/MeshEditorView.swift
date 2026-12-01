@@ -5,7 +5,6 @@ import AppKit
 struct MeshEditorView: View {
     @ObservedObject var model: MeshEditorModel
     let actions: EditorWindowActions
-    @Environment(\.colorScheme) private var colorScheme
 
     static func present(_ request: MeshEditorRequest, store: AppStore) {
         EditorWindowController.present(
@@ -31,7 +30,7 @@ struct MeshEditorView: View {
     var body: some View {
         EditorWindowLayout(saveTitle: model.request.isAlignment ? "Save Alignment" : "Save Ear",
                            canSave: model.canSave, isSaving: model.isSaving, actions: actions) {
-            EditorSceneView(model: model, darkMode: colorScheme == .dark)
+            EditorSceneView(model: model)
                 .overlay(alignment: .bottomTrailing) { NavigationHelpButton().padding(12) }
                 .overlay(alignment: .topTrailing) {
                     EditorCameraControls(reset: model.resetCamera, direction: model.setCameraView)
@@ -208,7 +207,6 @@ struct MeshEditorView: View {
 
 private struct EditorSceneView: NSViewRepresentable {
     @ObservedObject var model: MeshEditorModel
-    let darkMode: Bool
 
     func makeNSView(context: Context) -> EditorSCNView {
         let view = EditorSCNView()
@@ -221,7 +219,7 @@ private struct EditorSceneView: NSViewRepresentable {
 
     func updateNSView(_ view: EditorSCNView, context: Context) {
         view.model = model
-        view.backgroundColor = .viewportBackground(darkMode: darkMode)
+        view.backgroundColor = .viewportBackground(darkMode: context.environment.colorScheme == .dark)
         view.resetView = model.resetCamera
         view.showsCoordinateSystem = model.request.isAlignment && model.showCoordinateSystem
         if view.lastCameraRevision != model.cameraRevision || view.pointOfView == nil {

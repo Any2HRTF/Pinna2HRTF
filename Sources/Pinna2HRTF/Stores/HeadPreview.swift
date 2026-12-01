@@ -52,7 +52,6 @@ extension ViewerModel {
         if let distance = project.settings.preprocessing.earDistance { preprocessing["ear_distance"] = Double(distance).map { $0 as Any } ?? distance }
         var payload: [String: Any] = ["folder": folder.path, "preprocessing": preprocessing]
         for (side, path) in ears { payload[side] = path }
-        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         headPreviewPendingKey = key
         headPreviewTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: 400_000_000) } catch { return }
@@ -61,7 +60,7 @@ extension ViewerModel {
                 return Result {
                     let data = try ProjectConfigDocument.request("head-preview", payload, timeout: 120)
                     guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: String], let head = reply["head"],
-                          let scene = Self.loadScene(url: URL(fileURLWithPath: head), darkMode: dark, savedCamera: camera, microphonePreview: nil,
+                          let scene = Self.loadScene(url: URL(fileURLWithPath: head), savedCamera: camera, microphonePreview: nil,
                                                      ears: [reply["left"], reply["right"]].compactMap { $0 }.map { URL(fileURLWithPath: $0) }) else {
                         throw ProjectValidation.Failure(message: "The head preview is unavailable.")
                     }
@@ -112,7 +111,5 @@ extension ViewerModel {
         finishLoadingMesh(loaded, url: identity, loadID: loadID, projectID: projectID,
                           savedCamera: resetCamera ? nil : cached.camera, resetCamera: resetCamera)
         headPreviewCache[projectID] = CachedHeadPreview(key: cached.key, loaded: loaded, camera: selectedCameraState)
-        updateSceneBackground(darkMode: NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
     }
-
 }

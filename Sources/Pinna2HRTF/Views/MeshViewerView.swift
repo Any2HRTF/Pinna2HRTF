@@ -67,18 +67,18 @@ struct MeshViewerView: View {
             } else if store.viewer.selectedMesh == nil {
                 ContentUnavailableView("No Preview", systemImage: "cube.transparent")
             } else {
-                PersistentSceneView(scene: store.viewer.selectedScene, darkMode: colorScheme == .dark, tintMesh: true, placementMode: store.viewer.isPlacingMicrophone, resetView: store.viewer.resetSelectedMeshView, cameraPositionChanged: { [scene = store.viewer.selectedScene] position, target, orientation in
+                PersistentSceneView(scene: store.viewer.selectedScene, tintMesh: true, placementMode: store.viewer.isPlacingMicrophone, resetView: store.viewer.resetSelectedMeshView, cameraPositionChanged: { [scene = store.viewer.selectedScene] position, target, orientation in
                     guard store.viewer.selectedScene === scene else { return }
                     store.viewer.updateCameraPosition(position, target: target, orientation: orientation)
                 }, surfaceSelected: store.viewer.previewMicrophonePosition)
                     .id(ObjectIdentifier(store.viewer.selectedScene))
-                    .opacity(store.viewer.headPreviewMessage == "Updating head preview…" ? 0.3 : 1)
+                    .opacity(store.viewer.isUpdatingHeadPreview ? 0.3 : 1)
             }
         }
         .overlay {
             if let message = store.viewer.headPreviewMessage {
                 Group {
-                    if message == "Updating head preview…" { ProgressView(message).controlSize(.small) }
+                    if store.viewer.isUpdatingHeadPreview { ProgressView(message).controlSize(.small) }
                     else { Text(message).textSelection(.enabled) }
                 }
                 .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
@@ -273,7 +273,6 @@ struct MicrophonePlacementSurface: ViewModifier {
 
 struct PersistentSceneView: NSViewRepresentable {
     let scene: SCNScene
-    let darkMode: Bool
     var tintMesh = false
     let placementMode: Bool
     let resetView: () -> Void
@@ -292,7 +291,7 @@ struct PersistentSceneView: NSViewRepresentable {
         view.allowsCameraControl = true
         view.resetView = resetView
         view.autoenablesDefaultLighting = false
-        applyAppearance(to: view)
+        applyAppearance(to: view, darkMode: context.environment.colorScheme == .dark)
         view.addGestureRecognizer(NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.selectSurface(_:))))
         context.coordinator.observeCamera(in: viewport)
         return viewport
@@ -315,10 +314,10 @@ struct PersistentSceneView: NSViewRepresentable {
             view.configureNavigation(camera: scene.rootNode.childNodes.first { $0.camera != nil })
             context.coordinator.lastPosition = nil
         }
-        applyAppearance(to: view)
+        applyAppearance(to: view, darkMode: context.environment.colorScheme == .dark)
     }
 
-    private func applyAppearance(to view: SCNView) {
+    private func applyAppearance(to view: SCNView, darkMode: Bool) {
         let background = NSColor.viewportBackground(darkMode: darkMode)
         view.backgroundColor = background
         scene.background.contents = background
