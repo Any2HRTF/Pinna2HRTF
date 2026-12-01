@@ -17,6 +17,7 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
+    const int FitHistoryLimit = 100;
     readonly Dictionary<(Guid Project, string Side), Window> fittingWindows = [];
     async Task TryOpenPPMFittingAsync(string side)
     {
@@ -53,7 +54,7 @@ public partial class MainWindow
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
         try
         {
-        var info = GeometryProcess("-B", "-u", "-m", "HRTFCalculation", "fit-worker");
+        var info = CliProcess("-B", "-u", "-m", "HRTFCalculation", "fit-worker");
         using var worker = new CLIWorker(info, project.Id);
         var closed = new TaskCompletionSource();
         editor.Window.Closed += (_,_) => { lifetime.Cancel(); worker.Dispose(); editorWindows.Remove(editor.Window); closed.TrySetResult(); };
@@ -131,8 +132,8 @@ public partial class MainWindow
         void PushHistory(Stack<Dictionary<string,double>> stack,Dictionary<string,double> snapshot)
         {
             stack.Push(snapshot);
-            if(stack.Count<=100)return;
-            var keep=stack.Take(100).Reverse().ToArray();stack.Clear();foreach(var item in keep)stack.Push(item);
+            if(stack.Count<=FitHistoryLimit)return;
+            var keep=stack.Take(FitHistoryLimit).Reverse().ToArray();stack.Clear();foreach(var item in keep)stack.Push(item);
         }
         var oldFit = project.Settings.ManualPPM.For(side);
         var desktopTemplate = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "PPM.blend");

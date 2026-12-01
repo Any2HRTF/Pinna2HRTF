@@ -12,6 +12,7 @@ namespace Pinna2HRTF.Windows;
 
 internal sealed class NativeEditor
 {
+    const int PreferredWidth = 1500, PreferredHeight = 1000;
     public Window Window { get; } = new();
     public Viewport3DX Viewport { get; }
     public Grid ViewportHost { get; } = new();
@@ -83,7 +84,7 @@ internal sealed class NativeEditor
         Appearance();
         var displayId = owner?.XamlRoot?.ContentIslandEnvironment.AppWindowId ?? Window.AppWindow.Id;
         var area=Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(displayId,Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
-        var width = Math.Min(1500, area.Width); var height = Math.Min(1000, area.Height);
+        var width = Math.Min(PreferredWidth, area.Width); var height = Math.Min(PreferredHeight, area.Height);
         Window.AppWindow.MoveAndResize(new global::Windows.Graphics.RectInt32(area.X + (area.Width - width) / 2, area.Y + (area.Height - height) / 2, width, height));
         Window.Closed += (_, _) => { navigation.Dispose(); chrome.Dispose(); if (owner != null) owner.ActualThemeChanged -= OwnerThemeChanged; try { Viewport.Detach(); effects.Dispose(); } catch { } };
     }

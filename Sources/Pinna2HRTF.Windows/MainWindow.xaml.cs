@@ -45,10 +45,9 @@ public partial class MainWindow : Window
     const double MicrophoneMarkerRadiusMeshUnits = 0.5;
     readonly ObservableCollection<ProjectRecord> projects = [];
     readonly ObservableCollection<Artifact> artifacts = [];
-    sealed record PipelineRun(Process Process, Stage Stage, PipelineLogCapture? Capture)
+    sealed record PipelineRun(OwnedProcess Owned, Stage Stage, PipelineLogCapture? Capture)
     {
         public GeneratedOutputManifest? Outputs { get; set; }
-        public OwnedProcess? Owned { get; init; }
         public IDisposable? Reservation { get; init; }
         public bool StopRequested { get; set; }
     }
@@ -272,11 +271,6 @@ public partial class MainWindow : Window
         catch { }
         appWindow.Closing += AppWindowClosing;
 
-    }
-
-    static string SafeProcessName(Process process)
-    {
-        try { return process.ProcessName; } catch { return "pipeline process"; }
     }
 
     async void WindowLoaded(object sender, RoutedEventArgs e)
@@ -1338,7 +1332,7 @@ public partial class MainWindow : Window
         var key = root + "\n" + SofaDirectory(project) + "\n" + string.Join("\n", inputs) + "\n" + JsonSerializer.Serialize(tools);
         if (!outputStores.TryGetValue(key, out var store)) outputStores[key] = store = new GeneratedOutputManifest(root, inputs, SofaDirectory(project),
             request => { using var snapshot = CaptureTools(tools); return RequestPythonAsync("outputs", request); },
-            () => { using var snapshot = CaptureTools(tools); return new CLIWorker(GeometryProcess("-B", "-u", "-m", "HRTFCalculation", "output-worker"), project.Id, TimeSpan.FromHours(1)); });
+            () => { using var snapshot = CaptureTools(tools); return new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", "output-worker"), project.Id, TimeSpan.FromHours(1)); });
         return store;
     }
 
@@ -2579,13 +2573,12 @@ public partial class MainWindow : Window
     async Task<System.Numerics.Vector3> CalculateAutomaticPosition(string mesh, string side, CancellationToken cancellation = default)
     {
         var landmark = Path.Combine(appData, "Cache", "automatic-landmark-" + Guid.NewGuid().ToString("N") + ".json");
-        var executable = BundledPythonExecutable() ?? Path.Combine(packageRoot, ".venv", "Scripts", "python.exe");
-        var info = GeometryProcess("-m", "HRTFCalculation", "ear-canal", "--ear_path", mesh,
+        var info = CliProcess("-m", "HRTFCalculation", "ear-canal", "--ear_path", mesh,
             "--landmark_path", landmark, "--side", side, "--estimate-only");
         Directory.CreateDirectory(Path.GetDirectoryName(landmark)!);
         try
         {
-            var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(600), cancellation, placementProjectId);
+            var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(LongRequestTimeoutSeconds), cancellation, placementProjectId);
             var output = result.Output; var error = result.Error;
             if (result.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Microphone estimation failed: " + output : error.Trim());
             using var document = JsonDocument.Parse(File.Exists(landmark) ? File.ReadAllText(landmark) : output);
@@ -2595,7 +2588,6 @@ public partial class MainWindow : Window
         }
         finally
         {
-
             if (File.Exists(landmark)) File.Delete(landmark);
         }
     }
@@ -2824,8 +2816,8 @@ public partial class MainWindow : Window
             if (!SequenceIsCurrent()) return;
             var executable = BundledPythonExecutable() ?? Path.Combine(packageRoot, ".venv", "Scripts", "python.exe");
             var info = stage == Stage.Numcalc
-                ? GeometryProcess("-m", "HRTFCalculation", stage.Command, "--config", config, "--numcalc-mode", "local")
-                : GeometryProcess("-m", "HRTFCalculation", stage.Command, "--config", config);
+                ? CliProcess("-m", "HRTFCalculation", stage.Command, "--config", config, "--numcalc-mode", "local")
+                : CliProcess("-m", "HRTFCalculation", stage.Command, "--config", config);
             info.Environment["PINNA2HRTF_OUTPUT_TOKEN"] = outputStore.Token;
             info.Environment["PINNA2HRTF_PROTECTED_INPUTS"] = JsonSerializer.Serialize(projects.SelectMany(p => ProtectedInputs(p, project.Id)));
             var runId = Guid.NewGuid();
@@ -2843,8 +2835,7 @@ public partial class MainWindow : Window
             }
             catch (Exception error) { AppendLog("Could not create a technical log: " + error.Message, project.Id); }
             var owned = OwnedProcess.Start(info, project.Id);
-            var process = owned.Process;
-            runs[project.Id] = new PipelineRun(process, stage, capture) { Outputs = outputStore, Owned = owned, Reservation = reservation };
+            runs[project.Id] = new PipelineRun(owned, stage, capture) { Outputs = outputStore, Reservation = reservation };
             FailedStages(project.Id).Remove(stage);
             _ = ObservePipelineAsync(owned, capture, project, stage);
             var details = StageStartDetails(stage, project);
@@ -2855,9 +2846,8 @@ public partial class MainWindow : Window
         {
             if (runs.Remove(project.Id, out var failedRun))
             {
-                failedRun.Owned?.Dispose();
+                failedRun.Owned.Dispose();
                 failedRun.Capture?.Dispose();
-                try { failedRun.Process.Dispose(); } catch { }
             }
             FailedStages(project.Id).Add(stage);
             AppendLog("Could not start " + stage.Title + ": " + error, project.Id);
@@ -2885,7 +2875,7 @@ public partial class MainWindow : Window
             try { process.Dispose(); } catch { }
             return;
         }
-        if (!runs.TryGetValue(project.Id, out var run) || !ReferenceEquals(run.Process, process)) return;
+        if (!runs.TryGetValue(project.Id, out var run) || !ReferenceEquals(run.Owned.Process, process)) return;
         if (code == 0)
         {
             try
@@ -3119,38 +3109,10 @@ public partial class MainWindow : Window
         if (runs.TryGetValue(project.Id, out var run))
         {
             run.StopRequested = true;
-            try { run.Owned?.Terminate(); AppendLog("Stopping task and its child processes.", project.Id); }
+            try { run.Owned.Terminate(); AppendLog("Stopping task and its child processes.", project.Id); }
             catch (Exception error) { AppendLog("Could not stop the task: " + error.Message, project.Id); }
         }
         RefreshPipelineStatus();
-    }
-    void TryTerminate(Process process)
-    {
-        try
-        {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
-        }
-        catch { }
-    }
-
-    static bool WaitForExitSafe(Process process, int timeoutMilliseconds)
-    {
-        try { return process.HasExited || process.WaitForExit(timeoutMilliseconds); }
-        catch { return true; }
-    }
-
-    static bool HasExitedSafe(Process process)
-    {
-        try { return process.HasExited; }
-        catch { return true; }
-    }
-
-    void StopTrackedProcess(Process process, int timeoutMilliseconds)
-    {
-        TryTerminate(process);
-        if (!WaitForExitSafe(process, timeoutMilliseconds))
-            AppendLog($"Process {SafeProcessName(process)} did not exit within {timeoutMilliseconds} ms; owned process cleanup remains active.", selectedProject?.Id);
     }
     void ResetOutputsClicked(object sender, RoutedEventArgs e) => _ = ObserveUiTaskAsync(ResetOutputsAsync(), "ResetOutputs", selectedProject);
     async Task ResetOutputsAsync()
@@ -3402,7 +3364,7 @@ public partial class MainWindow : Window
 
         public string Digest(string path)
         {
-            if (!digests.TryGetValue(path, out var value)) digests[path] = value = FileDigest(path);
+            if (!digests.TryGetValue(path, out var value)) digests[path] = value = FileFingerprints.Hash(path);
             return value;
         }
     }
@@ -3436,7 +3398,6 @@ public partial class MainWindow : Window
     }
 
     bool InferenceIsAutomatic(ProjectRecord project) => project.Settings.Inference.UsePredictionsForPreprocessing && !project.Settings.ManualPPM.Enabled;
-    bool HasGeneratedPipelineOutputs(ProjectRecord project) => (project.Settings.ScanPreparation.Enabled || !string.IsNullOrWhiteSpace(project.LeftEar) || !string.IsNullOrWhiteSpace(project.RightEar)) && !string.IsNullOrWhiteSpace(project.SaveLocation) && ((InferenceIsAutomatic(project) && StageIsComplete(Stage.Inference, project)) || StageIsComplete(Stage.Preprocessing, project) || StageIsComplete(Stage.Numcalc, project) || StageIsComplete(Stage.Postprocessing, project));
     bool PreprocessingBlocked(ProjectRecord project, ArtifactInspection? inspection = null) => InferenceIsAutomatic(project) && !StageIsComplete(Stage.Inference, project, inspection);
     bool StageCanRun(Stage stage, ProjectRecord? project, ArtifactInspection? inspection = null) => StageUnavailableReason(stage, project, inspection) == null;
 
@@ -3673,7 +3634,6 @@ public partial class MainWindow : Window
         }
         catch { return false; }
     }
-    bool ContainsMesh(string folder) => Directory.Exists(folder) && Directory.GetFiles(folder).Any(IsMesh);
     bool ContainsOutput2HRTF(string folder) => Directory.Exists(folder) && Directory.GetFiles(folder, "*.sofa").Any();
     bool IsMesh(string path) => new[] { ".stl", ".ply" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
     HashSet<Stage> FailedStages(Guid id) { if (!failedStages.TryGetValue(id, out var set)) failedStages[id] = set = []; return set; }
@@ -3813,18 +3773,6 @@ public partial class MainWindow : Window
                 meshViewport.Detach();
         }
         catch { }
-
-        var processes = runs.Values.Select(run => run.Process).Distinct().ToList();
-        foreach (var process in processes)
-        {
-            try { StopTrackedProcess(process, 1500); } catch { }
-        }
-
-        foreach (var process in processes)
-        {
-            WaitForExitSafe(process, 1000);
-            try { process.Dispose(); } catch { }
-        }
         foreach (var run in runs.Values) { run.Capture?.Dispose(); run.Reservation?.Dispose(); }
         foreach (var store in runs.Values.Select(run => run.Outputs).Distinct()) store?.ReleaseForRecovery();
         runs.Clear();

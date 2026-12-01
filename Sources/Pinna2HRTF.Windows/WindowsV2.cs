@@ -8,6 +8,7 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
+    const int RequestTimeoutSeconds = 60, PressureTimeoutSeconds = 180, LongRequestTimeoutSeconds = 600, OutputsTimeoutSeconds = 3600;
     bool meshPointerIsPrimary;
     readonly TextBox scanRotationBox = new(), targetEdgeBox = new(), leftMarginBox = new(), rightMarginBox = new(), sideMinBox = new(), sideMaxBox = new(), sofaFolderBox = new();
     readonly CheckBox requireReviewBox = new() { Content = "Review ears before continuing" };
@@ -23,12 +24,12 @@ public partial class MainWindow
         var action = command.RootElement.GetProperty("action").GetString();
         var arguments = new List<string> { "-B", "-m", "HRTFCalculation", commandName };
         if (commandName == "project") arguments.Add(action!);
-        var info = GeometryProcess(arguments.ToArray());
+        var info = CliProcess(arguments.ToArray());
         info.RedirectStandardInput = true;
         var timeout = TimeSpan.FromSeconds(commandName switch {
-            "outputs" => 3600, "pressure" => 180, "mesh" => 600,
-            _ when action is "duplicate" or "publish-editor" or "copy-input" or "stage-status" or "record-stage" => 600,
-            _ => 60
+            "outputs" => OutputsTimeoutSeconds, "pressure" => PressureTimeoutSeconds, "mesh" => LongRequestTimeoutSeconds,
+            _ when action is "duplicate" or "publish-editor" or "copy-input" or "stage-status" or "record-stage" => LongRequestTimeoutSeconds,
+            _ => RequestTimeoutSeconds
         });
         var result = await ToolProcess.RunAsync(info, payload, timeout, linked.Token).ConfigureAwait(false);
         if (result.ExitCode != 0)
@@ -156,9 +157,9 @@ public partial class MainWindow
             var mesh = PreprocessingMesh(p, side);
             ears[side] = new JsonObject {
                 ["settings"] = settings,
-                ["mesh_sha256"] = mesh == null ? "" : FileDigest(mesh),
-                ["grid_nodes"] = File.Exists(Path.Combine(grid, "Nodes.txt")) ? FileDigest(Path.Combine(grid, "Nodes.txt")) : "unavailable",
-                ["grid_elements"] = File.Exists(Path.Combine(grid, "Elements.txt")) ? FileDigest(Path.Combine(grid, "Elements.txt")) : "unavailable"
+                ["mesh_sha256"] = mesh == null ? "" : FileFingerprints.Hash(mesh),
+                ["grid_nodes"] = File.Exists(Path.Combine(grid, "Nodes.txt")) ? FileFingerprints.Hash(Path.Combine(grid, "Nodes.txt")) : "unavailable",
+                ["grid_elements"] = File.Exists(Path.Combine(grid, "Elements.txt")) ? FileFingerprints.Hash(Path.Combine(grid, "Elements.txt")) : "unavailable"
             };
         }
         return new JsonObject { ["format"] = "pinna2hrtf-preprocessing-windows-v3", ["ears"] = ears }.ToJsonString();

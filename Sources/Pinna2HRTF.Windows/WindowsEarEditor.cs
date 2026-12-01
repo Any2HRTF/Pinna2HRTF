@@ -718,11 +718,6 @@ public partial class MainWindow
         catch { return false; }
     }
 
-    static string FileDigest(string path)
-    {
-        return FileFingerprints.Hash(path);
-    }
-
     static Vector3 MeshCenter(MeshGeometry3D geometry)
     {
         var positions = geometry.Positions!;
