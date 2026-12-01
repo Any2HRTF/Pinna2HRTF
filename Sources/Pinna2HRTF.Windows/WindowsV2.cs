@@ -58,12 +58,12 @@ public partial class MainWindow
     void AddV2TextSettings(Dictionary<string, TextSetting> settings)
     {
         settings["postprocessing.spatial_subdivisions"] = new(spatialSubdivisionsBox, p => p.Settings.Postprocessing?.SpatialSubdivisions, (p,v) => (p.Settings.Postprocessing ??= new()).SpatialSubdivisions = v, SettingsCatalog.Text("postprocessing.spatial_subdivisions"));
-        settings["scan_preparation.rotation"] = new(scanRotationBox, p => p.Settings.ScanPreparation.RotationDegrees, (p,v) => p.Settings.ScanPreparation.RotationDegrees = v, SettingsCatalog.Text("scan_preparation.rotation_degrees"));
-        settings["scan_preparation.target_edge"] = new(targetEdgeBox, p => p.Settings.ScanPreparation.TargetEdgeMM, (p,v) => p.Settings.ScanPreparation.TargetEdgeMM = v, SettingsCatalog.Text("scan_preparation.target_edge_mm"));
-        settings["scan_preparation.left_margin"] = new(leftMarginBox, p => p.Settings.ScanPreparation.LeftMarginMM, (p,v) => p.Settings.ScanPreparation.LeftMarginMM = v, SettingsCatalog.Text("scan_preparation.left_margin_mm"));
-        settings["scan_preparation.right_margin"] = new(rightMarginBox, p => p.Settings.ScanPreparation.RightMarginMM, (p,v) => p.Settings.ScanPreparation.RightMarginMM = v, SettingsCatalog.Text("scan_preparation.right_margin_mm"));
-        settings["scan_preparation.side_min"] = new(sideMinBox, p => p.Settings.ScanPreparation.SideMinMM, (p,v) => p.Settings.ScanPreparation.SideMinMM = v, SettingsCatalog.Text("scan_preparation.side_min_mm"));
-        settings["scan_preparation.side_max"] = new(sideMaxBox, p => p.Settings.ScanPreparation.SideMaxMM, (p,v) => p.Settings.ScanPreparation.SideMaxMM = v, SettingsCatalog.Text("scan_preparation.side_max_mm"));
+        settings["scan.rotation"] = new(scanRotationBox, p => p.Settings.ScanPreparation.RotationDegrees, (p,v) => p.Settings.ScanPreparation.RotationDegrees = v, SettingsCatalog.Text("scan_preparation.rotation_degrees"));
+        settings["scan.target_edge"] = new(targetEdgeBox, p => p.Settings.ScanPreparation.TargetEdgeMM, (p,v) => p.Settings.ScanPreparation.TargetEdgeMM = v, SettingsCatalog.Text("scan_preparation.target_edge_mm"));
+        settings["scan.left_margin"] = new(leftMarginBox, p => p.Settings.ScanPreparation.LeftMarginMM, (p,v) => p.Settings.ScanPreparation.LeftMarginMM = v, SettingsCatalog.Text("scan_preparation.left_margin_mm"));
+        settings["scan.right_margin"] = new(rightMarginBox, p => p.Settings.ScanPreparation.RightMarginMM, (p,v) => p.Settings.ScanPreparation.RightMarginMM = v, SettingsCatalog.Text("scan_preparation.right_margin_mm"));
+        settings["scan.side_min"] = new(sideMinBox, p => p.Settings.ScanPreparation.SideMinMM, (p,v) => p.Settings.ScanPreparation.SideMinMM = v, SettingsCatalog.Text("scan_preparation.side_min_mm"));
+        settings["scan.side_max"] = new(sideMaxBox, p => p.Settings.ScanPreparation.SideMaxMM, (p,v) => p.Settings.ScanPreparation.SideMaxMM = v, SettingsCatalog.Text("scan_preparation.side_max_mm"));
         settings["postprocessing.output_folder"] = new(sofaFolderBox, p => p.Settings.Postprocessing?.OutputFolder, (p,v) => (p.Settings.Postprocessing ??= new()).OutputFolder = v.Trim(), "");
     }
 

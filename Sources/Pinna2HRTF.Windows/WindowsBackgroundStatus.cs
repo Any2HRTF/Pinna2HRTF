@@ -24,6 +24,9 @@ public partial class MainWindow
         public string? OutputFolder => Text(reply, "output_folder");
         public bool ScanPreparationCurrent => Flag(reply, "scan_preparation_current");
         public bool PreprocessingNeedsRerun => Flag(reply, "preprocessing_needs_rerun");
+        public IEnumerable<string> IssueIds => Member(reply, "issues") is { ValueKind: JsonValueKind.Array } issues
+            ? issues.EnumerateArray().Select(issue => Text(issue, "id") ?? "").ToArray()
+            : Array.Empty<string>();
         public IEnumerable<Artifact> Artifacts => Member(reply, "artifacts") is { ValueKind: JsonValueKind.Array } entries
             ? entries.EnumerateArray().Where(entry => Text(entry, "path") != null).Select(entry =>
             {

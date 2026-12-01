@@ -91,7 +91,7 @@ public partial class MainWindow
                     {
                         var candidate = System.Text.Json.JsonSerializer.Deserialize<ProjectRecord>(System.Text.Json.JsonSerializer.Serialize(originalProject))!;
                         binding.Write(candidate, canonical);
-                        if ((SettingsCatalog.FieldMessage(id, canonical) ?? ProjectDocument.ValidationError(candidate)) is string validation) throw new InvalidDataException(validation);
+                        if ((await FieldMessagesAsync(ProjectDocument.FormValues(candidate))).TryGetValue(id, out var validation)) throw new InvalidDataException(validation);
                     }
                     box.Text = canonical;
                     DraftError(box, originalProject, id, null);
@@ -99,7 +99,7 @@ public partial class MainWindow
                 catch (Exception error) when (error is InvalidDataException or FormatException or OverflowException)
                 { DraftError(box, originalProject, id, error.Message); RefreshPipelineStatus(); return; }
             }
-            if (id.StartsWith("project.", StringComparison.OrdinalIgnoreCase) || id == "scan_preparation.scan_path")
+            if (id.StartsWith("project.", StringComparison.OrdinalIgnoreCase) || id == "scan.path")
             {
                 if (ProjectBusy(selectedProject.Id)) LoadSelectedProject();
                 else ProjectEdited(this, new RoutedEventArgs());
@@ -116,6 +116,12 @@ public partial class MainWindow
             committingSettingInputs.Remove(box);
             if (!HasInvalidSettingDraft(box)) RebaseSettingInput(box);
         }
+    }
+
+    async Task<Dictionary<string, string>> FieldMessagesAsync(Dictionary<string, string> values)
+    {
+        var reply = await RequestPythonAsync("project", new { action = "check", form_values = values });
+        return reply.GetProperty("fields").EnumerateObject().ToDictionary(field => field.Name, field => field.Value.GetString() ?? "");
     }
 
     void SetGeometryInputText(string text)

@@ -34,56 +34,112 @@ internal static class ProjectDocument
         }
         return Same(a.RootElement,b.RootElement);
     }
+
+    enum Kind { Number, Text, Path, OptionalPath, Flag }
+
+    sealed record Field(string Config, Kind Kind, Func<ProjectRecord, string?> Get, Action<ProjectRecord, string?> Set);
+
+    static PostprocessingSettings Post(ProjectRecord p) => p.Settings.Postprocessing ?? new PostprocessingSettings();
+    static PostprocessingSettings EditPost(ProjectRecord p) => p.Settings.Postprocessing ??= new PostprocessingSettings();
+    static string Flag(bool value) => value ? "true" : "false";
+    static bool IsTrue(string? value) => value == "true";
+
+    static readonly Field[] Fields =
+    [
+        new("paths.left_ear", Kind.Path, p => p.LeftEar, (p, v) => p.LeftEar = v!),
+        new("paths.right_ear", Kind.Path, p => p.RightEar, (p, v) => p.RightEar = v!),
+        new("paths.edited_left_ear", Kind.OptionalPath, p => p.Settings.ScanPreparation.IndividualLeftEdit, (p, v) => p.Settings.ScanPreparation.IndividualLeftEdit = v),
+        new("paths.edited_right_ear", Kind.OptionalPath, p => p.Settings.ScanPreparation.IndividualRightEdit, (p, v) => p.Settings.ScanPreparation.IndividualRightEdit = v),
+        new("scan_preparation.enabled", Kind.Flag, p => Flag(p.Settings.ScanPreparation.Enabled), (p, v) => p.Settings.ScanPreparation.Enabled = IsTrue(v)),
+        new("scan_preparation.scan_path", Kind.Path, p => p.Settings.ScanPreparation.ScanPath, (p, v) => p.Settings.ScanPreparation.ScanPath = v!),
+        new("scan_preparation.prepare_left", Kind.Flag, p => Flag(p.Settings.ScanPreparation.PrepareLeft), (p, v) => p.Settings.ScanPreparation.PrepareLeft = IsTrue(v)),
+        new("scan_preparation.prepare_right", Kind.Flag, p => Flag(p.Settings.ScanPreparation.PrepareRight), (p, v) => p.Settings.ScanPreparation.PrepareRight = IsTrue(v)),
+        new("scan_preparation.rotation_degrees", Kind.Number, p => p.Settings.ScanPreparation.RotationDegrees, (p, v) => p.Settings.ScanPreparation.RotationDegrees = v!),
+        new("scan_preparation.target_edge_mm", Kind.Number, p => p.Settings.ScanPreparation.TargetEdgeMM, (p, v) => p.Settings.ScanPreparation.TargetEdgeMM = v!),
+        new("scan_preparation.left_margin_mm", Kind.Number, p => p.Settings.ScanPreparation.LeftMarginMM, (p, v) => p.Settings.ScanPreparation.LeftMarginMM = v!),
+        new("scan_preparation.right_margin_mm", Kind.Number, p => p.Settings.ScanPreparation.RightMarginMM, (p, v) => p.Settings.ScanPreparation.RightMarginMM = v!),
+        new("scan_preparation.side_min_mm", Kind.Number, p => p.Settings.ScanPreparation.SideMinMM, (p, v) => p.Settings.ScanPreparation.SideMinMM = v!),
+        new("scan_preparation.side_max_mm", Kind.Number, p => p.Settings.ScanPreparation.SideMaxMM, (p, v) => p.Settings.ScanPreparation.SideMaxMM = v!),
+        new("scan_preparation.require_manual_review", Kind.Flag, p => Flag(p.Settings.ScanPreparation.RequireManualReview), (p, v) => p.Settings.ScanPreparation.RequireManualReview = IsTrue(v)),
+        new("scan_preparation.reviewed_left", Kind.OptionalPath, p => p.Settings.ScanPreparation.ReviewedLeft, (p, v) => p.Settings.ScanPreparation.ReviewedLeft = v),
+        new("scan_preparation.reviewed_right", Kind.OptionalPath, p => p.Settings.ScanPreparation.ReviewedRight, (p, v) => p.Settings.ScanPreparation.ReviewedRight = v),
+        new("inference.model_config_file", Kind.Text, p => p.Settings.Inference.ModelConfig, (p, v) => p.Settings.Inference.ModelConfig = v!),
+        new("inference.model_checkpoint", Kind.Text, p => p.Settings.Inference.ModelCheckpoint, (p, v) => p.Settings.Inference.ModelCheckpoint = v!),
+        new("inference.target_left_folder", Kind.Text, p => p.Settings.Inference.TargetLeftFolder, (p, v) => p.Settings.Inference.TargetLeftFolder = v!),
+        new("inference.target_right_folder", Kind.Text, p => p.Settings.Inference.TargetRightFolder, (p, v) => p.Settings.Inference.TargetRightFolder = v!),
+        new("inference.prediction_left_folder", Kind.Text, p => p.Settings.Inference.PredictionLeftFolder, (p, v) => p.Settings.Inference.PredictionLeftFolder = v!),
+        new("inference.prediction_right_folder", Kind.Text, p => p.Settings.Inference.PredictionRightFolder, (p, v) => p.Settings.Inference.PredictionRightFolder = v!),
+        new("inference.use_predictions_for_preprocessing", Kind.Flag, p => Flag(p.Settings.Inference.UsePredictionsForPreprocessing), (p, v) => p.Settings.Inference.UsePredictionsForPreprocessing = IsTrue(v)),
+        new("manual_ppm.enabled", Kind.Flag, p => Flag(p.Settings.ManualPPM.Enabled), (p, v) => p.Settings.ManualPPM.Enabled = IsTrue(v)),
+        new("manual_ppm.template_blend", Kind.OptionalPath, p => p.Settings.ManualPPM.TemplateBlend, (p, v) => p.Settings.ManualPPM.TemplateBlend = v),
+        new("preprocessing.min_frequency", Kind.Number, p => p.Settings.Preprocessing.MinFrequency, (p, v) => p.Settings.Preprocessing.MinFrequency = v!),
+        new("preprocessing.max_frequency", Kind.Number, p => p.Settings.Preprocessing.MaxFrequency, (p, v) => p.Settings.Preprocessing.MaxFrequency = v!),
+        new("preprocessing.frequency_step_count", Kind.Number, p => p.Settings.Preprocessing.FrequencyStepCount, (p, v) => p.Settings.Preprocessing.FrequencyStepCount = v!),
+        new("preprocessing.source_assignment_face_count", Kind.Number, p => p.Settings.Preprocessing.SourceAssignmentFaceCount, (p, v) => p.Settings.Preprocessing.SourceAssignmentFaceCount = v!),
+        new("preprocessing.mesh_min_edge_length", Kind.Number, p => p.Settings.Preprocessing.MeshMinEdgeLength, (p, v) => p.Settings.Preprocessing.MeshMinEdgeLength = v!),
+        new("preprocessing.mesh_max_edge_length", Kind.Number, p => p.Settings.Preprocessing.MeshMaxEdgeLength, (p, v) => p.Settings.Preprocessing.MeshMaxEdgeLength = v!),
+        new("preprocessing.mesh_max_error", Kind.Number, p => p.Settings.Preprocessing.MeshMaxError, (p, v) => p.Settings.Preprocessing.MeshMaxError = v!),
+        new("preprocessing.mesh_gamma", Kind.Number, p => p.Settings.Preprocessing.MeshGamma, (p, v) => p.Settings.Preprocessing.MeshGamma = v!),
+        new("preprocessing.mesh_gamma_opposite", Kind.Number, p => p.Settings.Preprocessing.MeshGammaOpposite, (p, v) => p.Settings.Preprocessing.MeshGammaOpposite = v!),
+        new("preprocessing.head_radius_scale", Kind.Number, p => p.Settings.Preprocessing.HeadRadiusScale, (p, v) => p.Settings.Preprocessing.HeadRadiusScale = v!),
+        new("preprocessing.head_width_scale", Kind.Number, p => p.Settings.Preprocessing.HeadWidthScale, (p, v) => p.Settings.Preprocessing.HeadWidthScale = v!),
+        new("preprocessing.head_height_scale", Kind.Number, p => p.Settings.Preprocessing.HeadHeightScale, (p, v) => p.Settings.Preprocessing.HeadHeightScale = v!),
+        new("preprocessing.head_taper_percent", Kind.Number, p => p.Settings.Preprocessing.HeadTaperPercent, (p, v) => p.Settings.Preprocessing.HeadTaperPercent = v!),
+        new("preprocessing.torso_mode", Kind.Text, p => p.Settings.Preprocessing.TorsoMode, (p, v) => p.Settings.Preprocessing.TorsoMode = v!),
+        new("preprocessing.torso_width_mm", Kind.Number, p => p.Settings.Preprocessing.TorsoWidthMM, (p, v) => p.Settings.Preprocessing.TorsoWidthMM = v!),
+        new("preprocessing.torso_depth_mm", Kind.Number, p => p.Settings.Preprocessing.TorsoDepthMM, (p, v) => p.Settings.Preprocessing.TorsoDepthMM = v!),
+        new("preprocessing.torso_height_mm", Kind.Number, p => p.Settings.Preprocessing.TorsoHeightMM, (p, v) => p.Settings.Preprocessing.TorsoHeightMM = v!),
+        new("preprocessing.ear_canal_closer_mode", Kind.Text, p => p.Settings.Preprocessing.EarCanalCloserMode, (p, v) => p.Settings.Preprocessing.EarCanalCloserMode = v!),
+        new("preprocessing.ear_cut_mode", Kind.Text, p => p.Settings.Preprocessing.EarCutMode, (p, v) => p.Settings.Preprocessing.EarCutMode = v!),
+        new("preprocessing.ear_cut_clearance_scale", Kind.Number, p => p.Settings.Preprocessing.EarCutClearanceScale, (p, v) => p.Settings.Preprocessing.EarCutClearanceScale = v!),
+        new("preprocessing.projected_cut_margin", Kind.Number, p => p.Settings.Preprocessing.ProjectedCutMargin, (p, v) => p.Settings.Preprocessing.ProjectedCutMargin = v!),
+        new("preprocessing.seam_smoothing_iterations", Kind.Number, p => p.Settings.Preprocessing.SeamSmoothingIterations, (p, v) => p.Settings.Preprocessing.SeamSmoothingIterations = v!),
+        new("preprocessing.seam_smoothing_factor", Kind.Number, p => p.Settings.Preprocessing.SeamSmoothingFactor, (p, v) => p.Settings.Preprocessing.SeamSmoothingFactor = v!),
+        new("numcalc.max_instances", Kind.Number, p => p.Settings.NumCalc.MaxInstances, (p, v) => p.Settings.NumCalc.MaxInstances = v!),
+        new("numcalc.max_cpu_load", Kind.Number, p => p.Settings.NumCalc.MaxCpuLoad, (p, v) => p.Settings.NumCalc.MaxCpuLoad = v!),
+        new("numcalc.adaptive_fmm_length", Kind.Flag, p => Flag(p.Settings.NumCalc.AdaptiveFmmLength), (p, v) => p.Settings.NumCalc.AdaptiveFmmLength = IsTrue(v)),
+        new("postprocessing.output_sofa_dir", Kind.OptionalPath, p => Post(p).OutputFolder, (p, v) => EditPost(p).OutputFolder = v),
+        new("postprocessing.normalize", Kind.Flag, p => Flag(Post(p).Normalize), (p, v) => EditPost(p).Normalize = IsTrue(v)),
+        new("postprocessing.level_offset_db", Kind.Number, p => Post(p).LevelOffsetDB, (p, v) => EditPost(p).LevelOffsetDB = v!),
+        new("postprocessing.resample_hrirs", Kind.Flag, p => Flag(Post(p).ResampleHrirs), (p, v) => EditPost(p).ResampleHrirs = IsTrue(v)),
+        new("postprocessing.sampling_rate", Kind.Number, p => Post(p).SamplingRate, (p, v) => EditPost(p).SamplingRate = v!),
+        new("postprocessing.spatial_upsampling", Kind.Flag, p => Flag(Post(p).SpatialUpsampling), (p, v) => EditPost(p).SpatialUpsampling = IsTrue(v)),
+        new("postprocessing.spatial_subdivisions", Kind.Number, p => Post(p).SpatialSubdivisions, (p, v) => EditPost(p).SpatialSubdivisions = v!),
+        new("postprocessing.spatial_normalize", Kind.Flag, p => Flag(Post(p).SpatialNormalize), (p, v) => EditPost(p).SpatialNormalize = IsTrue(v)),
+    ];
+
     internal static Dictionary<string, string> FormValues(ProjectRecord p)
     {
-        var pre = p.Settings.Preprocessing; var scan = p.Settings.ScanPreparation; var post = p.Settings.Postprocessing ?? new();
-        static string Flag(bool value) => value ? "true" : "false";
-        return new()
-        {
-            ["mesh2hrtf.min_frequency"] = pre.MinFrequency, ["mesh2hrtf.max_frequency"] = pre.MaxFrequency,
-            ["mesh2hrtf.frequency_steps"] = pre.FrequencyStepCount, ["mesh2hrtf.microphone_faces"] = pre.SourceAssignmentFaceCount,
-            ["mesh2hrtf.ear_distance"] = pre.EarDistance ?? "",
-            ["head.radius_scale"] = pre.HeadRadiusScale,
-            ["head.width_scale"] = pre.HeadWidthScale,
-            ["head.height_scale"] = pre.HeadHeightScale,
-            ["head.taper_percent"] = pre.HeadTaperPercent,
-            ["torso.mode"] = pre.TorsoMode,
-            ["ear.canal_closure"] = pre.EarCanalCloserMode, ["attachment.cut_mode"] = pre.EarCutMode,
-            ["attachment.clearance"] = pre.EarCutClearanceScale, ["attachment.margin"] = pre.ProjectedCutMargin,
-            ["attachment.smoothing_passes"] = pre.SeamSmoothingIterations, ["attachment.smoothing_strength"] = pre.SeamSmoothingFactor,
-            ["acoustic_torso.gain"] = Acoustic(p).Get("gain"),
-            ["acoustic_torso.max_angular_gap_deg"] = Acoustic(p).Get("max_angular_gap_deg"),
-            ["acoustic_torso.delay_model"] = Acoustic(p).Get("delay_model"),
-            ["acoustic_torso.model_source_distance_m"] = Acoustic(p).Get("model_source_distance_m"),
-            ["acoustic_torso.apply_shadow"] = Acoustic(p).Get("apply_shadow"),
-            ["acoustic_torso.normalize_reflection_mix"] = Acoustic(p).Get("normalize_reflection_mix"),
-
-            ["torso.width"] = pre.TorsoWidthMM,
-            ["torso.depth"] = pre.TorsoDepthMM,
-            ["torso.height"] = pre.TorsoHeightMM,
-
-            ["mesh_grading.min_edge_length"] = pre.MeshMinEdgeLength, ["mesh_grading.max_edge_length"] = pre.MeshMaxEdgeLength,
-            ["mesh_grading.max_error"] = pre.MeshMaxError, ["mesh_grading.gamma"] = pre.MeshGamma, ["mesh_grading.gamma_opposite"] = pre.MeshGammaOpposite,
-            ["numcalc.parallel_instances"] = p.Settings.NumCalc.MaxInstances, ["numcalc.cpu_limit"] = p.Settings.NumCalc.MaxCpuLoad,
-            ["postprocessing.normalize"] = Flag(post.Normalize), ["postprocessing.level_offset"] = post.LevelOffsetDB,
-            ["postprocessing.resample_hrirs"] = Flag(post.ResampleHrirs), ["postprocessing.sampling_rate"] = post.SamplingRate,
-            ["postprocessing.spatial_upsampling"] = Flag(post.SpatialUpsampling), ["postprocessing.spatial_subdivisions"] = post.SpatialSubdivisions,
-            ["scan.enabled"] = Flag(scan.Enabled), ["scan.path"] = scan.ScanPath, ["scan.rotation"] = scan.RotationDegrees,
-            ["scan.prepare_left"] = Flag(scan.PrepareLeft), ["scan.prepare_right"] = Flag(scan.PrepareRight),
-            ["scan.target_edge"] = scan.TargetEdgeMM, ["scan.left_margin"] = scan.LeftMarginMM, ["scan.right_margin"] = scan.RightMarginMM,
-            ["scan.side_min"] = scan.SideMinMM, ["scan.side_max"] = scan.SideMaxMM,
-        };
+        var text = Fields.ToDictionary(field => field.Config, field => field.Get(p) ?? "");
+        text["preprocessing.ear_distance"] = p.Settings.Preprocessing.EarDistance ?? "";
+        foreach (var key in AcousticTorsoSettings.Keys) text["acoustic_torso." + key] = Acoustic(p).Get(key);
+        return SettingsCatalog.RuleKeys.Where(rule => text.ContainsKey(rule.Config)).ToDictionary(rule => rule.Id, rule => text[rule.Config]);
     }
 
-    internal static string? ValidationError(ProjectRecord p) =>
-        SettingsCatalog.Issues(FormValues(p), null).Select(issue => issue.Message).FirstOrDefault();
-
-    static object? Numeric(string id, string text, string key)
+    static object? Numeric(string config, string? text)
     {
-        var value = SettingsCatalog.FieldMessage(id, text) == null ? text : SettingsCatalog.Text(key);
+        var value = SettingsCatalog.ConfigMessage(config, text ?? "") == null ? text : SettingsCatalog.Text(config);
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (int.TryParse(value.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var whole)) return whole;
         return double.TryParse(value.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
+    }
+
+    static object? ConfigValue(Field field, ProjectRecord p)
+    {
+        var text = field.Get(p);
+        return field.Kind switch
+        {
+            Kind.Number => Numeric(field.Config, text),
+            Kind.Flag => IsTrue(text),
+            Kind.Text => text,
+            _ => string.IsNullOrWhiteSpace(text) ? null : text
+        };
+    }
+
+    static (string Section, string Key) Split(string config)
+    {
+        var parts = config.Split('.', 2);
+        return (parts[0], parts[1]);
     }
 
     static JsonNode? Value(object? value) => JsonSerializer.SerializeToNode(value);
@@ -116,33 +172,21 @@ internal static class ProjectDocument
         }
         void Set(string section, string key, object? value) => Section(section)[key] = Value(value);
         object? PathValue(string? path) => string.IsNullOrWhiteSpace(path) ? null : path;
-        var pre = p.Settings.Preprocessing; var scan = p.Settings.ScanPreparation;
-        var inf = p.Settings.Inference; var manual = p.Settings.ManualPPM;
-        var post = p.Settings.Postprocessing ?? new PostprocessingSettings(); var num = p.Settings.NumCalc;
-        Set("paths", "left_ear", PathValue(p.LeftEar)); Set("paths", "right_ear", PathValue(p.RightEar));
+        foreach (var field in Fields)
+        {
+            var (section, key) = Split(field.Config);
+            Set(section, key, ConfigValue(field, p));
+        }
+        var pre = p.Settings.Preprocessing; var manual = p.Settings.ManualPPM;
         Set("paths", "output_dir", p.SaveLocation);
         Set("paths", "external_deps_dir", environment.ExternalDir);
         Set("paths", "mesh2hrtf_path", environment.Mesh2HrtfPath);
         Set("paths", "numcalc_executable", environment.NumCalcExecutable);
         Set("paths", "mesh_grading_executable", environment.MeshGradingExecutable);
         Set("paths", "evaluation_grid", string.IsNullOrWhiteSpace(pre.EvaluationGrid) ? DefaultEvaluationGrid : pre.EvaluationGrid);
-        Set("scan_preparation", "enabled", scan.Enabled); Set("scan_preparation", "scan_path", PathValue(scan.ScanPath));
-        Set("scan_preparation", "original_scan_path", PathValue(scan.OriginalScanPath));
-        Set("scan_preparation", "prepare_left", scan.PrepareLeft); Set("scan_preparation", "prepare_right", scan.PrepareRight);
-        foreach (var (key, id, text) in new[] { ("rotation_degrees", "scan.rotation", scan.RotationDegrees), ("target_edge_mm", "scan.target_edge", scan.TargetEdgeMM),
-            ("left_margin_mm", "scan.left_margin", scan.LeftMarginMM), ("right_margin_mm", "scan.right_margin", scan.RightMarginMM),
-            ("side_min_mm", "scan.side_min", scan.SideMinMM), ("side_max_mm", "scan.side_max", scan.SideMaxMM) })
-            Set("scan_preparation", key, Numeric(id, text, "scan_preparation." + key));
-        Set("scan_preparation", "require_manual_review", scan.RequireManualReview);
-        Set("paths", "edited_left_ear", PathValue(scan.IndividualLeftEdit)); Set("paths", "edited_right_ear", PathValue(scan.IndividualRightEdit));
-        Set("scan_preparation", "reviewed_left", PathValue(scan.ReviewedLeft)); Set("scan_preparation", "reviewed_right", PathValue(scan.ReviewedRight));
-        Set("inference", "enabled", inf.UsePredictionsForPreprocessing && !manual.Enabled);
-        Set("inference", "model_config_file", inf.ModelConfig); Set("inference", "model_checkpoint", inf.ModelCheckpoint);
-        Set("inference", "target_left_folder", inf.TargetLeftFolder); Set("inference", "target_right_folder", inf.TargetRightFolder);
-        Set("inference", "prediction_left_folder", inf.PredictionLeftFolder); Set("inference", "prediction_right_folder", inf.PredictionRightFolder);
-        Set("inference", "use_predictions_for_preprocessing", inf.UsePredictionsForPreprocessing);
+        Set("scan_preparation", "original_scan_path", PathValue(p.Settings.ScanPreparation.OriginalScanPath));
+        Set("inference", "enabled", p.Settings.Inference.UsePredictionsForPreprocessing && !manual.Enabled);
         Set("ui", "ear_model_method", p.Settings.EarModelMethod);
-        Set("manual_ppm", "enabled", manual.Enabled); Set("manual_ppm", "template_blend", PathValue(manual.TemplateBlend));
         foreach (var side in new[] { "left", "right" })
         {
             var fit = manual.For(side);
@@ -153,40 +197,17 @@ internal static class ProjectDocument
             Set("preprocessing", "source_position_input_" + side, position == null ? null : new[] { position.X, position.Y, position.Z });
         }
         Set("preprocessing", "title", p.Name); Set("preprocessing", "ear_distance", pre.EarDistance == null ? null : Number(pre.EarDistance));
-        foreach (var (key, id, text) in new[] { ("min_frequency", "mesh2hrtf.min_frequency", pre.MinFrequency), ("max_frequency", "mesh2hrtf.max_frequency", pre.MaxFrequency),
-            ("frequency_step_count", "mesh2hrtf.frequency_steps", pre.FrequencyStepCount), ("source_assignment_face_count", "mesh2hrtf.microphone_faces", pre.SourceAssignmentFaceCount),
-            ("mesh_min_edge_length", "mesh_grading.min_edge_length", pre.MeshMinEdgeLength), ("mesh_max_edge_length", "mesh_grading.max_edge_length", pre.MeshMaxEdgeLength),
-            ("mesh_max_error", "mesh_grading.max_error", pre.MeshMaxError), ("mesh_gamma", "mesh_grading.gamma", pre.MeshGamma), ("mesh_gamma_opposite", "mesh_grading.gamma_opposite", pre.MeshGammaOpposite) })
-            Set("preprocessing", key, Numeric(id, text, "preprocessing." + key));
-        foreach (var (key, id, text) in new[] { ("head_radius_scale", "head.radius_scale", pre.HeadRadiusScale), ("head_width_scale", "head.width_scale", pre.HeadWidthScale), ("head_height_scale", "head.height_scale", pre.HeadHeightScale), ("head_taper_percent", "head.taper_percent", pre.HeadTaperPercent), ("torso_width_mm", "torso.width", pre.TorsoWidthMM), ("torso_depth_mm", "torso.depth", pre.TorsoDepthMM), ("torso_height_mm", "torso.height", pre.TorsoHeightMM) })
-            Set("preprocessing", key, Numeric(id, text, "preprocessing." + key));
-        Set("preprocessing", "torso_mode", pre.TorsoMode);
-        Set("preprocessing", "ear_canal_closer_mode", pre.EarCanalCloserMode);
-        Set("preprocessing", "ear_cut_mode", pre.EarCutMode);
-        foreach (var (key, id, text) in new[] { ("ear_cut_clearance_scale", "attachment.clearance", pre.EarCutClearanceScale),
-            ("projected_cut_margin", "attachment.margin", pre.ProjectedCutMargin), ("seam_smoothing_iterations", "attachment.smoothing_passes", pre.SeamSmoothingIterations),
-            ("seam_smoothing_factor", "attachment.smoothing_strength", pre.SeamSmoothingFactor) })
-            Set("preprocessing", key, Numeric(id, text, "preprocessing." + key));
         var acoustic = Acoustic(p);
         foreach (var key in AcousticTorsoSettings.Keys)
         {
             var value = acoustic.Get(key);
-            if (SettingsCatalog.IsNumeric("acoustic_torso." + key)) Set("acoustic_torso", key, Numeric("acoustic_torso." + key, value, "acoustic_torso." + key));
+            if (SettingsCatalog.IsNumeric("acoustic_torso." + key)) Set("acoustic_torso", key, Numeric("acoustic_torso." + key, value));
             else if (key is "apply_shadow" or "normalize_reflection_mix") Set("acoustic_torso", key, bool.Parse(value));
             else Set("acoustic_torso", key, value);
         }
-
         Set("preprocessing", "skip_mesh_grading", false);
         Set("numcalc", "enabled", false);
-        Set("numcalc", "max_instances", Numeric("numcalc.parallel_instances", num.MaxInstances, "numcalc.max_instances"));
-        Set("numcalc", "max_cpu_load", Numeric("numcalc.cpu_limit", num.MaxCpuLoad, "numcalc.max_cpu_load")); Set("numcalc", "adaptive_fmm_length", num.AdaptiveFmmLength);
         Set("postprocessing", "enabled", false); Set("postprocessing", "overwrite", true);
-        Set("postprocessing", "output_sofa_dir", PathValue(post.OutputFolder));
-        Set("postprocessing", "normalize", post.Normalize); Set("postprocessing", "level_offset_db", Numeric("postprocessing.level_offset", post.LevelOffsetDB, "postprocessing.level_offset_db"));
-        Set("postprocessing", "resample_hrirs", post.ResampleHrirs); Set("postprocessing", "sampling_rate", Numeric("postprocessing.sampling_rate", post.SamplingRate, "postprocessing.sampling_rate"));
-        Set("postprocessing", "spatial_upsampling", post.SpatialUpsampling);
-        Set("postprocessing", "spatial_subdivisions", Numeric("postprocessing.spatial_subdivisions", post.SpatialSubdivisions, "postprocessing.spatial_subdivisions"));
-        Set("postprocessing", "spatial_normalize", post.SpatialNormalize);
         return root;
     }
 
@@ -195,70 +216,34 @@ internal static class ProjectDocument
         p.PreservedConfigJSON = root.ToJsonString();
         p.Settings.AcousticTorso = null;
         Acoustic(p);
+        p.Settings.Postprocessing = new PostprocessingSettings();
         string? Text(string section, string key) => root[section]?[key]?.ToString();
-        bool Flag(string section, string key, bool fallback = false) => bool.TryParse(Text(section, key), out var b) ? b : fallback;
-        string S(string section, string key, string fallback) => Text(section, key) ?? fallback;
-        string D(string section, string key) => Text(section, key) ?? SettingsCatalog.Text(section + "." + key);
-        bool B(string section, string key) => Flag(section, key, SettingsCatalog.Flag(section + "." + key));
-        p.LeftEar = S("paths", "left_ear", ""); p.RightEar = S("paths", "right_ear", "");
-        var pre = p.Settings.Preprocessing; var scan = p.Settings.ScanPreparation; var inf = p.Settings.Inference;
+        foreach (var field in Fields)
+        {
+            var (section, key) = Split(field.Config);
+            var saved = Text(section, key);
+            field.Set(p, field.Kind switch
+            {
+                Kind.OptionalPath => saved,
+                Kind.Flag => Flag(bool.TryParse(saved, out var flag) ? flag : SettingsCatalog.Flag(field.Config)),
+                _ => saved ?? SettingsCatalog.Text(field.Config)
+            });
+        }
+        var pre = p.Settings.Preprocessing; var scan = p.Settings.ScanPreparation; var manual = p.Settings.ManualPPM;
         pre.EarDistance = Text("preprocessing", "ear_distance"); pre.EvaluationGrid = Text("paths", "evaluation_grid");
-        pre.MinFrequency = D("preprocessing", "min_frequency"); pre.MaxFrequency = D("preprocessing", "max_frequency");
-        pre.FrequencyStepCount = D("preprocessing", "frequency_step_count"); pre.SourceAssignmentFaceCount = D("preprocessing", "source_assignment_face_count");
-        pre.MeshMinEdgeLength = D("preprocessing", "mesh_min_edge_length"); pre.MeshMaxEdgeLength = D("preprocessing", "mesh_max_edge_length");
-        pre.MeshMaxError = D("preprocessing", "mesh_max_error"); pre.MeshGamma = D("preprocessing", "mesh_gamma");
-        pre.MeshGammaOpposite = D("preprocessing", "mesh_gamma_opposite");
-        pre.HeadRadiusScale = D("preprocessing", "head_radius_scale");
-        pre.HeadWidthScale = D("preprocessing", "head_width_scale");
-        pre.HeadHeightScale = D("preprocessing", "head_height_scale");
-        pre.HeadTaperPercent = D("preprocessing", "head_taper_percent");
-        pre.TorsoMode = S("preprocessing", "torso_mode", "off");
-        pre.EarCanalCloserMode = D("preprocessing", "ear_canal_closer_mode");
-        pre.EarCutMode = D("preprocessing", "ear_cut_mode");
-        pre.EarCutClearanceScale = D("preprocessing", "ear_cut_clearance_scale");
-        pre.ProjectedCutMargin = D("preprocessing", "projected_cut_margin");
-        pre.SeamSmoothingIterations = D("preprocessing", "seam_smoothing_iterations");
-        pre.SeamSmoothingFactor = D("preprocessing", "seam_smoothing_factor");
-        pre.TorsoWidthMM = D("preprocessing", "torso_width_mm");
-        pre.TorsoDepthMM = D("preprocessing", "torso_depth_mm");
-        pre.TorsoHeightMM = D("preprocessing", "torso_height_mm");
-
-        scan.Enabled = Flag("scan_preparation", "enabled"); scan.ScanPath = S("scan_preparation", "scan_path", "");
-        scan.OriginalScanPath = S("scan_preparation", "original_scan_path", scan.ScanPath);
+        scan.OriginalScanPath = Text("scan_preparation", "original_scan_path") ?? scan.ScanPath;
         if (ReadAlignmentOriginal(scan.ScanPath) is string original && File.Exists(original))
             scan.OriginalScanPath = original;
-
-        scan.PrepareLeft = B("scan_preparation", "prepare_left"); scan.PrepareRight = B("scan_preparation", "prepare_right");
-        scan.RotationDegrees = D("scan_preparation", "rotation_degrees"); scan.TargetEdgeMM = D("scan_preparation", "target_edge_mm");
-        scan.LeftMarginMM = D("scan_preparation", "left_margin_mm"); scan.RightMarginMM = D("scan_preparation", "right_margin_mm");
-        scan.SideMinMM = D("scan_preparation", "side_min_mm"); scan.SideMaxMM = D("scan_preparation", "side_max_mm");
-        scan.RequireManualReview = B("scan_preparation", "require_manual_review");
-        scan.IndividualLeftEdit = Text("paths", "edited_left_ear"); scan.IndividualRightEdit = Text("paths", "edited_right_ear");
-        scan.ReviewedLeft = Text("scan_preparation", "reviewed_left"); scan.ReviewedRight = Text("scan_preparation", "reviewed_right");
-        inf.UsePredictionsForPreprocessing = Flag("inference", "use_predictions_for_preprocessing");
-        inf.ModelConfig = S("inference", "model_config_file", inf.ModelConfig); inf.ModelCheckpoint = S("inference", "model_checkpoint", inf.ModelCheckpoint);
-        inf.TargetLeftFolder = S("inference", "target_left_folder", inf.TargetLeftFolder); inf.TargetRightFolder = S("inference", "target_right_folder", inf.TargetRightFolder);
-        inf.PredictionLeftFolder = S("inference", "prediction_left_folder", inf.PredictionLeftFolder); inf.PredictionRightFolder = S("inference", "prediction_right_folder", inf.PredictionRightFolder);
-        var manual = p.Settings.ManualPPM; manual.Enabled = Flag("manual_ppm", "enabled"); manual.TemplateBlend = Text("manual_ppm", "template_blend");
         if (Text("ui", "ear_model_method") is string method) p.Settings.SelectEarModel(method);
         foreach (var side in new[] { "left", "right" })
         {
             var mesh = Text("manual_ppm", side + "_mesh");
             if (mesh != null)
             {
-                var fit = new ManualFit { Mesh = mesh, Parameters = S("manual_ppm", side + "_parameters", ""), Blend = S("manual_ppm", side + "_blend", ""),
-                    Source = S("manual_ppm", side + "_source", ""), SourceIdentity = S("manual_ppm", side + "_source_identity", "") };
+                var fit = new ManualFit { Mesh = mesh, Parameters = Text("manual_ppm", side + "_parameters") ?? "", Blend = Text("manual_ppm", side + "_blend") ?? "",
+                    Source = Text("manual_ppm", side + "_source") ?? "", SourceIdentity = Text("manual_ppm", side + "_source_identity") ?? "" };
                 if (side == "left") manual.Left = fit; else manual.Right = fit;
             }
         }
-        var post = p.Settings.Postprocessing = new PostprocessingSettings();
-        post.OutputFolder = Text("postprocessing", "output_sofa_dir"); post.Normalize = B("postprocessing", "normalize");
-        post.LevelOffsetDB = D("postprocessing", "level_offset_db"); post.ResampleHrirs = B("postprocessing", "resample_hrirs");
-        post.SamplingRate = D("postprocessing", "sampling_rate");
-        post.SpatialUpsampling = B("postprocessing", "spatial_upsampling");
-        post.SpatialSubdivisions = D("postprocessing", "spatial_subdivisions");
-        post.SpatialNormalize = B("postprocessing", "spatial_normalize");
-        p.Settings.NumCalc.MaxInstances = D("numcalc", "max_instances"); p.Settings.NumCalc.MaxCpuLoad = D("numcalc", "max_cpu_load");
-        p.Settings.NumCalc.AdaptiveFmmLength = B("numcalc", "adaptive_fmm_length");
     }
 }

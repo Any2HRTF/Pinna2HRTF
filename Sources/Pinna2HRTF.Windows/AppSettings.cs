@@ -89,43 +89,20 @@ internal sealed class WorkflowPreferences
     public int SeamSmoothingIterations { get; set; } = SettingsCatalog.Whole("preprocessing.seam_smoothing_iterations");
     public double SeamSmoothingFactor { get; set; } = SettingsCatalog.Decimal("preprocessing.seam_smoothing_factor");
 
+    internal static readonly JsonSerializerOptions SnakeCase = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+
     public Dictionary<string, string> FormValues()
     {
-        static string Number(double value) => value.ToString("R", CultureInfo.InvariantCulture);
-        static string Whole(int value) => value.ToString(CultureInfo.InvariantCulture);
-        var values = new Dictionary<string, string>()
+        var stored = JsonSerializer.SerializeToNode(this, SnakeCase)!.AsObject();
+        var values = new Dictionary<string, string> { ["scan.enabled"] = "true" };
+        foreach (var (id, config) in SettingsCatalog.RuleKeys)
         {
-            ["scan.enabled"] = "true", ["scan.prepare_left"] = PrepareLeft ? "true" : "false", ["scan.prepare_right"] = PrepareRight ? "true" : "false",
-            ["scan.target_edge"] = Number(TargetEdgeMm), ["scan.left_margin"] = Number(LeftMarginMm), ["scan.right_margin"] = Number(RightMarginMm),
-            ["scan.side_min"] = Number(SideMinMm), ["scan.side_max"] = Number(SideMaxMm),
-            ["mesh2hrtf.microphone_faces"] = Whole(SourceAssignmentFaceCount),
-            ["mesh_grading.min_edge_length"] = Number(MeshMinEdgeLength), ["mesh_grading.max_edge_length"] = Number(MeshMaxEdgeLength),
-            ["mesh_grading.max_error"] = Number(MeshMaxError), ["mesh_grading.gamma"] = Number(MeshGamma), ["mesh_grading.gamma_opposite"] = Number(MeshGammaOpposite),
-            ["postprocessing.level_offset"] = Number(LevelOffsetDb), ["postprocessing.sampling_rate"] = Whole(SamplingRate),
-            ["postprocessing.spatial_subdivisions"] = Whole(SpatialSubdivisions),
-            ["postprocessing.normalize"] = Normalize ? "true" : "false",
-            ["postprocessing.resample_hrirs"] = ResampleHrirs ? "true" : "false",
-            ["postprocessing.spatial_upsampling"] = SpatialUpsampling ? "true" : "false",
-            ["head.radius_scale"] = Number(HeadRadiusScale),
-            ["head.width_scale"] = Number(HeadWidthScale),
-            ["head.height_scale"] = Number(HeadHeightScale),
-            ["head.taper_percent"] = Number(HeadTaperPercent),
-            ["torso.mode"] = TorsoMode,
-            ["ear.canal_closure"] = EarCanalCloserMode, ["attachment.cut_mode"] = EarCutMode,
-            ["attachment.clearance"] = Number(EarCutClearanceScale), ["attachment.margin"] = Number(ProjectedCutMargin),
-            ["attachment.smoothing_passes"] = Whole(SeamSmoothingIterations), ["attachment.smoothing_strength"] = Number(SeamSmoothingFactor),
-            ["torso.width"] = Number(TorsoWidthMM),
-            ["torso.depth"] = Number(TorsoDepthMM),
-            ["torso.height"] = Number(TorsoHeightMM),
-
-        };
-        var acoustic = JsonSerializer.SerializeToNode(AcousticTorso, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })!.AsObject();
-        foreach (var value in acoustic) values["acoustic_torso." + value.Key] = value.Value?.ToString().ToLowerInvariant() ?? "";
+            var parts = config.Split('.', 2);
+            var value = parts[0] == "acoustic_torso" ? stored["acoustic_torso"]?[parts[1]] : parts[0] == "ui" ? null : stored[parts[1]];
+            if (value != null) values.TryAdd(id, value.ToString());
+        }
         return values;
     }
-
-    public bool Valid() => SettingsCatalog.Issues(FormValues(), null).Count == 0
-        && EarModelMethod is "none" or "manual" or "mesh2ppm" && !string.IsNullOrEmpty(InferenceModel);
 }
 
 public partial class MainWindow
@@ -159,21 +136,22 @@ public partial class MainWindow
         return new ToolScope(operationTools, previous);
     }
 
-    void LoadAppPreferences()
+    async Task LoadAppPreferencesAsync()
     {
         if (!File.Exists(AppPreferencesPath)) return;
         try
         {
             var value = JsonSerializer.Deserialize<AppPreferences>(File.ReadAllText(AppPreferencesPath)) ?? throw new IOException("Empty settings.");
-            if (value.Version != 1 || value.Workflow == null || value.Workflow.AcousticTorso == null || SettingsCatalog.Issues(value.FormValues(), null).Count > 0 ||
+            if (value.Version != 1 || value.Workflow == null || value.Workflow.AcousticTorso == null ||
                 !Enum.IsDefined(value.InputHandling) || value.ProjectDirectory == null || value.EvaluationGrid == null ||
                 value.NumCalc == null || value.MeshGrading == null || value.Python == null || value.Uv == null || value.ExternalDirectory == null ||
-                value.Mesh2Hrtf == null || value.Workflow == null || !value.Workflow.Valid() ||
-                !File.Exists(Path.Combine(packageRoot, "HRTFCalculation", "Inference", "resources", value.Workflow.InferenceModel + ".yaml")))
+                value.Mesh2Hrtf == null || value.Workflow.EarModelMethod is not ("none" or "manual" or "mesh2ppm") || string.IsNullOrEmpty(value.Workflow.InferenceModel) ||
+                !File.Exists(Path.Combine(packageRoot, "HRTFCalculation", "Inference", "resources", value.Workflow.InferenceModel + ".yaml")) ||
+                (await RequestPythonAsync("project", new { action = "check", form_values = value.FormValues() })).GetProperty("issues").GetArrayLength() > 0)
                 throw new IOException("Invalid settings values or unsupported version.");
             appPreferences = value;
         }
-        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException or KeyNotFoundException or OperationCanceledException)
         {
             preferencesLoadError = "App settings could not be read. Defaults are active. " + error.Message;
         }
@@ -231,7 +209,7 @@ public partial class MainWindow
                 minimum_frequency = preferences.MinimumFrequency, maximum_frequency = preferences.MaximumFrequency,
                 frequency_steps = preferences.FrequencySteps, max_instances = preferences.MaxInstances,
                 max_cpu_load = preferences.MaxCpuLoad, evaluation_grid = preferences.EvaluationGrid,
-                workflow = JsonSerializer.SerializeToNode(preferences.Workflow, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower })
+                workflow = JsonSerializer.SerializeToNode(preferences.Workflow, WorkflowPreferences.SnakeCase)
             }
         });
 
@@ -554,8 +532,6 @@ public partial class MainWindow
         SaveAppPreferences();
     }
 
-    static readonly JsonSerializerOptions SnakeCase = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-
     static JsonObject DefaultsPayload(AppPreferences preferences) => new()
     {
         ["project_directory"] = preferences.ProjectDirectory,
@@ -563,7 +539,7 @@ public partial class MainWindow
         ["evaluation_grid"] = preferences.EvaluationGrid,
         ["minimum_frequency"] = preferences.MinimumFrequency, ["maximum_frequency"] = preferences.MaximumFrequency,
         ["frequency_steps"] = preferences.FrequencySteps, ["max_instances"] = preferences.MaxInstances, ["max_cpu_load"] = preferences.MaxCpuLoad,
-        ["workflow"] = JsonSerializer.SerializeToNode(preferences.Workflow, SnakeCase)
+        ["workflow"] = JsonSerializer.SerializeToNode(preferences.Workflow, WorkflowPreferences.SnakeCase)
     };
 
     static AppPreferences PreferencesFromDefaults(JsonObject values) => new()
@@ -573,7 +549,7 @@ public partial class MainWindow
         EvaluationGrid = (string)values["evaluation_grid"]!,
         MinimumFrequency = (int)values["minimum_frequency"]!, MaximumFrequency = (int)values["maximum_frequency"]!,
         FrequencySteps = (int)values["frequency_steps"]!, MaxInstances = (int)values["max_instances"]!, MaxCpuLoad = (int)values["max_cpu_load"]!,
-        Workflow = values["workflow"]!.Deserialize<WorkflowPreferences>(SnakeCase)!
+        Workflow = values["workflow"]!.Deserialize<WorkflowPreferences>(WorkflowPreferences.SnakeCase)!
     };
 
     async Task SaveDefaultsFileAsync()
@@ -689,12 +665,17 @@ public partial class MainWindow
     {
         var box = new TextBox { Text = read().ToString("G", CultureInfo.CurrentCulture), Width = 144 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, title);
-        void Commit()
+        async void Commit()
         {
             var values = appPreferences.FormValues();
             var valid = parse(box.Text, out var value);
             values[id] = valid ? invariant(value) : box.Text;
-            if (SettingsCatalog.Check(values, id) is string message) { box.Description = message; return; }
+            try
+            {
+                if ((await FieldMessagesAsync(values)).TryGetValue(id, out var message) || !valid) { box.Description = message ?? "Enter a number."; return; }
+            }
+            catch (Exception error) when (error is IOException or JsonException or KeyNotFoundException or InvalidOperationException or OperationCanceledException)
+            { box.Description = error.Message; return; }
             write(value); SaveAppPreferences(); box.Description = null;
         }
         box.LostFocus += (_, _) => Commit();

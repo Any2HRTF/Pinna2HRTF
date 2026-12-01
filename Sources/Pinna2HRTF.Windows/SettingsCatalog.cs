@@ -23,12 +23,12 @@ internal static class SettingsCatalog
     static JsonObject Rules => rules ?? new JsonObject();
     static JsonObject Defaults => defaults ?? new JsonObject();
 
-    internal static string RuleId(string id) => id == "scan_preparation.scan_path" ? "scan.path"
-        : id.StartsWith("scan_preparation.", StringComparison.Ordinal) ? "scan." + id["scan_preparation.".Length..] : id;
-
     static IEnumerable<JsonObject> Fields => (Rules["fields"] as JsonArray ?? new JsonArray()).OfType<JsonObject>();
-    static IEnumerable<JsonObject> Relations => (Rules["relations"] as JsonArray ?? new JsonArray()).OfType<JsonObject>();
-    static JsonObject? Field(string id) => Fields.FirstOrDefault(rule => (string?)rule["id"] == RuleId(id));
+    static IEnumerable<JsonObject> Switches => (Rules["switches"] as JsonArray ?? new JsonArray()).OfType<JsonObject>();
+    static JsonObject? Field(string id) => Fields.FirstOrDefault(rule => (string?)rule["id"] == id);
+
+    internal static IEnumerable<(string Id, string Config)> RuleKeys =>
+        Fields.Concat(Switches).Select(rule => ((string)rule["id"]!, (string)rule["config"]!));
 
     internal static string Text(string key)
     {
@@ -47,16 +47,6 @@ internal static class SettingsCatalog
         double.TryParse(Text(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : 0;
     internal static int Whole(string key) =>
         int.TryParse(Text(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
-
-    internal static string? Check(IReadOnlyDictionary<string, string> values, string id)
-    {
-        id = RuleId(id);
-        if (values.TryGetValue(id, out var text) && FieldMessage(id, text) is string message) return message;
-        var related = Relations.Where(relation => (string?)relation["id"] == id || (string?)relation["other"] == id ||
-                (relation["fields"] as JsonArray)?.Any(field => (string?)field == id) == true)
-            .Select(relation => (string)relation["id"]!).ToHashSet();
-        return Issues(values, null).Where(issue => related.Contains(issue.Id)).Select(issue => issue.Message).FirstOrDefault();
-    }
 
     internal static bool AffectsStage(string id, string stage) => (Field(id)?["stages"] as JsonArray)?.Any(value => (string?)value == stage) == true;
 
@@ -87,38 +77,6 @@ internal static class SettingsCatalog
         return null;
     }
 
-    internal static string? FieldMessage(string id, string text) => Field(id) is JsonObject rule ? Message(rule, text) : null;
-
-    internal static List<(string Id, string Message)> Issues(IReadOnlyDictionary<string, string> values, string? stage)
-    {
-        bool Active(JsonObject rule) => (string?)rule["when"] is not string condition ||
-            values.TryGetValue(condition, out var flag) && flag.Equals("true", StringComparison.OrdinalIgnoreCase);
-        bool InStage(JsonObject rule) => stage == null || (rule["stages"] as JsonArray ?? new JsonArray()).Any(item => (string?)item == stage);
-        var found = new List<(string Id, string Message, bool Included)>();
-        foreach (var rule in Fields.Where(Active))
-            if (values.TryGetValue((string)rule["id"]!, out var text) && Message(rule, text) is string message)
-                found.Add(((string)rule["id"]!, message, InStage(rule)));
-        var invalid = found.Select(issue => issue.Id).ToHashSet();
-        foreach (var relation in Relations.Where(Active))
-        {
-            var id = (string)relation["id"]!;
-            var message = (string)relation["message"]!;
-            if ((string?)relation["kind"] == "any")
-            {
-                var fields = (relation["fields"] as JsonArray ?? new JsonArray()).Select(item => (string?)item ?? "");
-                if (!fields.Any(field => values.TryGetValue(field, out var flag) && flag.Equals("true", StringComparison.OrdinalIgnoreCase)))
-                    found.Add((id, message, InStage(relation)));
-                continue;
-            }
-            var other = (string?)relation["other"];
-            if (other == null || invalid.Contains(id) || invalid.Contains(other) || Field(id)?["kind"] is not JsonNode kindNode) continue;
-            var kind = (string)kindNode!;
-            if (!values.TryGetValue(id, out var valueText) || !values.TryGetValue(other, out var boundText)) continue;
-            if (Number(valueText, kind) is not double value || Number(boundText, kind) is not double bound) continue;
-            var relationKind = (string?)relation["kind"];
-            if (relationKind == "greater" && value <= bound || relationKind == "at_least" && value < bound)
-                found.Add((id, message, InStage(relation)));
-        }
-        return found.Where(issue => issue.Included).Select(issue => (issue.Id, issue.Message)).ToList();
-    }
+    internal static string? ConfigMessage(string config, string text) =>
+        Fields.FirstOrDefault(rule => (string?)rule["config"] == config) is JsonObject rule ? Message(rule, text) : null;
 }

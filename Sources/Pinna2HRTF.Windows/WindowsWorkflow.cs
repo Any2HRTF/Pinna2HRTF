@@ -91,7 +91,7 @@ public partial class MainWindow
         AddPathSetting(workflowEarInputs, "Left ear (optional)", "project.left_ear", leftEarBox, BrowseLeftEarClicked);
         AddPathSetting(workflowEarInputs, "Right ear (optional)", "project.right_ear", rightEarBox, BrowseRightEarClicked);
         workflowEarInputs.Children.Add(WorkflowText("Choose at least one ear.")); preparation.Children.Add(workflowEarInputs);
-        AddPathSetting(workflowScanInputs, "Full-head scan", "scan_preparation.scan_path", scanPathBox, BrowseScanClicked);
+        AddPathSetting(workflowScanInputs, "Full-head scan", "scan.path", scanPathBox, BrowseScanClicked);
         preparation.Children.Add(workflowScanInputs);
         workflowSource.SelectionChanged += async (_, _) => {
             if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id)) return;
@@ -141,11 +141,11 @@ public partial class MainWindow
         workflowPreparation.Children.Add(WorkflowText("Use an aligned scan, or align it here before preparing ears."));
         workflowPreparation.Children.Add(requireReviewBox);
         AddExpander(workflowPreparation, "Ear cropping & remeshing", [
-            AddSettingPanel("Target edge length (mm)", "scan_preparation.target_edge", targetEdgeBox),
-            AddSettingPanel("Left crop margin (mm)", "scan_preparation.left_margin", leftMarginBox),
-            AddSettingPanel("Right crop margin (mm)", "scan_preparation.right_margin", rightMarginBox),
-            AddSettingPanel("Inner crop limit (mm)", "scan_preparation.side_min", sideMinBox),
-            AddSettingPanel("Outer crop limit (mm)", "scan_preparation.side_max", sideMaxBox), WorkflowText("Use an aligned scan in mm. A saved, current ear edit is used automatically.")]);
+            AddSettingPanel("Target edge length (mm)", "scan.target_edge", targetEdgeBox),
+            AddSettingPanel("Left crop margin (mm)", "scan.left_margin", leftMarginBox),
+            AddSettingPanel("Right crop margin (mm)", "scan.right_margin", rightMarginBox),
+            AddSettingPanel("Inner crop limit (mm)", "scan.side_min", sideMinBox),
+            AddSettingPanel("Outer crop limit (mm)", "scan.side_max", sideMaxBox), WorkflowText("Use an aligned scan in mm. A saved, current ear edit is used automatically.")]);
         requireReviewBox.Click += (_, _) => { if (!loading && selectedProject is { } p) { p.Settings.ScanPreparation.RequireManualReview = requireReviewBox.IsChecked == true; Persist(); RefreshPipelineStatus(); } };
         prepare.Children.Add(WorkflowDivider());
         prepare.Children.Add(WorkflowGroupHeading("Ears"));
@@ -456,9 +456,8 @@ public partial class MainWindow
             };
             foreach (var (page, prefixes) in new[] { (HeadPage, new[] { "head.", "attachment." }), (TorsoPage, new[] { "torso.", "acoustic_torso." }) }) {
                 if (p == null || sides.Length == 0) { workflowStates[page].Text = "Awaiting preparation"; continue; }
-                var values = ProjectDocument.FormValues(p);
-                var invalid = values.Keys.Any(id => (prefixes.Any(prefix => id.StartsWith(prefix, StringComparison.Ordinal)) ||
-                    page == HeadPage && id == "mesh2hrtf.ear_distance") && SettingsCatalog.Check(values, id) != null);
+                var invalid = status?.IssueIds.Any(id => prefixes.Any(prefix => id.StartsWith(prefix, StringComparison.Ordinal)) ||
+                    page == HeadPage && id == "mesh2hrtf.ear_distance") == true;
                 workflowStates[page].Text = invalid ? "Needs input" : "Complete";
             }
             for (var index = 0; index < workflowStates.Length; index++) {

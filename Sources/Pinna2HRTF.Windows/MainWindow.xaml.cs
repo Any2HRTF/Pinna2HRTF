@@ -315,8 +315,10 @@ public partial class MainWindow : Window
         AddAcousticTextSettings(textSettings);
         BuildInterface();
         LoadSettingHelp();
-        LoadAppPreferences();
+        await LoadAppPreferencesAsync();
         LoadRegistry();
+        registryNeedsPersist = await UseBundledModelsAsync();
+        if (shutdownCleanupDone) return;
         LoadProjectLogs();
         if (preferencesLoadError != null) AppendLog(preferencesLoadError);
         InitializeNotifications();
@@ -1117,7 +1119,7 @@ public partial class MainWindow : Window
             },
             Width = 20, Height = 20,
             Padding = new Thickness(0), Margin = new Thickness(4, 0, 0, 0),
-            Tag = SettingsCatalog.RuleId(id), Background = new SolidColorBrush(Colors.Transparent),
+            Tag = id, Background = new SolidColorBrush(Colors.Transparent),
             BorderThickness = new Thickness(0), Foreground = mutedTextBrush,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center
@@ -1223,7 +1225,7 @@ public partial class MainWindow : Window
     {
         if (id.StartsWith("acoustic_torso.", StringComparison.Ordinal))
             return SettingsCatalog.AffectsStage(id, "preprocessing") ? Stage.Preprocessing : Stage.Postprocessing;
-        if (id.StartsWith("scan_preparation.")) return Stage.ScanPreparation;
+        if (id.StartsWith("scan.", StringComparison.Ordinal)) return Stage.ScanPreparation;
         if (id == "project.use_bezierppm" || id.StartsWith("inference.", StringComparison.OrdinalIgnoreCase)) return Stage.Inference;
         if (id.StartsWith("mesh2hrtf.", StringComparison.OrdinalIgnoreCase) || id.StartsWith("mesh_grading.", StringComparison.OrdinalIgnoreCase) ||
             (id.StartsWith("head.", StringComparison.OrdinalIgnoreCase) || id.StartsWith("torso.", StringComparison.OrdinalIgnoreCase) ||
@@ -1241,11 +1243,11 @@ public partial class MainWindow : Window
     {
         ["project.use_bezierppm"] = new(usePredictionsBox, p => p.Settings.Inference.UsePredictionsForPreprocessing,
             (p, value) => p.Settings.Inference.UsePredictionsForPreprocessing = value),
-        ["scan_preparation.enabled"] = new(scanPreparationEnabledBox, p => p.Settings.ScanPreparation.Enabled,
+        ["scan.enabled"] = new(scanPreparationEnabledBox, p => p.Settings.ScanPreparation.Enabled,
             (p, value) => p.Settings.ScanPreparation.Enabled = value),
-        ["scan_preparation.prepare_left"] = new(prepareLeftEarBox, p => p.Settings.ScanPreparation.PrepareLeft,
+        ["scan.prepare_left"] = new(prepareLeftEarBox, p => p.Settings.ScanPreparation.PrepareLeft,
             (p, value) => p.Settings.ScanPreparation.PrepareLeft = value),
-        ["scan_preparation.prepare_right"] = new(prepareRightEarBox, p => p.Settings.ScanPreparation.PrepareRight,
+        ["scan.prepare_right"] = new(prepareRightEarBox, p => p.Settings.ScanPreparation.PrepareRight,
             (p, value) => p.Settings.ScanPreparation.PrepareRight = value),
         ["numcalc.adaptive_fmm"] = new(adaptiveFmmLengthBox, p => p.Settings.NumCalc.AdaptiveFmmLength,
             (p, value) => p.Settings.NumCalc.AdaptiveFmmLength = value),
@@ -1820,13 +1822,12 @@ public partial class MainWindow : Window
     {
         var path = Path.Combine(project.SaveLocation, "Project Settings.yaml");
         if (!File.Exists(path)) { project.SettingsRevision = null; return; }
-        var result = await RequestPythonAsync("project", new { action = "load", path, folder = project.SaveLocation });
+        var result = await RequestPythonAsync("project", new { action = "load", path, folder = project.SaveLocation, as_saved = true });
         if (result.TryGetProperty("warnings", out var notices))
             foreach (var notice in notices.EnumerateArray()) AppendLog(notice.GetString(), project.Id);
         var root = System.Text.Json.Nodes.JsonNode.Parse(result.GetProperty("config").GetRawText())!.AsObject();
         ProjectDocument.Restore(project, root);
         project.SettingsRevision = result.TryGetProperty("revision", out var revision) ? revision.GetString() : null;
-        NormalizeInferenceModelPaths(project);
         project.Settings.Preprocessing.SourcePositionInputLeft = null;
         project.Settings.Preprocessing.SourcePositionInputRight = null;
         if (root["preprocessing"]?["source_position_input_left"] is null && root["preprocessing"]?["source_position_input_right"] is null) return;
@@ -3497,33 +3498,29 @@ public partial class MainWindow : Window
         foreach (var project in projects)
             if (project.FolderId is Guid id && !folderIds.Contains(id)) project.FolderId = null;
         if (projects.Count == 0) { initialProject = NewProject(1); projects.Add(initialProject); }
-        registryNeedsPersist = false;
-        foreach (var project in projects) registryNeedsPersist |= NormalizeInferenceModelPaths(project);
         selectedProject = projects.FirstOrDefault(x => x.Id == registry.SelectedProjectID) ?? projects.FirstOrDefault();
     }
 
-    bool NormalizeInferenceModelPaths(ProjectRecord project)
+    async Task<bool> UseBundledModelsAsync()
     {
-        var resources = Path.Combine(packageRoot, "HRTFCalculation", "Inference", "resources");
-        if (!Directory.Exists(resources)) return false;
-        var changed = false;
-        var modelName = ModelName(project.Settings.Inference.ModelConfig);
-        if (string.IsNullOrWhiteSpace(modelName)) modelName = ModelName(SettingsCatalog.Text("inference.model_config_file"));
-        var config = Path.Combine(resources, modelName + ".yaml");
-        if (File.Exists(config) && !File.Exists(project.Settings.Inference.ModelConfig))
+        var records = projects.ToArray();
+        JsonElement reply;
+        try
         {
-            project.Settings.Inference.ModelConfig = config;
-            changed = true;
+            reply = await RequestPythonAsync("project", new { action = "models", models = records.Select(project => new {
+                model_config_file = project.Settings.Inference.ModelConfig, model_checkpoint = project.Settings.Inference.ModelCheckpoint }).ToArray() });
         }
-        var checkpointName = Path.GetFileNameWithoutExtension(project.Settings.Inference.ModelCheckpoint);
-        if (checkpointName.EndsWith(".coreml", StringComparison.OrdinalIgnoreCase))
-            checkpointName = checkpointName[..^".coreml".Length];
-        if (string.IsNullOrWhiteSpace(checkpointName)) checkpointName = modelName;
-        var checkpoint = Path.Combine(resources, checkpointName + ".pth");
-        if (File.Exists(checkpoint) && !File.Exists(project.Settings.Inference.ModelCheckpoint))
+        catch (Exception error) when (error is IOException or JsonException or OperationCanceledException) { return false; }
+        var models = reply.GetProperty("models").EnumerateArray().ToArray();
+        if (models.Length != records.Length) return false;
+        var changed = false;
+        foreach (var (project, model) in records.Zip(models))
         {
-            project.Settings.Inference.ModelCheckpoint = checkpoint;
-            changed = true;
+            var inference = project.Settings.Inference;
+            if (model.TryGetProperty("model_config_file", out var config) && config.GetString() is string configPath && configPath != inference.ModelConfig)
+            { inference.ModelConfig = configPath; changed = true; }
+            if (model.TryGetProperty("model_checkpoint", out var checkpoint) && checkpoint.GetString() is string checkpointPath && checkpointPath != inference.ModelCheckpoint)
+            { inference.ModelCheckpoint = checkpointPath; changed = true; }
         }
         return changed;
     }

@@ -105,14 +105,14 @@ public partial class MainWindow
         var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
         void Message(string text) { if (!Current()) return; headPreviewPending = false; ShowPreviewLoading(null); viewerPlaceholder.Text = text; viewerPlaceholder.Visibility = Visibility.Visible; }
         if (left == null && right == null) { Message("Choose an ear mesh to preview the head."); return; }
-        var values = ProjectDocument.FormValues(project);
-        var invalid = values.Keys.Where(id => (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal)) || id == "mesh2hrtf.ear_distance")
-            .Select(id => SettingsCatalog.Check(values, id)).FirstOrDefault(message => message != null);
-        if (invalid != null) { Message(invalid); return; }
         var folder = Path.Combine(Path.GetDirectoryName(HeadPreviewPath(project))!, Guid.NewGuid().ToString("N"));
         ShowPreviewLoading("Updating head preview…");
         try
         {
+            var invalid = (await FieldMessagesAsync(ProjectDocument.FormValues(project)))
+                .Where(pair => pair.Key.StartsWith("head.", StringComparison.Ordinal) || pair.Key.StartsWith("torso.", StringComparison.Ordinal) || pair.Key == "mesh2hrtf.ear_distance")
+                .Select(pair => pair.Value).FirstOrDefault();
+            if (invalid != null) { Message(invalid); return; }
             var preprocessing = ProjectDocument.Build(project, currentEnvironment)["preprocessing"];
             var reply = await RequestPythonAsync("project", new { action = "head-preview", left, right, preprocessing, folder });
             if (!Current()) return;
