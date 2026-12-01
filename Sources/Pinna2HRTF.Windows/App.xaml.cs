@@ -12,7 +12,14 @@ public partial class App : Application
     Window? window;
     private AppInstance? keyInstance;
     private string instanceKey = "";
+    // The -MacImitation review build installs side by side with the normal build, so it keeps its own data and instance key.
+#if PINNA_MAC_LAYOUT
     private const string InstanceKeyBase = "Pinna2HRTF.MacImitation.Instance";
+    internal const string AppDataFolder = "Pinna2HRTF-v2-review-macimitation";
+#else
+    private const string InstanceKeyBase = "Pinna2HRTF.Instance";
+    internal const string AppDataFolder = "Pinna2HRTF-v2-review";
+#endif
     private bool closedCleanupCompleted;
 
     [DllImport("user32.dll")]
@@ -39,7 +46,7 @@ public partial class App : Application
         {
             try
             {
-                var profile = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Pinna2HRTF-v2-review-macimitation");
+                var profile = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), App.AppDataFolder);
                 Directory.CreateDirectory(profile);
                 File.WriteAllText(Path.Combine(profile,"startup-error.log"), error.Exception.ToString() + "\n" + error.Message);
             }

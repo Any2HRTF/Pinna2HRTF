@@ -19,6 +19,11 @@
     <FileVersion>2.0.0.0</FileVersion>
     <ApplicationIcon>Resources\app_icon.ico</ApplicationIcon>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MacImitation)' == 'true'">
+    <DefineConstants>$(DefineConstants);PINNA_MAC_LAYOUT</DefineConstants>
+    <Version>2.0.0-beta</Version>
+    <InformationalVersion>2.0 beta</InformationalVersion>
+  </PropertyGroup>
   <ItemGroup>
     <Resource Include="Resources\app_icon.ico" />
     <None Include="Resources\app_icon.ico" Link="app_icon.ico" CopyToOutputDirectory="PreserveNewest" />
