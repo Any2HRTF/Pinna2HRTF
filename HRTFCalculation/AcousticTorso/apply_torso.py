@@ -148,7 +148,6 @@ def add_torso_reflection_to_sofa(
     *,
     g_t: float = 1 / 3,
     max_angular_distance_deg: float | None = None,
-    missing_policy: str = "error",
     delay_model: str = "algazi",
     model_source_distance_m: float = 100.0,
     apply_shadow: bool = True,
@@ -177,8 +176,6 @@ def add_torso_reflection_to_sofa(
             and (not np.isfinite(max_angular_distance_deg)
                  or not 0 < max_angular_distance_deg <= 180)):
         raise ValueError("max_angular_distance_deg must be in (0, 180]")
-    if missing_policy not in ("error", "skip"):
-        raise ValueError("missing_policy must be 'error' or 'skip'")
     if delay_model not in ("algazi", "reijniers"):
         raise ValueError("delay_model must be 'algazi' or 'reijniers'")
 
@@ -325,13 +322,13 @@ def add_torso_reflection_to_sofa(
                         "correction; embed delays in Data.IR before use")
                 maximum_shift = max(maximum_shift, shift)
                 tasks.append((measurement, receiver, int(index), shift))
-        if missing and missing_policy == "error":
+        if missing:
             examples = ", ".join(f"M={m}, R={r}, gap={gap:.1f}°"
                                  for m, r, gap in missing[:5])
             raise ValueError(
                 f"No reflected-direction HRIR within {max_angular_distance_deg:g}° "
                 f"for {len(missing)} source/ear pairs ({examples}). "
-                "Use a full-sphere input or explicitly set missing_policy='skip'.")
+                "Prepare an augmented grid with coverage for all reflection directions.")
 
         shadow_tail = (int(np.ceil(12 * (2 * ALG.b / C) * fs))
                        if shadow_tasks else 0)
@@ -369,7 +366,6 @@ def add_torso_reflection_to_sofa(
             f"target positions {len(target_indices)} of {m_count} "
             f"(augmented_grid={augmented_grid}), "
             f"lookup angular limit {max_angular_distance_deg:.6g} deg, "
-            f"missing coverage {len(missing)} (policy={missing_policy}). "
             "Data.Delay preserved unchanged.")
         with tempfile.NamedTemporaryFile(prefix=output_path.stem + ".",
                                          suffix=".sofa", dir=output_path.parent,

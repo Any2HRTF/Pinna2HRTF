@@ -234,12 +234,17 @@ class AcousticTorsoConfig(BaseModel):
 
     gain: float = Field(default=1 / 3, ge=0, allow_inf_nan=False)
     max_angular_gap_deg: float = Field(default=12.0, gt=0, lt=90, allow_inf_nan=False)
-    symmetry: Literal["auto", "require", "off"] = "auto"
-    missing_policy: Literal["error", "skip"] = "error"
     delay_model: Literal["algazi", "reijniers"] = "algazi"
     model_source_distance_m: float = Field(default=100.0, gt=0, allow_inf_nan=False)
     apply_shadow: bool = True
     normalize_reflection_mix: bool = True
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_retired(cls, data):
+        if isinstance(data, dict):
+            return {key: value for key, value in data.items() if key not in RETIRED_SETTINGS["acoustic_torso"]}
+        return data
 
 
 class UIConfig(BaseModel):
@@ -256,7 +261,7 @@ class UIConfig(BaseModel):
 RETIRED_SETTINGS = {
     "preprocessing": ("head_adaptive_ovalness", "head_ovalness_strength", "head_min_width_scale", "head_max_height_scale", "head_y_deformation"),
     "postprocessing": ("matlab_executable", "amt_path"),
-    "acoustic_torso": ("interpolation", "min_source_elevation_deg"),
+    "acoustic_torso": ("interpolation", "min_source_elevation_deg", "symmetry", "missing_policy"),
 }
 
 

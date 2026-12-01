@@ -32,11 +32,8 @@ struct AcousticTorsoControls: View {
         Divider()
         choice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers", "reijniers")])
         if settings.text("delay_model") == "reijniers" { number("Model source distance (m)", "model_source_distance_m") }
-        DisclosureGroup("Advanced acoustic options") {
-            number("Maximum angular gap (°)", "max_angular_gap_deg")
-            choice("Grid symmetry", "symmetry", [("Automatic", "auto"), ("Require symmetry", "require"), ("Off", "off")])
-            choice("Missing reflection coverage", "missing_policy", [("Stop export", "error"), ("Skip uncovered directions", "skip")])
-        }
+        Divider()
+        number("Maximum angular gap (°)", "max_angular_gap_deg")
     }
 }
 

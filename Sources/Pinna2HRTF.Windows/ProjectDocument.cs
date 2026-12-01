@@ -53,10 +53,8 @@ internal static class ProjectDocument
             ["attachment.smoothing_passes"] = pre.SeamSmoothingIterations, ["attachment.smoothing_strength"] = pre.SeamSmoothingFactor,
             ["acoustic_torso.gain"] = Acoustic(p).Get("gain"),
             ["acoustic_torso.max_angular_gap_deg"] = Acoustic(p).Get("max_angular_gap_deg"),
-            ["acoustic_torso.symmetry"] = Acoustic(p).Get("symmetry"),
             ["acoustic_torso.delay_model"] = Acoustic(p).Get("delay_model"),
             ["acoustic_torso.model_source_distance_m"] = Acoustic(p).Get("model_source_distance_m"),
-            ["acoustic_torso.missing_policy"] = Acoustic(p).Get("missing_policy"),
             ["acoustic_torso.apply_shadow"] = Acoustic(p).Get("apply_shadow"),
             ["acoustic_torso.normalize_reflection_mix"] = Acoustic(p).Get("normalize_reflection_mix"),
 

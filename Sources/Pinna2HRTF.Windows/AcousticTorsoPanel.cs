@@ -9,20 +9,16 @@ internal sealed class AcousticTorsoSettings
 {
     public string Gain { get; set; } = SettingsCatalog.Text("acoustic_torso.gain");
     public string MaxAngularGapDeg { get; set; } = SettingsCatalog.Text("acoustic_torso.max_angular_gap_deg");
-    public string Symmetry { get; set; } = SettingsCatalog.Text("acoustic_torso.symmetry");
     public string DelayModel { get; set; } = SettingsCatalog.Text("acoustic_torso.delay_model");
     public string ModelSourceDistanceM { get; set; } = SettingsCatalog.Text("acoustic_torso.model_source_distance_m");
-    public string MissingPolicy { get; set; } = SettingsCatalog.Text("acoustic_torso.missing_policy");
     public bool ApplyShadow { get; set; } = SettingsCatalog.Flag("acoustic_torso.apply_shadow");
     public bool NormalizeReflectionMix { get; set; } = SettingsCatalog.Flag("acoustic_torso.normalize_reflection_mix");
-    public static readonly string[] Keys = ["gain", "max_angular_gap_deg", "symmetry", "delay_model", "model_source_distance_m", "missing_policy", "apply_shadow", "normalize_reflection_mix"];
+    public static readonly string[] Keys = ["gain", "max_angular_gap_deg", "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix"];
     public string Get(string key) => key switch {
         "gain" => Gain,
         "max_angular_gap_deg" => MaxAngularGapDeg,
-        "symmetry" => Symmetry,
         "delay_model" => DelayModel,
         "model_source_distance_m" => ModelSourceDistanceM,
-        "missing_policy" => MissingPolicy,
         "apply_shadow" => ApplyShadow.ToString().ToLowerInvariant(),
         "normalize_reflection_mix" => NormalizeReflectionMix.ToString().ToLowerInvariant(),
         _ => throw new ArgumentOutOfRangeException(nameof(key))
@@ -33,10 +29,8 @@ internal sealed class AcousticTorsoSettings
         {
             case "gain": Gain = value; break;
             case "max_angular_gap_deg": MaxAngularGapDeg = value; break;
-            case "symmetry": Symmetry = value; break;
             case "delay_model": DelayModel = value; break;
             case "model_source_distance_m": ModelSourceDistanceM = value; break;
-            case "missing_policy": MissingPolicy = value; break;
             case "apply_shadow": ApplyShadow = bool.TryParse(value, out var flagApplyShadow) && flagApplyShadow; break;
             case "normalize_reflection_mix": NormalizeReflectionMix = bool.TryParse(value, out var flagNormalizeReflectionMix) && flagNormalizeReflectionMix; break;
         }
@@ -47,10 +41,8 @@ internal sealed class AcousticTorsoPreferences
 {
     public double Gain { get; set; } = SettingsCatalog.Decimal("acoustic_torso.gain");
     public double MaxAngularGapDeg { get; set; } = SettingsCatalog.Decimal("acoustic_torso.max_angular_gap_deg");
-    public string Symmetry { get; set; } = SettingsCatalog.Text("acoustic_torso.symmetry");
     public string DelayModel { get; set; } = SettingsCatalog.Text("acoustic_torso.delay_model");
     public double ModelSourceDistanceM { get; set; } = SettingsCatalog.Decimal("acoustic_torso.model_source_distance_m");
-    public string MissingPolicy { get; set; } = SettingsCatalog.Text("acoustic_torso.missing_policy");
     public bool ApplyShadow { get; set; } = SettingsCatalog.Flag("acoustic_torso.apply_shadow");
     public bool NormalizeReflectionMix { get; set; } = SettingsCatalog.Flag("acoustic_torso.normalize_reflection_mix");
 }
@@ -103,11 +95,7 @@ public partial class MainWindow
         panel.Children.Add(AcousticChoice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers", "reijniers")]));
         acousticModelDistanceRow = AddSettingPanel("Model source distance (m)", "acoustic_torso.model_source_distance_m", acousticNumbers["model_source_distance_m"]);
         panel.Children.Add(acousticModelDistanceRow);
-        AddExpander(panel, "Advanced acoustic options", [
-            AddSettingPanel("Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", acousticNumbers["max_angular_gap_deg"]),
-            AcousticChoice("Grid symmetry", "symmetry", [("Automatic", "auto"), ("Require symmetry", "require"), ("Off", "off")]),
-            AcousticChoice("Missing reflection coverage", "missing_policy", [("Stop export", "error"), ("Skip uncovered directions", "skip")])
-        ], spacing: 8);
+        panel.Children.Add(AddSettingPanel("Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", acousticNumbers["max_angular_gap_deg"]));
         panel.Children.Add(acousticGridSummary);
         acousticPanel = panel;
         return panel;
@@ -166,11 +154,7 @@ public partial class MainWindow
             distance.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         }, "acoustic_torso.delay_model");
         panel.Children.Add(distance);
-        SettingsAdvanced(panel, "Advanced acoustic options", controls => {
-            NumberRow(controls, "Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", () => settings.MaxAngularGapDeg, value => settings.MaxAngularGapDeg = value);
-            ChoiceRow(controls, "Grid symmetry", ["Automatic", "Require symmetry", "Off"], Array.IndexOf(new[] { "auto", "require", "off" }, settings.Symmetry), index => settings.Symmetry = new[] { "auto", "require", "off" }[index], "acoustic_torso.symmetry");
-            ChoiceRow(controls, "Missing reflection coverage", ["Stop export", "Skip uncovered directions"], settings.MissingPolicy == "skip" ? 1 : 0, index => settings.MissingPolicy = index == 1 ? "skip" : "error", "acoustic_torso.missing_policy");
-        });
+        NumberRow(panel, "Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", () => settings.MaxAngularGapDeg, value => settings.MaxAngularGapDeg = value);
     }
 
 }

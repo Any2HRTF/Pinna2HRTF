@@ -503,12 +503,6 @@
     "publications": []
   },
   {
-    "id": "acoustic_torso.symmetry",
-    "title": "Grid symmetry",
-    "description": "Automatic preserves symmetry when the requested grid is symmetric. Require symmetry rejects an asymmetric grid; Off does not request symmetric helper directions.",
-    "publications": []
-  },
-  {
     "id": "acoustic_torso.delay_model",
     "title": "Delay model",
     "description": "Select how the extra arrival time of the torso reflection is calculated. Algazi is the default; Reijniers replaces the delay calculation while retaining Algazi’s apparent reflection direction.",
@@ -527,12 +521,6 @@
     "id": "acoustic_torso.model_source_distance_m",
     "title": "Model source distance",
     "description": "Source distance in metres used by the Reijniers delay model. This does not change the evaluation grid radius or NumCalc setup.",
-    "publications": []
-  },
-  {
-    "id": "acoustic_torso.missing_policy",
-    "title": "Missing reflection coverage",
-    "description": "Stop export reports missing reflection coverage as an error. Skip uncovered directions omits the reflection contribution where suitable data is unavailable.",
     "publications": []
   },
   {

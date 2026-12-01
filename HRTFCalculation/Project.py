@@ -225,8 +225,8 @@ EDITABLE_SETTINGS = {
         "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor",
     ),
     "acoustic_torso": (
-        "gain", "max_angular_gap_deg", "symmetry",
-        "missing_policy", "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix",
+        "gain", "max_angular_gap_deg",
+        "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix",
     ),
     "numcalc": (
         "max_instances", "max_cpu_load", "adaptive_fmm_length",

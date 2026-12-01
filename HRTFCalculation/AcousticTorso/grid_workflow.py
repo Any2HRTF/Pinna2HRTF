@@ -189,7 +189,6 @@ def extend_grid(
     output_grid: str | Path,
     *,
     max_angular_gap_deg: float = 12.0,
-    symmetry: str = "auto",
 ) -> dict:
 
     source_grid = Path(source_grid).expanduser().resolve(strict=True)
@@ -198,8 +197,6 @@ def extend_grid(
         raise FileExistsError(output_grid)
     if not 0 < max_angular_gap_deg < 90:
         raise ValueError("max_angular_gap_deg must be in (0, 90)")
-    if symmetry not in ("auto", "require", "off"):
-        raise ValueError("symmetry must be 'auto', 'require', or 'off'")
     nodes_path = source_grid / "Nodes.txt"
     elements_path = source_grid / "Elements.txt"
     original = np.loadtxt(nodes_path, skiprows=1, ndmin=2)
@@ -215,10 +212,7 @@ def extend_grid(
             or not np.allclose(radii, radii[0], rtol=0, atol=1e-6)):
         raise ValueError("Evaluation grid must have one spherical radius")
     directions = _unit(xyz)
-    original_is_symmetric = _is_left_right_symmetric(directions)
-    if symmetry == "require" and not original_is_symmetric:
-        raise ValueError("Original grid lacks left/right mirror symmetry")
-    use_symmetry = symmetry == "require" or (symmetry == "auto" and original_is_symmetric)
+    use_symmetry = _is_left_right_symmetric(directions)
     coverage_reference = _reference_coverage(directions, max_angular_gap_deg)
     target_gap_deg = coverage_reference["target_gap_deg"]
     if not 0 < target_gap_deg <= max_angular_gap_deg:
@@ -297,7 +291,7 @@ def extend_grid(
                 "max_cell_radius_deg": float(np.max(cell_radii)) if len(cell_radii) else 0.0,
                 "coverage_requirement": "reflection_queries_only",
             },
-            "left_right_symmetric_original": original_is_symmetric,
+            "left_right_symmetric_original": use_symmetry,
             "left_right_symmetric_extension": use_symmetry,
             "query_count": len(queries),
             "initial_max_gap_deg": float(np.max(initial_gaps)) if len(queries) else 0.0,

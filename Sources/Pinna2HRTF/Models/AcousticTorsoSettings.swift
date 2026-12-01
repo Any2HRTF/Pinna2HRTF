@@ -1,9 +1,9 @@
 import Foundation
 
 struct AcousticTorsoSettings: Codable, Equatable {
-    static let keys = ["gain", "max_angular_gap_deg", "symmetry", "delay_model", "model_source_distance_m", "missing_policy", "apply_shadow", "normalize_reflection_mix"]
+    static let keys = ["gain", "max_angular_gap_deg", "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix"]
     static let flags: Set<String> = ["apply_shadow", "normalize_reflection_mix"]
-    static let choices: Set<String> = ["symmetry", "delay_model", "missing_policy"]
+    static let choices: Set<String> = ["delay_model"]
     var values: [String: String] = [:]
 
     init(config: [String: Any] = [:]) {
