@@ -3511,7 +3511,7 @@ public partial class MainWindow : Window
         if (!Directory.Exists(resources)) return false;
         var changed = false;
         var modelName = ModelName(project.Settings.Inference.ModelConfig);
-        if (string.IsNullOrWhiteSpace(modelName)) modelName = "Local 3 Views";
+        if (string.IsNullOrWhiteSpace(modelName)) modelName = ModelName(SettingsCatalog.Text("inference.model_config_file"));
         var config = Path.Combine(resources, modelName + ".yaml");
         if (File.Exists(config) && !File.Exists(project.Settings.Inference.ModelConfig))
         {

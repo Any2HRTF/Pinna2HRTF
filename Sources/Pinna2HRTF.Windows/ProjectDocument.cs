@@ -75,12 +75,8 @@ internal static class ProjectDocument
         };
     }
 
-    internal static string? ValidationError(ProjectRecord p, string? stage = null, string? earModel = null)
-    {
-        var values = FormValues(p);
-        if (earModel != null) values["ear_model.method"] = earModel;
-        return SettingsCatalog.Issues(values, stage).Select(issue => issue.Message).FirstOrDefault();
-    }
+    internal static string? ValidationError(ProjectRecord p) =>
+        SettingsCatalog.Issues(FormValues(p), null).Select(issue => issue.Message).FirstOrDefault();
 
     static object? Numeric(string id, string text, string key)
     {
@@ -126,7 +122,7 @@ internal static class ProjectDocument
         Set("paths", "left_ear", PathValue(p.LeftEar)); Set("paths", "right_ear", PathValue(p.RightEar));
         Set("paths", "output_dir", p.SaveLocation);
         Set("paths", "external_deps_dir", environment.ExternalDir);
-        Set("paths", "mesh2hrtf_path", environment.EffectiveMesh2HrtfPath);
+        Set("paths", "mesh2hrtf_path", environment.Mesh2HrtfPath);
         Set("paths", "numcalc_executable", environment.NumCalcExecutable);
         Set("paths", "mesh_grading_executable", environment.MeshGradingExecutable);
         Set("paths", "evaluation_grid", string.IsNullOrWhiteSpace(pre.EvaluationGrid) ? DefaultEvaluationGrid : pre.EvaluationGrid);
@@ -185,7 +181,7 @@ internal static class ProjectDocument
         Set("numcalc", "max_instances", Numeric("numcalc.parallel_instances", num.MaxInstances, "numcalc.max_instances"));
         Set("numcalc", "max_cpu_load", Numeric("numcalc.cpu_limit", num.MaxCpuLoad, "numcalc.max_cpu_load")); Set("numcalc", "adaptive_fmm_length", num.AdaptiveFmmLength);
         Set("postprocessing", "enabled", false); Set("postprocessing", "overwrite", true);
-        Set("postprocessing", "output_sofa_dir", string.IsNullOrWhiteSpace(post.OutputFolder) ? Path.Combine(p.SaveLocation, "HRTF") : post.OutputFolder);
+        Set("postprocessing", "output_sofa_dir", PathValue(post.OutputFolder));
         Set("postprocessing", "normalize", post.Normalize); Set("postprocessing", "level_offset_db", Numeric("postprocessing.level_offset", post.LevelOffsetDB, "postprocessing.level_offset_db"));
         Set("postprocessing", "resample_hrirs", post.ResampleHrirs); Set("postprocessing", "sampling_rate", Numeric("postprocessing.sampling_rate", post.SamplingRate, "postprocessing.sampling_rate"));
         Set("postprocessing", "spatial_upsampling", post.SpatialUpsampling);
