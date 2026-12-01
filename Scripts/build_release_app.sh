@@ -184,7 +184,7 @@ fi
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS" "$RESOURCES"
 cp "$BUILT_EXECUTABLE" "$MACOS/Pinna2HRTF"
-xcrun vtool -set-build-version macos 13.0 "$SDK_VERSION" -replace -output "$MACOS/Pinna2HRTF" "$MACOS/Pinna2HRTF"
+xcrun vtool -set-build-version macos 14.0 "$SDK_VERSION" -replace -output "$MACOS/Pinna2HRTF" "$MACOS/Pinna2HRTF"
 cp -R "$ROOT/HRTFCalculation" "$RESOURCES/HRTFCalculation"
 mkdir -p "$RESOURCES/bin"
 cat > "$RESOURCES/bin/Pinna2HRTF" <<'CLI'
@@ -236,7 +236,7 @@ if [[ -n "$ICON_ASSETS" ]]; then
 elif [[ -x "$ICON_DEVELOPER_DIR/usr/bin/actool" ]]; then
   DEVELOPER_DIR="$ICON_DEVELOPER_DIR" xcrun actool \
     --compile "$RESOURCES" --output-partial-info-plist "$STAGE_ROOT/icon-info.plist" \
-    --app-icon Pinna2HRTF --platform macosx --minimum-deployment-target 13.0 --target-device mac \
+    --app-icon Pinna2HRTF --platform macosx --minimum-deployment-target 14.0 --target-device mac \
     "$ROOT/Sources/Pinna2HRTF/Resources/Pinna2HRTF.icon"
 fi
 if [[ -f "$ROOT/ProjectSettingHelp.json" ]]; then
@@ -283,7 +283,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTHONPATH="$COREML_TOOLS:$ROOT" \
   "$RESOURCES/.venv/bin/python" "$ROOT/Scripts/convert_coreml_models.py" \
   --resources "$RESOURCES" --cache "${PINNA2HRTF_COREML_CACHE:-$ROOT/build/coreml}"
 mkdir -p "$RESOURCES/External/bin"
-xcrun swiftc -O -target arm64-apple-macosx13.0 "$ROOT/Scripts/coreml/PPMPredict.swift" \
+xcrun swiftc -O -target arm64-apple-macosx14.0 "$ROOT/Scripts/coreml/PPMPredict.swift" \
   -o "$RESOURCES/External/bin/ppm_predict"
 PYTHONDONTWRITEBYTECODE=1 "$RESOURCES/.venv/bin/python" "$ROOT/Scripts/trim_macos_runtime.py" "$RESOURCES"
 PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 PYTHONSAFEPATH=1 PYTHONPATH="$RESOURCES" \

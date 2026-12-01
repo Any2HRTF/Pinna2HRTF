@@ -90,12 +90,12 @@
 /* Begin XCBuildConfiguration section */
 		A00000000000000000000012 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = {CLANG_ENABLE_MODULES = YES; MACOSX_DEPLOYMENT_TARGET = 13.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; };
+			buildSettings = {CLANG_ENABLE_MODULES = YES; MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; };
 			name = Debug;
 		};
 		A00000000000000000000013 /* Release */ = {
 			isa = XCBuildConfiguration;
-			buildSettings = {CLANG_ENABLE_MODULES = YES; MACOSX_DEPLOYMENT_TARGET = 13.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; };
+			buildSettings = {CLANG_ENABLE_MODULES = YES; MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 5.0; };
 			name = Release;
 		};
 		A00000000000000000000014 /* Debug */ = {
