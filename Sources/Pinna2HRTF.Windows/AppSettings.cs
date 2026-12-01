@@ -408,7 +408,7 @@ public partial class MainWindow
                     NumberRow(controls, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => defaults.TorsoHeightMM = v);
                 });
                 torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
-                var acousticDefaults = new StackPanel();
+                var acousticDefaults = new StackPanel { Spacing = torsoDefaults.Spacing };
                 AcousticDefaultsPanel(acousticDefaults, defaults.AcousticTorso);
                 torsoDefaults.Children.Add(acousticDefaults);
                 acousticDefaults.Visibility = defaults.TorsoMode == "acoustic" ? Visibility.Visible : Visibility.Collapsed;

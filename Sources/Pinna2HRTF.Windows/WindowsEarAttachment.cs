@@ -40,16 +40,18 @@ public partial class MainWindow
 
     StackPanel EarAttachmentPanel()
     {
-        var panel = new StackPanel { Spacing = 8 };
-        panel.Children.Add(WorkflowGroupHeading("Ear attachment"));
+        var panel = new StackPanel();
         foreach (var (value, title) in EarCutChoices) earCutPicker.Items.Add(new ComboBoxItem { Content = title, Tag = value });
-        panel.Children.Add(AddSettingPanel("Head opening", "attachment.cut_mode", earCutPicker));
         earCutClearanceRow = AddSettingPanel("Opening clearance", "attachment.clearance", earCutClearanceBox);
         projectedCutMarginRow = AddSettingPanel("Opening margin (mm)", "attachment.margin", projectedCutMarginBox);
-        panel.Children.Add(earCutClearanceRow);
-        panel.Children.Add(projectedCutMarginRow);
-        panel.Children.Add(AddSettingPanel("Smoothing passes", "attachment.smoothing_passes", seamPassesBox));
-        panel.Children.Add(AddSettingPanel("Smoothing strength", "attachment.smoothing_strength", seamStrengthBox));
+        AddExpander(panel, "Ear attachment", [
+            AddSettingPanel("Head opening", "attachment.cut_mode", earCutPicker),
+            earCutClearanceRow,
+            projectedCutMarginRow,
+            WorkflowDivider(),
+            AddSettingPanel("Smoothing passes", "attachment.smoothing_passes", seamPassesBox),
+            AddSettingPanel("Smoothing strength", "attachment.smoothing_strength", seamStrengthBox)
+        ], spacing: 8);
         earCutPicker.SelectionChanged += async (_, _) =>
         {
             UpdateEarAttachmentControls();

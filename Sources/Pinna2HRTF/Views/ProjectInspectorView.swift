@@ -90,6 +90,8 @@ struct ProjectInspectorView: View {
                 Text("Ear meshes").tag(false)
             }
             .pickerStyle(.radioGroup)
+        }
+        Section {
             if store.selectedProject?.scanPreparation.enabled == true {
                 PathField("Head scan", helpID: "scan.path", text: Binding(get: { store.selectedProject?.scanPreparation.scanPath ?? "" }, set: { store.setHeadScan($0) }), mode: .file)
             } else {
@@ -285,12 +287,14 @@ struct ProjectInspectorView: View {
     }
 
     @ViewBuilder var earAttachmentSection: some View {
-        Section("Ear Attachment") {
-            choiceRow("Head opening", id: "attachment.cut_mode", options: [("ellipse", "Ellipse"), ("projected_footprint", "Bounding box"), ("exact", "Ear outline")])
-            if earCutMode == "ellipse" { attachmentField("Opening clearance", id: "attachment.clearance") }
-            if earCutMode == "projected_footprint" { attachmentField("Opening margin (mm)", id: "attachment.margin") }
-            attachmentField("Smoothing passes", id: "attachment.smoothing_passes")
-            attachmentField("Smoothing strength", id: "attachment.smoothing_strength")
+        Section {
+            DisclosureGroup("Ear Attachment") {
+                choiceRow("Head opening", id: "attachment.cut_mode", options: [("ellipse", "Ellipse"), ("projected_footprint", "Bounding box"), ("exact", "Ear outline")])
+                if earCutMode == "ellipse" { attachmentField("Opening clearance", id: "attachment.clearance") }
+                if earCutMode == "projected_footprint" { attachmentField("Opening margin (mm)", id: "attachment.margin") }
+                attachmentField("Smoothing passes", id: "attachment.smoothing_passes")
+                attachmentField("Smoothing strength", id: "attachment.smoothing_strength")
+            }
         }
     }
 

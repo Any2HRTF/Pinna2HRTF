@@ -87,6 +87,7 @@ public partial class MainWindow
         AddPathSetting(input, "Save location", "project.save_location", saveLocationBox, BrowseSaveLocationClicked, directory: true);
         var preparation = workflowPages[PreparationPage];
         preparation.Children.Add(workflowSource);
+        preparation.Children.Add(WorkflowDivider());
         AddPathSetting(workflowEarInputs, "Left ear (optional)", "project.left_ear", leftEarBox, BrowseLeftEarClicked);
         AddPathSetting(workflowEarInputs, "Right ear (optional)", "project.right_ear", rightEarBox, BrowseRightEarClicked);
         workflowEarInputs.Children.Add(WorkflowText("Choose at least one ear.")); preparation.Children.Add(workflowEarInputs);
@@ -146,6 +147,7 @@ public partial class MainWindow
             AddSettingPanel("Inner crop limit (mm)", "scan_preparation.side_min", sideMinBox),
             AddSettingPanel("Outer crop limit (mm)", "scan_preparation.side_max", sideMaxBox), WorkflowText("Use an aligned scan in mm. A saved, current ear edit is used automatically.")]);
         requireReviewBox.Click += (_, _) => { if (!loading && selectedProject is { } p) { p.Settings.ScanPreparation.RequireManualReview = requireReviewBox.IsChecked == true; Persist(); RefreshPipelineStatus(); } };
+        prepare.Children.Add(WorkflowDivider());
         prepare.Children.Add(WorkflowGroupHeading("Ears"));
         foreach (var side in new[] { "left", "right" }) {
             var row = new StackPanel { Spacing = 6 };
@@ -185,6 +187,7 @@ public partial class MainWindow
             workflowManual.Children.Add(row); workflowFitRows.Add((side, row, status, fit));
         }
         workflowManual.Children.Add(WorkflowText("Save a current fit for every included ear to continue."));
+        model.Children.Add(WorkflowDivider());
         model.Children.Add(WorkflowGroupHeading("Ear canal"));
         model.Children.Add(CanalClosurePanel());
         var head = workflowPages[HeadPage];

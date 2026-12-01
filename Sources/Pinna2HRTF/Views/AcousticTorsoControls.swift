@@ -25,9 +25,11 @@ struct AcousticTorsoControls: View {
     }
 
     var body: some View {
+        Divider()
         number("Reflection gain", "gain")
         SettingToggle(title: "Apply torso shadow", helpID: "acoustic_torso.apply_shadow", isOn: flag("apply_shadow"))
         SettingToggle(title: "Normalize reflection mix", helpID: "acoustic_torso.normalize_reflection_mix", isOn: flag("normalize_reflection_mix"))
+        Divider()
         choice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers", "reijniers")])
         if settings.text("delay_model") == "reijniers" { number("Model source distance (m)", "model_source_distance_m") }
         DisclosureGroup("Advanced acoustic options") {

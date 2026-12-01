@@ -1149,9 +1149,9 @@ public partial class MainWindow : Window
         return info;
     }
 
-    void AddExpander(StackPanel parent, string title, IEnumerable<FrameworkElement> children)
+    void AddExpander(StackPanel parent, string title, IEnumerable<FrameworkElement> children, double spacing = 3)
     {
-        var panel = new StackPanel { Spacing = 3 };
+        var panel = new StackPanel { Spacing = spacing };
         foreach (var child in children)
             panel.Children.Add(child);
         panel.HorizontalAlignment = HorizontalAlignment.Stretch;

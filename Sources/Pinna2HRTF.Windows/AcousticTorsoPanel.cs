@@ -89,16 +89,17 @@ public partial class MainWindow
     {
         var box = new CheckBox();
         acousticFlags[key] = box;
-        box.Click += async (_, _) => { if (!loading) await HandleSettingChangeAsync("acoustic_torso." + key); };
         return AddSettingPanel(label, "acoustic_torso." + key, box);
     }
 
     StackPanel AcousticPanel()
     {
-        var panel = new StackPanel();
+        var panel = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        panel.Children.Add(WorkflowDivider());
         panel.Children.Add(AddSettingPanel("Reflection gain", "acoustic_torso.gain", acousticNumbers["gain"]));
         panel.Children.Add(AcousticFlag("Apply torso shadow", "apply_shadow"));
         panel.Children.Add(AcousticFlag("Normalize reflection mix", "normalize_reflection_mix"));
+        panel.Children.Add(WorkflowDivider());
         panel.Children.Add(AcousticChoice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers", "reijniers")]));
         acousticModelDistanceRow = AddSettingPanel("Model source distance (m)", "acoustic_torso.model_source_distance_m", acousticNumbers["model_source_distance_m"]);
         panel.Children.Add(acousticModelDistanceRow);
@@ -106,7 +107,7 @@ public partial class MainWindow
             AddSettingPanel("Maximum angular gap (°)", "acoustic_torso.max_angular_gap_deg", acousticNumbers["max_angular_gap_deg"]),
             AcousticChoice("Grid symmetry", "symmetry", [("Automatic", "auto"), ("Require symmetry", "require"), ("Off", "off")]),
             AcousticChoice("Missing reflection coverage", "missing_policy", [("Stop export", "error"), ("Skip uncovered directions", "skip")])
-        ]);
+        ], spacing: 8);
         panel.Children.Add(acousticGridSummary);
         acousticPanel = panel;
         return panel;

@@ -203,6 +203,23 @@ struct HeadTorsoDefaultsSections: View {
             numberField("Height scale", key: "head_height_scale")
             numberField("Head taper (%)", key: "head_taper_percent")
         }
+        Section {
+            DisclosureGroup("Ear Attachment") {
+                HelpRow("Head opening", helpID: "attachment.cut_mode") {
+                    Picker("Head opening", selection: text("ear_cut_mode")) {
+                        Text("Ellipse").tag("ellipse")
+                        Text("Bounding box").tag("projected_footprint")
+                        Text("Ear outline").tag("exact")
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                if text("ear_cut_mode").wrappedValue == "ellipse" { numberField("Opening clearance", key: "ear_cut_clearance_scale") }
+                if text("ear_cut_mode").wrappedValue == "projected_footprint" { numberField("Opening margin (mm)", key: "projected_cut_margin") }
+                numberField("Smoothing passes", key: "seam_smoothing_iterations")
+                numberField("Smoothing strength", key: "seam_smoothing_factor")
+            }
+        }
         Section("Torso Model") {
             LabeledContent {
                 Picker("Torso modelling", selection: text("torso_mode")) {
@@ -219,21 +236,6 @@ struct HeadTorsoDefaultsSections: View {
                 numberField("Torso height (mm)", key: "torso_height_mm")
             }
             if text("torso_mode").wrappedValue == "acoustic" { AcousticTorsoDefaultsControls() }
-        }
-        Section("Ear Attachment") {
-            HelpRow("Head opening", helpID: "attachment.cut_mode") {
-                Picker("Head opening", selection: text("ear_cut_mode")) {
-                    Text("Ellipse").tag("ellipse")
-                    Text("Bounding box").tag("projected_footprint")
-                    Text("Ear outline").tag("exact")
-                }
-                .labelsHidden()
-                .fixedSize()
-            }
-            if text("ear_cut_mode").wrappedValue == "ellipse" { numberField("Opening clearance", key: "ear_cut_clearance_scale") }
-            if text("ear_cut_mode").wrappedValue == "projected_footprint" { numberField("Opening margin (mm)", key: "projected_cut_margin") }
-            numberField("Smoothing passes", key: "seam_smoothing_iterations")
-            numberField("Smoothing strength", key: "seam_smoothing_factor")
         }
     }
 }
