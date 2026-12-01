@@ -6,13 +6,14 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from .Config import evaluation_grid_path, settings_text
+from .Config import DEFAULT_EVALUATION_GRID, evaluation_grid_path, settings_text
 from .FileIdentity import DOTNET_EPOCH_TICKS, file_lock, sha256, write_json
 from .RunConfig import SLURM_RECORD, release_finished_slurm_jobs, slurm_busy_message
 
 
 MANIFEST_RELATIVE = Path(".pinna2hrtf") / "generated-output-manifest.json"
 EDITOR_FOLDERS = {"meshedits", "manual ppm"}
+PROJECT_WORK_FOLDERS = {".pinna2hrtf", "input", "prepared", "meshedits", "manual ppm", "projects", "intermediates", "logs"}
 STAGES = ("Scan-Preparation", "Inference", "Preprocessing", "Numcalc", "Postprocessing")
 FILES = (
     ("Preprocessing", re.compile(r"^Intermediates/AcousticTorsoGrids/[0-9a-f]{64}/((requested/)?(Nodes|Elements)\.txt|torso_grid_manifest\.json|pinna_torso_grid\.json)$", re.IGNORECASE)),
@@ -50,6 +51,46 @@ DIRECTORIES = (
     ("Postprocessing", re.compile(r"^HRTF(/.*)?$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^Projects/(Left|Right)/Output2HRTF(/.*)?$", re.IGNORECASE)),
 )
+
+
+def protected_inputs(config, resetting=False):
+    def value(section, key):
+        return (config.get(section) or {}).get(key) or ""
+    scan_path, original = value("scan_preparation", "scan_path"), value("scan_preparation", "original_scan_path")
+    grid = value("paths", "evaluation_grid")
+    paths = [value("paths", "left_ear"), value("paths", "right_ear"), original, "" if grid in ("Default", DEFAULT_EVALUATION_GRID) else grid]
+    aligned = Path(value("paths", "output_dir")) / "MeshEdits" / "AlignedScan.ply"
+    if not (resetting and original and scan_path and os.path.normpath(scan_path) == os.path.normpath(aligned) and original != scan_path):
+        paths.append(scan_path)
+    if not resetting:
+        paths += [value("scan_preparation", "reviewed_left"), value("scan_preparation", "reviewed_right"),
+                  value("paths", "edited_left_ear"), value("paths", "edited_right_ear"), value("manual_ppm", "template_blend")]
+        paths += [value("manual_ppm", f"{side}_{kind}") for side in ("left", "right") for kind in ("mesh", "parameters", "blend", "source")]
+    return [path for path in paths if path]
+
+
+def output_location_conflict(save_location, other_projects):
+    if not save_location:
+        return "Choose a save location."
+    root = Path(os.path.realpath(save_location))
+    for other in other_projects:
+        if other.get("save_location"):
+            other_root = Path(os.path.realpath(other["save_location"]))
+            if root.is_relative_to(other_root) or other_root.is_relative_to(root):
+                return f"Choose a separate output folder; this location overlaps {other.get('name', '')}."
+    return None
+
+
+def sofa_folder_prefix(root, folder, inputs):
+    output = Path(folder).resolve()
+    if not output.is_relative_to(root):
+        return None
+    relative = output.relative_to(root)
+    if not relative.parts or relative.parts[0].casefold() in PROJECT_WORK_FOLDERS:
+        raise ValueError("Choose a separate output folder")
+    if any(p.is_relative_to(output) or output.is_relative_to(p) for p in inputs):
+        raise ValueError("The output folder overlaps a protected input")
+    return relative.as_posix()
 
 
 def read_output_manifest(project_root):
@@ -102,7 +143,15 @@ class Outputs:
         self.root = Path(request["root"]).resolve()
         if self.root == self.root.parent:
             raise ValueError("A filesystem root cannot be a project")
-        self.inputs = {Path(p).resolve() for p in request.get("inputs", []) if p}
+        inputs = list(request.get("inputs", []))
+        if request.get("config"):
+            inputs += protected_inputs(request["config"], request.get("resetting", False))
+        for other in request.get("other_projects", []):
+            inputs += protected_inputs(other.get("config") or {})
+        conflict = output_location_conflict(str(self.root), request.get("other_projects", []))
+        if conflict:
+            raise ValueError(conflict)
+        self.inputs = {Path(p).resolve() for p in inputs if p}
         settings = self.root / "Project Settings.yaml"
         if request.get("action") == "reset" and settings.is_file():
             import yaml
@@ -117,16 +166,7 @@ class Outputs:
                         self.inputs.add((self.root / value).resolve())
         folder = request.get("output_folder")
         self.destination = Path(folder).resolve() if folder else None
-        self.prefix = None
-        if folder:
-            output = Path(folder).resolve()
-            if output.is_relative_to(self.root):
-                relative = output.relative_to(self.root)
-                if not relative.parts or relative.parts[0].casefold() in {".pinna2hrtf", "input", "prepared", "meshedits", "manual ppm", "projects", "intermediates"}:
-                    raise ValueError("Choose a separate output folder")
-                if any(p.is_relative_to(output) or output.is_relative_to(p) for p in self.inputs):
-                    raise ValueError("The output folder overlaps a protected input")
-                self.prefix = relative.as_posix()
+        self.prefix = sofa_folder_prefix(self.root, folder, self.inputs) if folder else None
 
     def normalized(self, relative):
         if self.prefix and (relative == self.prefix or relative.startswith(self.prefix + "/")):
@@ -366,7 +406,7 @@ def serve():
     store = Outputs(request)
     with store.locked():
         store.begin(stage_name(request["stage"]))
-        print(json.dumps({"ready": True, "token": store.doc["Pending"]["Token"]}), flush=True)
+        print(json.dumps({"ready": True, "token": store.doc["Pending"]["Token"], "inputs": sorted(str(path) for path in store.inputs)}), flush=True)
         line = sys.stdin.readline()
         if line and json.loads(line).get("action") == "complete":
             store.reconcile()

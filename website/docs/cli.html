@@ -175,6 +175,38 @@ uv run Pinna2HRTF sofa-export --help</code></pre>
       <p><code>Pinna2HRTF project check</code> accepts <code>{"config": ..., "stage": "preprocessing"}</code> and returns <code>{"issues": [{"id": ..., "message": ...}]}</code>. Omit <code>stage</code> to check every stage. <code>project save</code> with a <code>stage</code> applies the same check and fails with the first issue.</p>
       <p><code>Pinna2HRTF project validate-grid</code> accepts <code>{"path":"..."}</code> and returns the resolved folder when it contains <code>Nodes.txt</code> and <code>Elements.txt</code>. Both commands return JSON errors and a nonzero exit status on failure.</p>
 
+      <h2 id="project-status">Project status</h2>
+      <p><code>Pinna2HRTF project status</code> reports what a project's step list shows: which steps are complete or out of date, why a step can't run yet, the files to preview, and NumCalc progress. Both desktop apps send the same request and only display the reply. It reads project files and never changes them.</p>
+      <pre><code>{
+  "config": { ... },
+  "stage_outcomes": {"preprocessing": "failed"},
+  "microphone_meshes": {"left": {"path": "/…/Left.stl", "identity": "…"}},
+  "form_values": {"mesh2hrtf.min_frequency": "0", …},
+  "other_projects": [{"name": "Other", "save_location": "/…/Other"}],
+  "include_solver_results": true
+}</code></pre>
+      <p><code>config</code> is the project settings mapping as written to <code>Project Settings.yaml</code>, including every saved <code>source_position_input_&lt;side&gt;</code>. Leave <code>postprocessing.output_sofa_dir</code> and <code>paths.mesh2hrtf_path</code> empty to use the defaults (<code>HRTF</code> in the project folder, and <code>src/Mesh2HRTF/mesh2hrtf</code> in <code>external_deps_dir</code>). <code>stage_outcomes</code> holds the last recorded outcome per step; <code>failed</code> and <code>stopped</code> block later steps. <code>microphone_meshes</code> names the mesh each saved microphone position was placed on, with its saved mesh identity. A position whose mesh is no longer the step's input is ignored. <code>form_values</code> are optional unsaved setting texts keyed by rule <code>id</code> (see <code>project rules</code>); without them the values come from <code>config</code>. <code>other_projects</code> are the other projects in the list, used to detect overlapping project folders. Set <code>include_solver_results</code> to <code>false</code> for a quick first pass that skips NumCalc and SOFA checks.</p>
+      <p>The reply:</p>
+      <pre><code>{
+  "summary": "HRTFs ready",
+  "stages": {"preprocessing": {"state": "done", "complete": true, "outdated": false, "blocked_reason": null}, …},
+  "sides": {"left": {"included": true, "source_ear": "/…/Left.stl", "preprocessing_mesh": "/…/Left.stl",
+                     "ear_edit_current": false, "fittable": true, "fit_current": false,
+                     "microphone_position_current": false, "numcalc": {"done": 128, "total": 128}}, …},
+  "issues": [{"id": "mesh2hrtf.min_frequency", "message": "…", "stages": ["preprocessing"]}],
+  "numcalc_status": "NumCalc: Left 128/128 · Right 128/128",
+  "artifacts": [{"title": "Left simulation mesh", "path": "/…/graded_head.ply", "kind": "mesh", "exists": true}],
+  "output_folder": "/…/HRTF",
+  "output_location_conflict": null,
+  "scan_preparation_current": false,
+  "preprocessing_needs_rerun": false,
+  "checking_solver_results": false
+}</code></pre>
+      <p><code>stages</code> has one entry per step (<code>scan-preparation</code>, <code>inference</code>, <code>preprocessing</code>, <code>numcalc</code>, <code>postprocessing</code>). <code>state</code> is <code>ready</code>, <code>done</code>, <code>failed</code>, <code>stopped</code> or <code>skipped</code>; <code>outdated</code> marks a simulation setup whose inputs or settings changed since it ran. <code>blocked_reason</code> is the message shown when the step can't run. <code>source_ear</code> is the ear mesh the pipeline uses for that side (the prepared or reviewed ear when scan preparation is on), and <code>preprocessing_mesh</code> the mesh simulation setup uses after Mesh2PPM or a manual PPM fit. Artifact <code>kind</code> is <code>mesh</code>, <code>pressure</code>, <code>image</code> or <code>file</code>. <code>summary</code> is <code>null</code> in a quick pass.</p>
+      <p><code>Pinna2HRTF project verify-outputs</code> takes the same request plus <code>"stage"</code> and checks that a step that just exited left complete outputs: prepared ears that pass validation, every NumCalc frequency step, and matching, readable SOFA files. It returns <code>{"valid": true, "message": null}</code> or <code>{"valid": false, "message": "…"}</code>.</p>
+      <p>A SOFA output folder may be outside the project. Inside the project it must be a separate subfolder that is not <code>Input</code>, <code>Projects</code>, <code>Intermediates</code>, <code>Prepared</code>, <code>Manual PPM</code>, <code>MeshEdits</code>, <code>Logs</code> or <code>.pinna2hrtf</code>, and it must not contain or sit inside a project input. <code>Pinna2HRTF outputs</code> and <code>output-worker</code> accept <code>config</code>, <code>resetting</code> and <code>other_projects</code> (each with its <code>config</code>) to protect every project's inputs and to refuse overlapping project folders; the worker's ready reply lists the protected <code>inputs</code>.</p>
+      <p><code>Pinna2HRTF project recycle-plan</code> accepts <code>{"path": "...", "protected": [...], "owned": false, "other_projects": [...]}</code>. It refuses system and home folders, folders that contain a <code>protected</code> path, folders that contain or sit inside another project, and, unless <code>owned</code> is set, folders without Pinna2HRTF project data. It returns <code>{"path": ..., "identity": ...}</code>; <code>project recycle</code> takes the same fields plus <code>identity</code> and moves the folder to the Trash or Recycle Bin.</p>
+
       <nav class="pager" aria-label="More documentation"><a class="prev" href="results.html"><small>Previous</small>Simulation &amp; results</a><a class="next" href="building.html"><small>Next</small>Build from source</a></nav>
     </main>
 
@@ -187,6 +219,7 @@ uv run Pinna2HRTF sofa-export --help</code></pre>
         <a href="#scan-preparation-from-yaml">Scan preparation from YAML</a>
         <a href="#run-individual-stages-without-yaml">Run individual stages without YAML</a>
         <a href="#project-defaults">Project defaults</a>
+        <a href="#project-status">Project status</a>
       </nav>
     </aside>
   </div>

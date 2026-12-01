@@ -11,8 +11,6 @@ from collections import deque
 from functools import lru_cache
 from pathlib import Path
 
-import mesh2hrtf as m2h
-import psutil
 from .LiveEvents import emit_live_event
 
 
@@ -110,6 +108,8 @@ def _terminate(process: subprocess.Popen) -> None:
 def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_ram_load_gb: float | None, ram_safety_factor: float, max_cpu_load: int, max_instances: int, starting_order: str, wait_time: int, adaptive_fmm_length: bool) -> None:
     if max_instances < 1:
         raise ValueError("max_instances must be at least 1")
+    import mesh2hrtf as m2h
+    import psutil
     executable = resolve_numcalc_executable(numcalc_path)
     adaptive_arguments = ["-adapt_fmmlength"] if adaptive_fmm_length else []
     running = []

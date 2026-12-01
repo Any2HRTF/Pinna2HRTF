@@ -196,15 +196,21 @@ def is_sofa_container(path):
     return head == b"\x89HDF\r\n\x1a\n" or (len(head) == 8 and head[:3] == b"CDF" and head[3] in (1, 2, 5))
 
 
-def stage_status(command):
-    stage = command["stage"]
-    config = PipelineConfig.model_validate(command["config"]).resolved()
+def config_status(config, stage):
     if stage == "preprocessing":
         return preprocessing_status(config)
     result = receipt_status(config, stage)
     if stage == "postprocessing" and result["current"] and not spatial_upsampling_current(config):
         return verdict("spatial-upsampling-stale")
     return result
+
+
+def receipt_current(config, stage):
+    return config_status(config, stage)["current"]
+
+
+def stage_status(command):
+    return config_status(PipelineConfig.model_validate(command["config"]).resolved(), command["stage"])
 
 
 def execute(command):

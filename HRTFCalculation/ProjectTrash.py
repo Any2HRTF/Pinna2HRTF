@@ -10,11 +10,18 @@ def execute(command):
         raise ValueError("Choose an existing project folder")
     path = path.resolve()
     protected = [Path.home(), Path(__file__).resolve().parent, *(Path(item).resolve() for item in command.get("protected", []) if item)]
-    protected.extend(Path.home() / name for name in ("Documents", "Desktop", "Downloads", "Pictures", "Movies", "Music", "Library"))
+    protected.extend(Path.home() / name for name in ("Documents", "Desktop", "Downloads", "Pictures", "Movies", "Music", "Library",
+                                                     "Public", "Applications", "Library/Mobile Documents"))
+    if os.name != "nt":
+        protected.extend(Path(name).resolve() for name in ("/Users", "/Volumes", "/Applications", "/System", "/Library", "/private", "/tmp", "/var"))
     if path == path.parent or path.is_mount() or any(item.is_relative_to(path) for item in protected):
-        raise ValueError("This folder contains a protected location")
-    if not command.get("owned") and not any((path / name).exists() for name in (".pinna2hrtf", "Project Settings.yaml")):
-        raise ValueError("The folder has no project ownership information")
+        raise ValueError("The project is saved in a protected location.")
+    for other in command.get("other_projects", []):
+        root = Path(other.get("save_location") or "").resolve() if other.get("save_location") else None
+        if root is not None and (root.is_relative_to(path) or path.is_relative_to(root)):
+            raise ValueError(f"The folder contains or is inside the project “{other.get('name', '')}”.")
+    if not command.get("owned") and not any((path / name).exists() for name in (".pinna2hrtf", "Project Settings.yaml", ".pinna2hrtf_native_run.yaml", ".pinna2hrtf-preprocessing-signature")):
+        raise ValueError("The folder has no Pinna2HRTF project data, so it is not moved to Trash.")
     stat = path.stat()
     identity = f"{stat.st_dev:08X}:{stat.st_ino:016X}"
     if command["action"] == "recycle-plan":

@@ -16,7 +16,7 @@ from typing import Callable, Iterable
 
 from .CLI import STAGES
 from .Config import NumCalcConfig, PipelineConfig, evaluation_grid_path, load_config, save_config, template_config
-from .FileIdentity import cached_sha256, mac_mesh_identity_matches, sha256, windows_mesh_identity, write_json
+from .FileIdentity import cached_sha256, mesh_identity_matches, sha256, write_json
 from .LiveEvents import emit_live_event
 
 
@@ -278,8 +278,7 @@ def preprocessing_input_paths(config: PipelineConfig, logger: Logger) -> tuple[P
             identity = getattr(config.manual_ppm, f"{side}_source_identity") or ""
             if (fit_source is None or fit_source.resolve() != source.resolve()
                     or not identity
-                    or not (identity == windows_mesh_identity(fit_source)
-                            or mac_mesh_identity_matches(identity, str(fit_source)))):
+                    or not mesh_identity_matches(identity, str(fit_source))):
                 raise ValueError(f"Refit the {side} ear: the saved fit does not match the current source mesh.")
             selected = manual_path
             logger(f"Using manually fitted {side} PPM for preprocessing: {manual_path}")

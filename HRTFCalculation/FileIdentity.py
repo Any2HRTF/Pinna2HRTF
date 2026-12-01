@@ -99,6 +99,10 @@ def mac_mesh_identity_matches(saved, path):
         return False
 
 
+def mesh_identity_matches(saved, path):
+    return mac_mesh_identity_matches(saved, path) or saved == windows_mesh_identity(path)
+
+
 def replace_text(path, text):
     path = Path(path)
     staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")

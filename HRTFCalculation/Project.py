@@ -576,6 +576,8 @@ ACTIONS = {
     "read": read,
     "copy-input": lambda command: {"path": str(copy_input(Path(command["source"]), Path(command["folder"])))},
     "publish-editor": delegated(".EditorPublication", "publish"),
+    "status": delegated(".ProjectStatus", "status"),
+    "verify-outputs": delegated(".ProjectStatus", "verify_outputs"),
     "stage-status": delegated(".StageReceipt", "execute"),
     "record-stage": delegated(".StageReceipt", "execute"),
     "prepare-folder": prepare_folder,
