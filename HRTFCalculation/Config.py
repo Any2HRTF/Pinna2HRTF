@@ -252,6 +252,14 @@ class UIConfig(BaseModel):
     show_axes: bool = True
 
 
+# Settings that no longer have an effect; older project files may still contain them, and saving drops them.
+RETIRED_SETTINGS = {
+    "preprocessing": ("head_adaptive_ovalness", "head_ovalness_strength", "head_min_width_scale", "head_max_height_scale", "head_y_deformation"),
+    "postprocessing": ("matlab_executable", "amt_path"),
+    "acoustic_torso": ("interpolation", "min_source_elevation_deg"),
+}
+
+
 class PipelineConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -264,6 +272,14 @@ class PipelineConfig(BaseModel):
     postprocessing: PostprocessingConfig = Field(default_factory=PostprocessingConfig)
     ui: UIConfig = Field(default_factory=UIConfig)
     acoustic_torso: AcousticTorsoConfig = Field(default_factory=AcousticTorsoConfig)
+
+    @model_validator(mode="before")
+    @classmethod
+    def drop_retired(cls, data):
+        for section, keys in RETIRED_SETTINGS.items():
+            for key in keys if isinstance(data, dict) and isinstance(data.get(section), dict) else ():
+                data[section].pop(key, None)
+        return data
 
     @model_validator(mode="after")
     def acoustic_hrir_output(self):
