@@ -327,11 +327,7 @@ final class ViewerModel: ObservableObject {
               ArtifactScanner.preprocessingMesh(for: project, side: side)?.standardizedFileURL == meshURL.standardizedFileURL else { return }
         clearMicrophonePlacementSession()
         store.updateSelectedProject { project in
-            if side == .left {
-                project.settings.preprocessing.sourcePositionInputLeft = placement
-            } else {
-                project.settings.preprocessing.sourcePositionInputRight = placement
-            }
+            project.settings.preprocessing[sourcePosition: side] = placement
             project.automaticMicrophoneSides?.removeAll { $0 == side }
         }
         log("\(side.title) microphone saved.")
@@ -357,11 +353,7 @@ final class ViewerModel: ObservableObject {
             updateMicrophoneMarker(nil)
         } else {
             store.updateSelectedProject { project in
-                if side == .left {
-                    project.settings.preprocessing.sourcePositionInputLeft = nil
-                } else {
-                    project.settings.preprocessing.sourcePositionInputRight = nil
-                }
+                project.settings.preprocessing[sourcePosition: side] = nil
                 if project.automaticMicrophoneSides?.contains(side) != true {
                     project.automaticMicrophoneSides = (project.automaticMicrophoneSides ?? []) + [side]
                 }

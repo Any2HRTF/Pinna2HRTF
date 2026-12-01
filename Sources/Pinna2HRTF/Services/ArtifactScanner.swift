@@ -171,7 +171,7 @@ enum ArtifactScanner {
     }
 
     static func manualMicrophonePosition(for project: ProjectRecord, side: EarSide) -> ManualMicrophonePosition? {
-        side == .left ? project.settings.preprocessing.sourcePositionInputLeft : project.settings.preprocessing.sourcePositionInputRight
+        project.settings.preprocessing[sourcePosition: side]
     }
 
     static func validManualMicrophonePosition(for project: ProjectRecord, side: EarSide, inspection: Inspection = Inspection()) -> ManualMicrophonePosition? {

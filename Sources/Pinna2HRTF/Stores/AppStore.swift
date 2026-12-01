@@ -200,11 +200,7 @@ final class AppStore: ObservableObject {
         for side in EarSide.allCases {
             guard ArtifactScanner.manualMicrophonePosition(for: project, side: side) != nil,
                   ArtifactScanner.validManualMicrophonePosition(for: project, side: side) == nil else { continue }
-            if side == .left {
-                updated.settings.preprocessing.sourcePositionInputLeft = nil
-            } else {
-                updated.settings.preprocessing.sourcePositionInputRight = nil
-            }
+            updated.settings.preprocessing[sourcePosition: side] = nil
         }
         if updated != project {
             mutateProject(projectID) { $0 = updated }
@@ -460,7 +456,7 @@ final class AppStore: ObservableObject {
         guard !project.saveLocation.isEmpty else { meshEditorError = "Choose a save location first."; return }
         if let conflict = outputLocationConflict(for: project) { meshEditorError = conflict; return }
         if !project.scanPreparation.enabled {
-            let path = side == .left ? project.leftEar : project.rightEar
+            let path = project[ear: side]
             guard !path.isEmpty, FileManager.default.fileExists(atPath: path) else {
                 meshEditorError = "Choose an existing ear mesh first."; return
             }

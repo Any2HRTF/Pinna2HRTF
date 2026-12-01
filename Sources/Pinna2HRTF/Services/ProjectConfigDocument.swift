@@ -128,14 +128,12 @@ enum ProjectConfigDocument {
         for (key, path) in scanKeys { if let value = text(scan, key) { restoredScan[keyPath: path] = value } }
         project.settings.scanPreparation = restoredScan
         if let name = text(pre, "title"), !name.isEmpty { project.name = name }
-        for (key, side) in [("left_ear", EarSide.left), ("right_ear", EarSide.right)] {
+        for side in EarSide.allCases {
+            let key = "\(side.rawValue)_ear"
             if paths[key] is NSNull {
-                if side == .left { project.leftEar = "" } else { project.rightEar = "" }
-            } else if let value = text(paths, key) {
-                let path = relocated(value)
-                if FileManager.default.fileExists(atPath: path) || (side == .left ? project.leftEar : project.rightEar).isEmpty {
-                    if side == .left { project.leftEar = path } else { project.rightEar = path }
-                }
+                project[ear: side] = ""
+            } else if let path = text(paths, key).map(relocated), FileManager.default.fileExists(atPath: path) || project[ear: side].isEmpty {
+                project[ear: side] = path
             }
         }
         func modelPath(_ key: String, fallback: String) -> String {
@@ -200,7 +198,7 @@ enum ProjectConfigDocument {
                let mesh = ArtifactScanner.preprocessingMesh(for: project, side: side), let identity = ArtifactScanner.meshIdentity(mesh) {
                 position = ManualMicrophonePosition(x: coordinates[0].doubleValue, y: coordinates[1].doubleValue, z: coordinates[2].doubleValue, meshPath: mesh.standardizedFileURL.path, meshIdentity: identity)
             }
-            if side == .left { project.settings.preprocessing.sourcePositionInputLeft = position } else { project.settings.preprocessing.sourcePositionInputRight = position }
+            project.settings.preprocessing[sourcePosition: side] = position
         }
         project.automaticMicrophoneSides = nil
         project.settings.numcalc.maxInstances = text(num, "max_instances") ?? SettingsCatalog.text("numcalc.max_instances")

@@ -118,14 +118,12 @@ struct ScanPreparationSettings: Codable, Equatable {
     var requireManualReview: Bool?
     var individualLeftEdit: String?
     var individualRightEdit: String?
-    func earEdit(_ side: EarSide) -> String? {
-        enabled ? (side == .left ? reviewedLeftPath : reviewedRightPath) : (side == .left ? individualLeftEdit : individualRightEdit)
+    private func earEditPath(_ side: EarSide) -> WritableKeyPath<Self, String?> {
+        enabled ? (side == .left ? \.reviewedLeftPath : \.reviewedRightPath) : (side == .left ? \.individualLeftEdit : \.individualRightEdit)
     }
-    mutating func setEarEdit(_ path: String?, side: EarSide) {
-        if enabled {
-            if side == .left { reviewedLeftPath = path } else { reviewedRightPath = path }
-        } else if side == .left { individualLeftEdit = path } else { individualRightEdit = path }
-    }
+    func earEdit(_ side: EarSide) -> String? { self[keyPath: earEditPath(side)] }
+    mutating func setEarEdit(_ path: String?, side: EarSide) { self[keyPath: earEditPath(side)] = path }
+    func prepares(_ side: EarSide) -> Bool { side == .left ? prepareLeft : prepareRight }
     var reviewedLeftPath: String?
     var reviewedRightPath: String?
     var prepareLeft = SettingsCatalog.flag("scan_preparation.prepare_left")
@@ -162,23 +160,18 @@ struct ManualPPMFittingSettings: Codable, Equatable {
     var leftSourceIdentity: String?
     var rightSourceIdentity: String?
 
-    func meshPath(for side: EarSide) -> String? { side == .left ? leftMeshPath : rightMeshPath }
-    func parametersPath(for side: EarSide) -> String? { side == .left ? leftParametersPath : rightParametersPath }
-    func blendPath(for side: EarSide) -> String? { side == .left ? leftBlendPath : rightBlendPath }
-    func sourcePath(for side: EarSide) -> String? { side == .left ? leftSourcePath : rightSourcePath }
-    func sourceIdentity(for side: EarSide) -> String? { side == .left ? leftSourceIdentity : rightSourceIdentity }
+    private static func fitPaths(_ side: EarSide) -> [WritableKeyPath<Self, String?>] {
+        side == .left ? [\.leftMeshPath, \.leftParametersPath, \.leftBlendPath, \.leftSourcePath, \.leftSourceIdentity]
+            : [\.rightMeshPath, \.rightParametersPath, \.rightBlendPath, \.rightSourcePath, \.rightSourceIdentity]
+    }
+    func meshPath(for side: EarSide) -> String? { self[keyPath: Self.fitPaths(side)[0]] }
+    func parametersPath(for side: EarSide) -> String? { self[keyPath: Self.fitPaths(side)[1]] }
+    func sourcePath(for side: EarSide) -> String? { self[keyPath: Self.fitPaths(side)[3]] }
+    func sourceIdentity(for side: EarSide) -> String? { self[keyPath: Self.fitPaths(side)[4]] }
 
     mutating func reconcileAfterOutputReset() {
-        for side in EarSide.allCases {
-            let files = [meshPath(for: side), parametersPath(for: side)]
-            guard files.contains(where: { $0.map { !FileManager.default.fileExists(atPath: $0) } ?? true }) else { continue }
-            if side == .left {
-                leftMeshPath = nil; leftParametersPath = nil; leftBlendPath = nil
-                leftSourcePath = nil; leftSourceIdentity = nil
-            } else {
-                rightMeshPath = nil; rightParametersPath = nil; rightBlendPath = nil
-                rightSourcePath = nil; rightSourceIdentity = nil
-            }
+        for side in EarSide.allCases where [meshPath(for: side), parametersPath(for: side)].contains(where: { $0.map { !FileManager.default.fileExists(atPath: $0) } ?? true }) {
+            for path in Self.fitPaths(side) { self[keyPath: path] = nil }
         }
         if let templateBlendPath, !FileManager.default.fileExists(atPath: templateBlendPath) {
             self.templateBlendPath = nil
@@ -187,18 +180,8 @@ struct ManualPPMFittingSettings: Codable, Equatable {
 
     mutating func setFit(meshPath: String, parametersPath: String, blendPath: String, sourcePath: String,
                          sourceIdentity: String, for side: EarSide) {
-        if side == .left {
-            leftMeshPath = meshPath
-            leftParametersPath = parametersPath
-            leftBlendPath = blendPath
-            leftSourcePath = sourcePath
-            leftSourceIdentity = sourceIdentity
-        } else {
-            rightMeshPath = meshPath
-            rightParametersPath = parametersPath
-            rightBlendPath = blendPath
-            rightSourcePath = sourcePath
-            rightSourceIdentity = sourceIdentity
+        for (path, value) in zip(Self.fitPaths(side), [meshPath, parametersPath, blendPath, sourcePath, sourceIdentity]) {
+            self[keyPath: path] = value
         }
     }
 }
@@ -217,6 +200,10 @@ struct PreprocessingSettings: Codable, Equatable {
     var sourceAssignmentFaceCount: String? = SettingsCatalog.text("preprocessing.source_assignment_face_count")
     var sourcePositionInputLeft: ManualMicrophonePosition?
     var sourcePositionInputRight: ManualMicrophonePosition?
+    subscript(sourcePosition side: EarSide) -> ManualMicrophonePosition? {
+        get { side == .left ? sourcePositionInputLeft : sourcePositionInputRight }
+        set { if side == .left { sourcePositionInputLeft = newValue } else { sourcePositionInputRight = newValue } }
+    }
     var headRadiusScale: String?
     var headWidthScale: String?
     var headHeightScale: String?
@@ -347,6 +334,10 @@ struct ProjectSettings: Codable, Equatable {
 }
 
 struct ProjectRecord: Identifiable, Codable, Equatable {
+    subscript(ear side: EarSide) -> String {
+        get { side == .left ? leftEar : rightEar }
+        set { if side == .left { leftEar = newValue } else { rightEar = newValue } }
+    }
     var id = UUID()
     var name: String
     var leftEar: String

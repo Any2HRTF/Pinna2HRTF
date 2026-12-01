@@ -36,8 +36,7 @@ extension ProjectSettings {
 extension ProjectRecord {
     var includedEars: [EarSide] {
         EarSide.allCases.filter { side in
-            scanPreparation.enabled ? (side == .left ? scanPreparation.prepareLeft : scanPreparation.prepareRight)
-                : !(side == .left ? leftEar : rightEar).isEmpty
+            scanPreparation.enabled ? scanPreparation.prepares(side) : !self[ear: side].isEmpty
         }
     }
 
@@ -90,7 +89,7 @@ extension AppStore {
         }
         if workflowSides.isEmpty { return p.scanPreparation.enabled ? "Select ears to prepare" : "Choose an ear mesh" }
         if !p.scanPreparation.enabled {
-            for side in workflowSides where !FileManager.default.fileExists(atPath: side == .left ? p.leftEar : p.rightEar) {
+            for side in workflowSides where !FileManager.default.fileExists(atPath: p[ear: side]) {
                 return "Locate missing \(side.rawValue) ear"
             }
         }
