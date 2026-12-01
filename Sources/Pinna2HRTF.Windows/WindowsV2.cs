@@ -67,34 +67,8 @@ public partial class MainWindow
         settings["postprocessing.output_folder"] = new(sofaFolderBox, p => p.Settings.Postprocessing?.OutputFolder, (p,v) => (p.Settings.Postprocessing ??= new()).OutputFolder = v.Trim(), "");
     }
 
-    static string SofaDirectory(ProjectRecord p)
-    {
-        try {
-            var folder = p.Settings.Postprocessing?.OutputFolder;
-            if (string.IsNullOrWhiteSpace(folder)) return Path.Combine(p.SaveLocation, "HRTF");
-            if (Path.IsPathFullyQualified(folder)) return Path.GetFullPath(folder);
-            if (string.IsNullOrWhiteSpace(p.SaveLocation) || !Path.IsPathFullyQualified(p.SaveLocation)) return "";
-            return Path.GetFullPath(folder, p.SaveLocation);
-        }
-        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return ""; }
-    }
-    IEnumerable<string> ProtectedInputs(ProjectRecord p, Guid resetting)
-    {
-        yield return p.LeftEar; yield return p.RightEar; yield return p.Settings.Preprocessing.EvaluationGrid ?? "";
-        var scan = p.Settings.ScanPreparation;
-        yield return scan.OriginalScanPath;
-        var ownAligned = p.Id == resetting && !string.IsNullOrWhiteSpace(scan.OriginalScanPath) && !SamePath(scan.OriginalScanPath, scan.ScanPath) &&
-            SamePath(scan.ScanPath, Path.Combine(p.SaveLocation, "MeshEdits", "AlignedScan.ply"));
-        if (!ownAligned) yield return scan.ScanPath;
-        if (p.Id != resetting)
-        {
-            yield return scan.IndividualLeftEdit ?? ""; yield return scan.IndividualRightEdit ?? "";
-            yield return scan.ReviewedLeft ?? ""; yield return scan.ReviewedRight ?? "";
-            yield return p.Settings.ManualPPM.TemplateBlend ?? "";
-            foreach (var fit in new[] { p.Settings.ManualPPM.Left, p.Settings.ManualPPM.Right }.OfType<ManualFit>())
-                foreach (var path in new[] { fit.Mesh, fit.Parameters, fit.Blend, fit.Source }) yield return path;
-        }
-    }
+    IEnumerable<object> OtherProjects(ProjectRecord project, IEnumerable<ProjectRecord> list) => list.Where(other => other.Id != project.Id)
+        .Select(other => (object)new { name = other.Name, save_location = other.SaveLocation, config = ProjectDocument.Build(other, environment) }).ToArray();
 
     void ReconcileEditorReferences(ProjectRecord p)
     {

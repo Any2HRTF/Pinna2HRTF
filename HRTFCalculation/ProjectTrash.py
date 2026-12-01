@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .Outputs import protected_inputs, sofa_folder
+
 
 def execute(command):
     path = Path(command["path"])
@@ -20,6 +22,10 @@ def execute(command):
         root = Path(other.get("save_location") or "").resolve() if other.get("save_location") else None
         if root is not None and (root.is_relative_to(path) or path.is_relative_to(root)):
             raise ValueError(f"The folder contains or is inside the project “{other.get('name', '')}”.")
+        for dependency in (*protected_inputs(other.get("config") or {}), sofa_folder(other.get("config") or {})):
+            referenced = Path(dependency).resolve() if dependency else None
+            if referenced is not None and (referenced.is_relative_to(path) or referenced.is_dir() and path.is_relative_to(referenced)):
+                raise ValueError(f"The project “{other.get('name', '')}” uses inputs or results in this folder.")
     if not command.get("owned") and not any((path / name).exists() for name in (".pinna2hrtf", "Project Settings.yaml", ".pinna2hrtf_native_run.yaml", ".pinna2hrtf-preprocessing-signature")):
         raise ValueError("The folder has no Pinna2HRTF project data, so it is not moved to Trash.")
     stat = path.stat()

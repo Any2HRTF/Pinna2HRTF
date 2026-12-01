@@ -267,7 +267,9 @@ final class ProjectLibrary: ObservableObject {
         var request: [String: Any] = [
             "path": folder, "owned": Self.isAppManaged(folder),
             "protected": [rootURL, packageURL, Defaults.appDataURL, Defaults.appDataURL.appendingPathComponent("Projects")].map(\.path),
-            "other_projects": projects.filter { $0.id != project.id }.map { ["name": $0.name, "save_location": $0.saveLocation] }
+            "other_projects": projects.filter { $0.id != project.id }.map { other -> [String: Any] in
+                ["name": other.name, "save_location": other.saveLocation, "config": PipelineConfigWriter.mapping(project: other, environment: environment)]
+            }
         ]
         struct Plan: Decodable { let identity: String }
         do {

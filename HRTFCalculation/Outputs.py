@@ -69,6 +69,12 @@ def protected_inputs(config, resetting=False):
     return [path for path in paths if path]
 
 
+def sofa_folder(config):
+    root = (config.get("paths") or {}).get("output_dir") or ""
+    folder = (config.get("postprocessing") or {}).get("output_sofa_dir") or "HRTF"
+    return str(Path(root, folder)) if root or Path(folder).is_absolute() else ""
+
+
 def output_location_conflict(save_location, other_projects):
     if not save_location:
         return "Choose a save location."

@@ -20,7 +20,7 @@ public partial class MainWindow
             await RequestPythonAsync("project", new {
                 action = "publish-editor", root = project.SaveLocation, files = entries,
                 expected = expectedInputs, timestamps = timestamps?.ToDictionary(pair => pair.Key, pair => pair.Value.Ticks),
-                @protected = projects.SelectMany(p => ProtectedInputs(p, project.Id)).ToArray()
+                config = ProjectDocument.Build(project, environment), resetting = true, other_projects = OtherProjects(project, projects)
             }, token);
         }
         finally

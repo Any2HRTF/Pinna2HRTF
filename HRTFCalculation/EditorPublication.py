@@ -12,7 +12,7 @@ def publish(command):
     root = Path(command["root"]).resolve(strict=True)
     if root == root.parent:
         raise ValueError("Choose a project folder")
-    store = Outputs({"root": str(root), "inputs": command.get("protected", [])})
+    store = Outputs({**command, "root": str(root), "inputs": command.get("protected", [])})
     if store.safe(".pinna2hrtf/backups") is None:
         raise ValueError("Linked editor recovery folder")
     with store.locked():

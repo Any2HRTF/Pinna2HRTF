@@ -16,7 +16,7 @@ public partial class MainWindow
         }
         finally { dialogGate.Release(); }
     }
-    RemovalPlan PlanRemoval(ProjectRecord project, ProjectRecord[] others)
+    RemovalPlan PlanRemoval(ProjectRecord project)
     {
         RemovalPlan ListOnly(string reason) => new(null, null, reason);
         try
@@ -38,21 +38,19 @@ public partial class MainWindow
             if (PathIdentity.Contains(candidate.Path, runtime) || PathIdentity.Contains(runtime, candidate.Path) ||
                 PathIdentity.Contains(candidate.Path, state) || PathIdentity.Contains(state, candidate.Path) &&
                 !PathIdentity.Contains(Path.Combine(state, "Projects"), candidate.Path)) return ListOnly("The app/runtime location is protected.");
-            foreach (var other in others.Where(x => x.Id != project.Id && !string.IsNullOrWhiteSpace(x.SaveLocation)))
-            {
-                var otherRoot = PathIdentity.Resolve(other.SaveLocation);
-                if (PathIdentity.Contains(candidate.Path, otherRoot) || PathIdentity.Contains(otherRoot, candidate.Path))
-                    return ListOnly("The folder overlaps another project, including through a filesystem alias.");
-                foreach (var dependency in ProtectedInputs(other, project.Id).Append(SofaDirectory(other)).Where(path => !string.IsNullOrWhiteSpace(path)))
-                {
-                    var referenced = PathIdentity.Resolve(dependency);
-                    if (PathIdentity.Contains(candidate.Path, referenced) || Directory.Exists(referenced) && PathIdentity.Contains(referenced, candidate.Path))
-                        return ListOnly("Another project uses inputs or results in this folder. Its files stay on disk.");
-                }
-            }
             return new(candidate.Path, candidate.Id, "Recycling moves every item in this folder, including files that Pinna2HRTF did not generate.");
         }
         catch (Exception error) { return ListOnly("Folder safety could not be established: " + error.Message); }
+    }
+    async Task<RemovalPlan> SharedFolderPlanAsync(RemovalPlan plan, ProjectRecord project, ProjectRecord[] list)
+    {
+        if (!plan.CanRecycle) return plan;
+        try
+        {
+            var reply = await RequestPythonAsync("project", new { action = "recycle-plan", path = plan.Root, owned = true, other_projects = OtherProjects(project, list) });
+            return reply.GetProperty("identity").GetString() == plan.Identity ? plan : new(null, null, "The folder identity changed. Its files stay on disk.");
+        }
+        catch (Exception error) { return new(null, null, error.Message + " Its files stay on disk."); }
     }
     ProjectRecord? ExistingProjectRoot(string folder)
     {

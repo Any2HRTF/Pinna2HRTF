@@ -1327,9 +1327,7 @@ public partial class MainWindow : Window
             (ContainsPath(root, other.SaveLocation) || ContainsPath(other.SaveLocation, root))))
             throw new IOException("Choose a separate output folder for this project before resetting or running it.");
         var outputFolder = (CurrentStatus(project) ?? await RefreshStatusSnapshotAsync(project, true))?.OutputFolder;
-        var others = projects.Where(other => other.Id != project.Id)
-            .Select(other => new { name = other.Name, save_location = other.SaveLocation, config = ProjectDocument.Build(other, environment) }).ToArray();
-        var context = JsonSerializer.SerializeToElement(new { output_folder = outputFolder, config = ProjectDocument.Build(project, environment), resetting = true, other_projects = others });
+        var context = JsonSerializer.SerializeToElement(new { output_folder = outputFolder, config = ProjectDocument.Build(project, environment), resetting = true, other_projects = OtherProjects(project, projects) });
         var tools = EffectiveTools();
         var key = root + "\n" + context.GetRawText() + "\n" + JsonSerializer.Serialize(tools);
         if (!outputStores.TryGetValue(key, out var store)) outputStores[key] = store = new GeneratedOutputManifest(root, context,
@@ -1895,7 +1893,7 @@ public partial class MainWindow : Window
             if (reservation == null) return;
             var snapshot = projects.Select(Clone).ToArray();
             var initial = Clone(project);
-            var plan = await Task.Run(() => PlanRemoval(initial, snapshot));
+            var plan = await SharedFolderPlanAsync(await Task.Run(() => PlanRemoval(initial)), initial, snapshot);
             var confirmation = new ContentDialog
             {
                 Title = $"Remove {project.Name}?",
@@ -1909,12 +1907,11 @@ public partial class MainWindow : Window
             if (choice == ContentDialogResult.Secondary)
             {
                 var roots = projects.Select(Clone).ToArray(); var frozen = Clone(project);
-                var rechecked = await Task.Run(() => PlanRemoval(frozen, roots));
+                var rechecked = await SharedFolderPlanAsync(await Task.Run(() => PlanRemoval(frozen)), frozen, roots);
                 if (!rechecked.CanRecycle || rechecked.Root != plan.Root || rechecked.Identity != plan.Identity)
                     throw new IOException("The folder changed after confirmation. Remove it from the list instead.");
                 await RequestPythonAsync("project", new {
-                    action = "recycle", path = plan.Root, identity = plan.Identity, owned = true,
-                    @protected = roots.Where(p => p.Id != project.Id).Select(p => p.SaveLocation).ToArray()
+                    action = "recycle", path = plan.Root, identity = plan.Identity, owned = true, other_projects = OtherProjects(frozen, roots)
                 });
             }
 
