@@ -323,7 +323,7 @@ struct ProjectInspectorView: View {
         Section {
             SettingToggle(title: "Spatial upsampling", helpID: "postprocessing.spatial_upsampling", isOn: postprocessing(\.spatialUpsampling))
             if postprocessing(\.spatialUpsampling).wrappedValue {
-                numberRow("Subdivision level", helpID: "postprocessing.spatial_subdivisions", value: postprocessing(\.spatialSubdivisions), range: 0...5)
+                numberRow("Subdivision level", helpID: "postprocessing.spatial_subdivisions", value: postprocessing(\.spatialSubdivisions), range: SettingsCatalog.range("postprocessing.spatial_subdivisions"))
                 SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: postprocessing(\.spatialNormalize))
             }
         }

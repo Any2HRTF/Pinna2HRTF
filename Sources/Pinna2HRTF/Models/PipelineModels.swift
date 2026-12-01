@@ -282,7 +282,7 @@ struct PostprocessingSettings: Codable, Equatable {
     var samplingRate = SettingsCatalog.text("postprocessing.sampling_rate")
     var outputFolder: String?
     var spatialUpsampling = SettingsCatalog.flag("postprocessing.spatial_upsampling")
-    var spatialSubdivisions = Int(SettingsCatalog.text("postprocessing.spatial_subdivisions")) ?? 0
+    var spatialSubdivisions = SettingsCatalog.integer("postprocessing.spatial_subdivisions")
     var spatialNormalize = SettingsCatalog.flag("postprocessing.spatial_normalize")
 
     enum CodingKeys: String, CodingKey {

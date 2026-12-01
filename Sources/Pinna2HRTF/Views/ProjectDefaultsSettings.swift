@@ -28,7 +28,7 @@ struct WorkflowDefaults {
     }
 
     func numberField(_ title: String, key: String) -> some View {
-        let rule = field(key).rule ?? key
+        let rule = field(key).rule?.id ?? key
         return LabeledTextField(title, helpID: rule, text: text(key))
     }
 }

@@ -45,11 +45,11 @@ struct SettingsPaneView: View {
     @AppStorage(AppPreferences.projectDirectory) private var projectDirectory = ""
     @AppStorage(AppPreferences.inputHandling) private var inputHandling = InputHandling.copy.rawValue
     @AppStorage(AppPreferences.evaluationGrid) private var evaluationGrid = ""
-    @AppStorage(AppPreferences.minimumFrequency) private var minimumFrequency = 0
-    @AppStorage(AppPreferences.maximumFrequency) private var maximumFrequency = 24000
-    @AppStorage(AppPreferences.frequencySteps) private var frequencySteps = 129
-    @AppStorage(AppPreferences.maxInstances) private var maxInstances = 1
-    @AppStorage(AppPreferences.maxCPULoad) private var maxCPULoad = 90
+    @AppStorage(AppPreferences.minimumFrequency) private var minimumFrequency = SettingsCatalog.integer("preprocessing.min_frequency")
+    @AppStorage(AppPreferences.maximumFrequency) private var maximumFrequency = SettingsCatalog.integer("preprocessing.max_frequency")
+    @AppStorage(AppPreferences.frequencySteps) private var frequencySteps = SettingsCatalog.integer("preprocessing.frequency_step_count")
+    @AppStorage(AppPreferences.maxInstances) private var maxInstances = SettingsCatalog.integer("numcalc.max_instances")
+    @AppStorage(AppPreferences.maxCPULoad) private var maxCPULoad = SettingsCatalog.integer("numcalc.max_cpu_load")
     @AppStorage(AppPreferences.notifyAll) private var notifyAll = true
     @AppStorage(AppPreferences.notifyCompletion) private var notifyCompletion = true
     @AppStorage(AppPreferences.notifyFailure) private var notifyFailure = true
@@ -121,11 +121,11 @@ struct SettingsPaneView: View {
                            defaultTitle: "ARI Grid (91 directions)", choose: chooseGrid)
             HelpRow("Lowest frequency", helpID: "mesh2hrtf.min_frequency") {
                 NumberStepperField(title: "Lowest frequency", value: $minimumFrequency,
-                                   range: 0...max(0, min(maximumFrequency - 1, 95999)), step: 100, unit: "Hz")
+                                   range: SettingsCatalog.range("mesh2hrtf.min_frequency").clamped(to: 0...max(0, maximumFrequency - 1)), step: 100, unit: "Hz")
             }
             HelpRow("Highest frequency", helpID: "mesh2hrtf.max_frequency") {
                 NumberStepperField(title: "Highest frequency", value: $maximumFrequency,
-                                   range: max(1, min(minimumFrequency + 1, 96000))...96000, step: 100, unit: "Hz")
+                                   range: SettingsCatalog.range("mesh2hrtf.max_frequency").clamped(to: minimumFrequency + 1...Int.max), step: 100, unit: "Hz")
             }
             HelpRow("Frequency steps", helpID: "mesh2hrtf.frequency_steps") {
                 NumberStepperField(title: "Frequency steps", value: $frequencySteps, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))

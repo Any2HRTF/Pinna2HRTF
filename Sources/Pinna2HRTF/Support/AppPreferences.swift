@@ -26,54 +26,48 @@ enum AppPreferences {
     struct WorkflowField {
         let key: String
         let config: String
-        let rule: String?
+        var rule: SettingsCatalog.Rule? { SettingsCatalog.rules.fields.first { $0.config == config } }
     }
 
     static let workflowFields: [WorkflowField] = [
-        .init(key: "full_head_scan", config: "scan_preparation.enabled", rule: nil),
-        .init(key: "prepare_left", config: "scan_preparation.prepare_left", rule: "scan.prepare_left"),
-        .init(key: "prepare_right", config: "scan_preparation.prepare_right", rule: "scan.prepare_right"),
-        .init(key: "require_manual_review", config: "scan_preparation.require_manual_review", rule: nil),
-        .init(key: "target_edge_mm", config: "scan_preparation.target_edge_mm", rule: "scan.target_edge"),
-        .init(key: "left_margin_mm", config: "scan_preparation.left_margin_mm", rule: "scan.left_margin"),
-        .init(key: "right_margin_mm", config: "scan_preparation.right_margin_mm", rule: "scan.right_margin"),
-        .init(key: "side_min_mm", config: "scan_preparation.side_min_mm", rule: "scan.side_min"),
-        .init(key: "side_max_mm", config: "scan_preparation.side_max_mm", rule: "scan.side_max"),
-        .init(key: "source_assignment_face_count", config: "preprocessing.source_assignment_face_count", rule: "mesh2hrtf.microphone_faces"),
-        .init(key: "mesh_min_edge_length", config: "preprocessing.mesh_min_edge_length", rule: "mesh_grading.min_edge_length"),
-        .init(key: "mesh_max_edge_length", config: "preprocessing.mesh_max_edge_length", rule: "mesh_grading.max_edge_length"),
-        .init(key: "mesh_max_error", config: "preprocessing.mesh_max_error", rule: "mesh_grading.max_error"),
-        .init(key: "mesh_gamma", config: "preprocessing.mesh_gamma", rule: "mesh_grading.gamma"),
-        .init(key: "mesh_gamma_opposite", config: "preprocessing.mesh_gamma_opposite", rule: "mesh_grading.gamma_opposite"),
-        .init(key: "head_radius_scale", config: "preprocessing.head_radius_scale", rule: "head.radius_scale"),
-        .init(key: "head_width_scale", config: "preprocessing.head_width_scale", rule: "head.width_scale"),
-        .init(key: "head_height_scale", config: "preprocessing.head_height_scale", rule: "head.height_scale"),
-        .init(key: "head_taper_percent", config: "preprocessing.head_taper_percent", rule: "head.taper_percent"),
-        .init(key: "torso_mode", config: "preprocessing.torso_mode", rule: "torso.mode"),
-        .init(key: "ear_canal_closer_mode", config: "preprocessing.ear_canal_closer_mode", rule: "ear.canal_closure"),
-        .init(key: "ear_cut_mode", config: "preprocessing.ear_cut_mode", rule: "attachment.cut_mode"),
-        .init(key: "ear_cut_clearance_scale", config: "preprocessing.ear_cut_clearance_scale", rule: "attachment.clearance"),
-        .init(key: "projected_cut_margin", config: "preprocessing.projected_cut_margin", rule: "attachment.margin"),
-        .init(key: "seam_smoothing_iterations", config: "preprocessing.seam_smoothing_iterations", rule: "attachment.smoothing_passes"),
-        .init(key: "seam_smoothing_factor", config: "preprocessing.seam_smoothing_factor", rule: "attachment.smoothing_strength"),
-        .init(key: "torso_width_mm", config: "preprocessing.torso_width_mm", rule: "torso.width"),
-        .init(key: "torso_depth_mm", config: "preprocessing.torso_depth_mm", rule: "torso.depth"),
-        .init(key: "torso_height_mm", config: "preprocessing.torso_height_mm", rule: "torso.height"),
-
-        .init(key: "adaptive_fmm_length", config: "numcalc.adaptive_fmm_length", rule: nil),
-        .init(key: "normalize", config: "postprocessing.normalize", rule: nil),
-        .init(key: "level_offset_db", config: "postprocessing.level_offset_db", rule: "postprocessing.level_offset"),
-        .init(key: "resample_hrirs", config: "postprocessing.resample_hrirs", rule: nil),
-        .init(key: "sampling_rate", config: "postprocessing.sampling_rate", rule: "postprocessing.sampling_rate"),
-        .init(key: "spatial_upsampling", config: "postprocessing.spatial_upsampling", rule: nil),
-        .init(key: "spatial_subdivisions", config: "postprocessing.spatial_subdivisions", rule: "postprocessing.spatial_subdivisions"),
-        .init(key: "spatial_normalize", config: "postprocessing.spatial_normalize", rule: nil)
+        .init(key: "full_head_scan", config: "scan_preparation.enabled"),
+        .init(key: "prepare_left", config: "scan_preparation.prepare_left"),
+        .init(key: "prepare_right", config: "scan_preparation.prepare_right"),
+        .init(key: "require_manual_review", config: "scan_preparation.require_manual_review"),
+        .init(key: "target_edge_mm", config: "scan_preparation.target_edge_mm"),
+        .init(key: "left_margin_mm", config: "scan_preparation.left_margin_mm"),
+        .init(key: "right_margin_mm", config: "scan_preparation.right_margin_mm"),
+        .init(key: "side_min_mm", config: "scan_preparation.side_min_mm"),
+        .init(key: "side_max_mm", config: "scan_preparation.side_max_mm"),
+        .init(key: "source_assignment_face_count", config: "preprocessing.source_assignment_face_count"),
+        .init(key: "mesh_min_edge_length", config: "preprocessing.mesh_min_edge_length"),
+        .init(key: "mesh_max_edge_length", config: "preprocessing.mesh_max_edge_length"),
+        .init(key: "mesh_max_error", config: "preprocessing.mesh_max_error"),
+        .init(key: "mesh_gamma", config: "preprocessing.mesh_gamma"),
+        .init(key: "mesh_gamma_opposite", config: "preprocessing.mesh_gamma_opposite"),
+        .init(key: "head_radius_scale", config: "preprocessing.head_radius_scale"),
+        .init(key: "head_width_scale", config: "preprocessing.head_width_scale"),
+        .init(key: "head_height_scale", config: "preprocessing.head_height_scale"),
+        .init(key: "head_taper_percent", config: "preprocessing.head_taper_percent"),
+        .init(key: "torso_mode", config: "preprocessing.torso_mode"),
+        .init(key: "ear_canal_closer_mode", config: "preprocessing.ear_canal_closer_mode"),
+        .init(key: "ear_cut_mode", config: "preprocessing.ear_cut_mode"),
+        .init(key: "ear_cut_clearance_scale", config: "preprocessing.ear_cut_clearance_scale"),
+        .init(key: "projected_cut_margin", config: "preprocessing.projected_cut_margin"),
+        .init(key: "seam_smoothing_iterations", config: "preprocessing.seam_smoothing_iterations"),
+        .init(key: "seam_smoothing_factor", config: "preprocessing.seam_smoothing_factor"),
+        .init(key: "torso_width_mm", config: "preprocessing.torso_width_mm"),
+        .init(key: "torso_depth_mm", config: "preprocessing.torso_depth_mm"),
+        .init(key: "torso_height_mm", config: "preprocessing.torso_height_mm"),
+        .init(key: "adaptive_fmm_length", config: "numcalc.adaptive_fmm_length"),
+        .init(key: "normalize", config: "postprocessing.normalize"),
+        .init(key: "level_offset_db", config: "postprocessing.level_offset_db"),
+        .init(key: "resample_hrirs", config: "postprocessing.resample_hrirs"),
+        .init(key: "sampling_rate", config: "postprocessing.sampling_rate"),
+        .init(key: "spatial_upsampling", config: "postprocessing.spatial_upsampling"),
+        .init(key: "spatial_subdivisions", config: "postprocessing.spatial_subdivisions"),
+        .init(key: "spatial_normalize", config: "postprocessing.spatial_normalize")
     ]
-
-
-    static let workflowFlagRules: Set<String> = ["scan.prepare_left", "scan.prepare_right"]
-
-    static let workflowTextKeys: Set<String> = ["torso_mode", "ear_canal_closer_mode", "ear_cut_mode"]
 
     static var storedWorkflow: [String: Any] {
         guard let text = UserDefaults.standard.string(forKey: workflow),
@@ -99,16 +93,12 @@ enum AppPreferences {
     }
 
     static func workflowFormValues(_ stored: [String: Any] = storedWorkflow) -> [String: String] {
-        var values = ["scan.enabled": "true"]
-        for key in ["normalize", "resample_hrirs", "spatial_upsampling"] {
-            if let field = workflowFields.first(where: { $0.key == key }) {
-                values["postprocessing." + key] = String(workflowFlag(field, in: stored))
-            }
-        }
+        var values: [String: String] = [:]
         for field in workflowFields {
-            guard let rule = field.rule else { continue }
-            values[rule] = workflowFlagRules.contains(rule) ? String(workflowFlag(field, in: stored)) : workflowText(field, in: stored)
+            if let rule = field.rule { values[rule.id] = workflowText(field, in: stored) }
+            else if let rule = SettingsCatalog.rules.switches.first(where: { $0.config == field.config }) { values[rule.id] = String(workflowFlag(field, in: stored)) }
         }
+        values["scan.enabled"] = "true"
         for key in AcousticTorsoSettings.keys { values["acoustic_torso." + key] = AcousticTorsoSettings(config: stored["acoustic_torso"] as? [String: Any] ?? [:]).text(key) }
         return values
     }
@@ -121,13 +111,13 @@ enum AppPreferences {
         if let model = stored["inference_model"] as? String { payload["inference_model"] = model }
         for field in workflowFields {
             guard stored[field.key] != nil else { continue }
-            guard let rule = field.rule, !workflowFlagRules.contains(rule) else {
+            guard let rule = field.rule else {
                 payload[field.key] = workflowFlag(field, in: stored)
                 continue
             }
             let text = workflowText(field, in: stored).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard messages[rule] == nil else { continue }
-            if workflowTextKeys.contains(field.key) { payload[field.key] = text; continue }
+            guard messages[rule.id] == nil else { continue }
+            if rule.kind == "text" { payload[field.key] = text; continue }
             payload[field.key] = Int(text).map { $0 as Any } ?? Double(text).map { $0 as Any }
         }
         payload["acoustic_torso"] = AcousticTorsoSettings(config: stored["acoustic_torso"] as? [String: Any] ?? [:]).payload

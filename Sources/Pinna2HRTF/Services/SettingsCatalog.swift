@@ -44,6 +44,8 @@ enum SettingsCatalog {
         }
     }
 
+    static func integer(_ key: String) -> Int { Int(text(key)) ?? 0 }
+
     static func flag(_ key: String) -> Bool { (value(key) as? Bool) ?? false }
 
     static func range(_ id: String) -> ClosedRange<Int> {

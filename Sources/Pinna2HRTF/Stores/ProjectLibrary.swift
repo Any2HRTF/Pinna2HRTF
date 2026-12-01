@@ -144,7 +144,7 @@ final class ProjectLibrary: ObservableObject {
             project.inputHandling = handling
         }
         func preference(_ key: String, field: String, config: String) -> Int {
-            AppPreferences.int(key, fallback: Int(SettingsCatalog.text(config)) ?? 0, range: SettingsCatalog.range(field))
+            AppPreferences.int(key, fallback: SettingsCatalog.integer(config), range: SettingsCatalog.range(field))
         }
         let directory = defaults.string(forKey: AppPreferences.projectDirectory).flatMap { $0.isEmpty ? nil : $0 }
         let grid = defaults.string(forKey: AppPreferences.evaluationGrid) ?? ""

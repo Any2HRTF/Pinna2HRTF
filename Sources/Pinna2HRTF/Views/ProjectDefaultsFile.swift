@@ -63,7 +63,7 @@ enum ProjectDefaultsFile {
             "evaluation_grid": defaults.string(forKey: AppPreferences.evaluationGrid) ?? ""
         ]
         for item in integers {
-            payload[item.payload] = AppPreferences.int(item.key, fallback: Int(SettingsCatalog.text(item.config)) ?? 0, range: SettingsCatalog.range(item.field))
+            payload[item.payload] = AppPreferences.int(item.key, fallback: SettingsCatalog.integer(item.config), range: SettingsCatalog.range(item.field))
         }
         let stored = AppPreferences.storedWorkflow
         var workflow: [String: Any] = [
@@ -71,12 +71,12 @@ enum ProjectDefaultsFile {
             "inference_model": stored["inference_model"] as? String ?? AppStore.modelName(SettingsCatalog.text("inference.model_config_file"))
         ]
         for field in AppPreferences.workflowFields {
-            if field.rule == nil || AppPreferences.workflowFlagRules.contains(field.rule!) {
+            guard let rule = field.rule else {
                 workflow[field.key] = AppPreferences.workflowFlag(field, in: stored)
                 continue
             }
             let text = AppPreferences.workflowText(field, in: stored).trimmingCharacters(in: .whitespacesAndNewlines)
-            if AppPreferences.workflowTextKeys.contains(field.key) { workflow[field.key] = text; continue }
+            if rule.kind == "text" { workflow[field.key] = text; continue }
             if let number = Int(text) { workflow[field.key] = number } else if let number = Double(text), number.isFinite { workflow[field.key] = number }
         }
         workflow["acoustic_torso"] = AcousticTorsoSettings(config: stored["acoustic_torso"] as? [String: Any] ?? [:]).payload
