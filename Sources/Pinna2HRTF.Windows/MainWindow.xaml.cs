@@ -1417,7 +1417,7 @@ public partial class MainWindow : Window
     void SetSettingControlValue(string id, string value)
     {
         if (textSettings.TryGetValue(id, out var binding)) { binding.Control.Text = value; return; }
-        if (flagSettings.TryGetValue(id, out var flag)) { flag.Control.IsChecked = bool.TryParse(value, out var on) && on; UpdatePostprocessingControls(); return; }
+        if (flagSettings.TryGetValue(id, out var flag)) { flag.Control.IsChecked = bool.TryParse(value, out var isOn) && isOn; UpdatePostprocessingControls(); return; }
         if (id.StartsWith("acoustic_torso.", StringComparison.Ordinal)) { SetAcousticControl(id["acoustic_torso.".Length..], value); return; }
         switch (id)
         {
