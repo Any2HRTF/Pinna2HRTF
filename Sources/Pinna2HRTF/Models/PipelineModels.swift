@@ -29,16 +29,6 @@ enum Stage: String, CaseIterable, Identifiable, Codable {
         case .postprocessing: "Postprocess"
         }
     }
-
-    var systemImage: String {
-        switch self {
-        case .scanPreparation: "bandage"
-        case .inference: "wand.and.stars"
-        case .preprocessing: "scissors"
-        case .numcalc: "cpu"
-        case .postprocessing: "shippingbox"
-        }
-    }
 }
 
 enum StageState: String, Codable {
@@ -224,7 +214,6 @@ struct PreprocessingSettings: Codable, Equatable {
     var meshMaxError = SettingsCatalog.text("preprocessing.mesh_max_error")
     var meshGamma = SettingsCatalog.text("preprocessing.mesh_gamma")
     var meshGammaOpposite = SettingsCatalog.text("preprocessing.mesh_gamma_opposite")
-    var skipMeshGrading: Bool?
     var sourceAssignmentFaceCount: String? = SettingsCatalog.text("preprocessing.source_assignment_face_count")
     var sourcePositionInputLeft: ManualMicrophonePosition?
     var sourcePositionInputRight: ManualMicrophonePosition?

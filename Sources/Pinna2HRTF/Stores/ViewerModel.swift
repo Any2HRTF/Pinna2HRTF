@@ -44,7 +44,6 @@ final class ViewerModel: ObservableObject {
 
     var isPlacingMicrophone: Bool { microphonePlacementSide != nil }
     var isCalculatingAutomaticMicrophone: Bool { !automaticMicrophoneProcesses.isEmpty }
-    var automaticMicrophoneProcessList: [Process] { Array(automaticMicrophoneProcesses.values) }
 
     private var selectedProjectID: UUID? { store?.selectedProjectID }
     private var selectedProject: ProjectRecord? { store?.selectedProject }

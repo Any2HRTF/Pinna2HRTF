@@ -319,13 +319,6 @@ enum ArtifactScanner {
         return URL(fileURLWithPath: project.saveLocation, isDirectory: true).appendingPathComponent("Prepared/\(side.title).stl")
     }
 
-    static func preparedEarSide(for mesh: URL, in project: ProjectRecord, inspection: Inspection = Inspection()) -> EarSide? {
-        for side in EarSide.allCases where preparedEarURL(for: side, in: project, inspection: inspection)?.standardizedFileURL.path == mesh.standardizedFileURL.path {
-            return side
-        }
-        return nil
-    }
-
     static func scanReceiptIsCurrent(_ project: ProjectRecord, stage: String, inspection: Inspection = Inspection()) -> Bool {
         let folder = URL(fileURLWithPath: project.saveLocation, isDirectory: true).appendingPathComponent("Prepared")
         guard let report = inspection.document(folder.appendingPathComponent("mesh_preparation.json")),
@@ -368,13 +361,6 @@ enum ArtifactScanner {
         guard let data = try? handle.read(upToCount: 8), data.count == 8 else { return false }
         return data == Data([0x89, 0x48, 0x44, 0x46, 0x0d, 0x0a, 0x1a, 0x0a])
             || (data.prefix(3) == Data("CDF".utf8) && [1, 2, 5].contains(data[3]))
-    }
-
-    static func containsMesh(_ url: URL, inspection: Inspection = Inspection()) -> Bool {
-        guard let files = try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) else { return false }
-        let meshes = files.filter { ["stl", "ply"].contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare("graded_head") != .orderedSame }
-        let validMeshes = meshes.filter { fileHasData($0, inspection: inspection) }
-        return validMeshes.contains { $0.deletingPathExtension().lastPathComponent.hasPrefix("Prediction_") } || validMeshes.count == 1
     }
 
     static func containsSOFA(_ url: URL, inspection: Inspection = Inspection()) -> Bool {

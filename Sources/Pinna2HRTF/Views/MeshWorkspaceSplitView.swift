@@ -4,7 +4,6 @@ import SwiftUI
 final class MeshWorkspaceSplitView: NSSplitView, NSSplitViewDelegate {
     let viewerHost = NSHostingView(rootView: AnyView(EmptyView()))
     let inspectorHost = NSHostingView(rootView: AnyView(EmptyView()))
-    private var inspectorVisible = true
     private var inspectorWidth: CGFloat
     private let minimumViewerWidth: CGFloat
     private let minimumInspectorWidth: CGFloat
@@ -37,24 +36,6 @@ final class MeshWorkspaceSplitView: NSSplitView, NSSplitViewDelegate {
 
     required init?(coder: NSCoder) { fatalError("Use init()") }
 
-    func setInspectorVisible(_ visible: Bool) {
-        guard visible != inspectorVisible else { return }
-        if inspectorVisible { inspectorWidth = max(minimumInspectorWidth, inspectorHost.frame.width) }
-        inspectorVisible = visible
-        applyingSize = true
-        if visible {
-            inspectorHost.isHidden = false
-            addArrangedSubview(inspectorHost)
-        } else {
-            removeArrangedSubview(inspectorHost)
-            inspectorHost.removeFromSuperview()
-            inspectorHost.isHidden = true
-        }
-        applyingSize = false
-        arrangePanes()
-        needsDisplay = true
-    }
-
     override func setFrameSize(_ newSize: NSSize) {
         let wasApplyingSize = applyingSize
         applyingSize = true
@@ -67,10 +48,9 @@ final class MeshWorkspaceSplitView: NSSplitView, NSSplitViewDelegate {
         guard !arranging else { return }
         arranging = true
         defer { arranging = false }
-        let divider = inspectorVisible ? min(dividerThickness, max(0, bounds.width)) : 0
+        let divider = min(dividerThickness, max(0, bounds.width))
         let available = max(0, bounds.width - divider)
-        let width = inspectorVisible ? min(max(minimumInspectorWidth, inspectorWidth), maximumInspectorWidth,
-                                          max(0, available - minimumViewerWidth)) : 0
+        let width = min(max(minimumInspectorWidth, inspectorWidth), maximumInspectorWidth, max(0, available - minimumViewerWidth))
         viewerHost.frame = NSRect(x: 0, y: 0, width: available - width, height: bounds.height)
         inspectorHost.frame = NSRect(x: available - width + divider, y: 0, width: width, height: bounds.height)
     }
@@ -83,10 +63,9 @@ final class MeshWorkspaceSplitView: NSSplitView, NSSplitViewDelegate {
         max(minimumViewerWidth, bounds.width - dividerThickness - minimumInspectorWidth)
     }
     func splitViewDidResizeSubviews(_ notification: Notification) {
-        guard !arranging, !applyingSize, inspectorVisible,
+        guard !arranging, !applyingSize,
               bounds.width >= minimumViewerWidth + minimumInspectorWidth + dividerThickness,
               inspectorHost.frame.width >= minimumInspectorWidth, viewerHost.frame.width >= minimumViewerWidth else { return }
         inspectorWidth = min(maximumInspectorWidth, max(minimumInspectorWidth, inspectorHost.frame.width))
     }
-    func splitView(_ splitView: NSSplitView, shouldHideDividerAt dividerIndex: Int) -> Bool { !inspectorVisible }
 }

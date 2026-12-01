@@ -92,7 +92,6 @@ final class AppStore: ObservableObject {
     }
     var projectRevealToken: UUID { library.projectRevealToken }
     var registryStore: ProjectRegistryStore { library.registryStore }
-    var rootURL: URL { library.rootURL }
     var packageURL: URL { library.packageURL }
 
     var projectSummaries: [UUID: String] { status.projectSummaries }
@@ -142,7 +141,6 @@ final class AppStore: ObservableObject {
 
     func openArtifact(_ artifact: Artifact) { viewer.openArtifact(artifact) }
     func resetSelectedMeshView() { viewer.resetSelectedMeshView() }
-    func updateSceneBackground(darkMode: Bool) { viewer.updateSceneBackground(darkMode: darkMode) }
     func updateCameraPosition(_ position: SCNVector3, target: SCNVector3, orientation: SCNQuaternion) {
         viewer.updateCameraPosition(position, target: target, orientation: orientation)
     }
@@ -233,26 +231,6 @@ final class AppStore: ObservableObject {
     func environmentPreferencesDidChange() {
         objectWillChange.send()
         refreshArtifacts()
-    }
-
-    func updateEnvironment(_ update: (inout EnvironmentConfig) -> Void) {
-        update(&library.environment)
-        persist()
-        refreshArtifacts()
-    }
-
-    func setBezierPPM(_ enabled: Bool) {
-        updateSelectedProject {
-            $0.settings.inference.usePredictionsForPreprocessing = enabled
-            if enabled { $0.settings.manualPPMFitting.useForPreprocessing = false }
-        }
-    }
-
-    func setManualPPMFitting(_ enabled: Bool) {
-        updateSelectedProject {
-            $0.settings.manualPPMFitting.useForPreprocessing = enabled
-            if enabled { $0.settings.inference.usePredictionsForPreprocessing = false }
-        }
     }
 
     func resourceOptions(extensions allowedExtensions: Set<String>) -> [String] {
@@ -754,40 +732,6 @@ final class AppStore: ObservableObject {
             guard selectedProjectID == projectID, !selectedProjectIsRunning else { return }
             resetSelectedProjectOutputs()
         }
-    }
-
-    func confirmSetBezierPPM(_ enabled: Bool) {
-        guard let project = selectedProject, !selectedProjectIsRunning else { return }
-        guard project.settings.inference.usePredictionsForPreprocessing != enabled else { return }
-        Task { @MainActor in
-            let hasOutputs = await Task.detached(priority: .userInitiated) { Self.hasGeneratedOutputs(project) }.value
-            guard selectedProject == project, !selectedProjectIsRunning else { return }
-            if hasOutputs {
-                confirmResetOutputs { [self] in
-                    guard selectedProject == project, !selectedProjectIsRunning else { return }
-                    resetSelectedProjectOutputs { success in
-                        guard success, self.selectedProjectID == project.id else { return }
-                        self.setBezierPPM(enabled)
-                    }
-                }
-                return
-            }
-            setBezierPPM(enabled)
-        }
-    }
-
-    nonisolated static func hasGeneratedOutputs(_ project: ProjectRecord) -> Bool {
-        let fitting = project.settings.manualPPMFitting
-        if [fitting.leftMeshPath, fitting.rightMeshPath, fitting.leftParametersPath, fitting.rightParametersPath,
-            fitting.leftBlendPath, fitting.rightBlendPath, project.scanPreparation.individualLeftEdit, project.scanPreparation.individualRightEdit, project.scanPreparation.reviewedLeftPath,
-            project.scanPreparation.reviewedRightPath, project.scanPreparation.originalScanPath == nil
-                ? nil : project.scanPreparation.scanPath].compactMap({ $0 }).contains(where: { FileManager.default.fileExists(atPath: $0) }) { return true }
-        guard (!project.pipelineLeftEar.isEmpty || !project.pipelineRightEar.isEmpty) && !project.saveLocation.isEmpty else { return false }
-        return (project.scanPreparation.enabled && ArtifactScanner.stageIsComplete(.scanPreparation, project: project))
-            || (project.settings.inference.usePredictionsForPreprocessing && ArtifactScanner.stageIsComplete(.inference, project: project))
-            || ArtifactScanner.stageIsComplete(.preprocessing, project: project)
-            || ArtifactScanner.stageIsComplete(.numcalc, project: project)
-            || ArtifactScanner.stageIsComplete(.postprocessing, project: project)
     }
 
     private func confirmRerunPreprocessing(then run: @escaping () -> Void) {
