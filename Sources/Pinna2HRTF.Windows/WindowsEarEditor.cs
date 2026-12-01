@@ -313,7 +313,7 @@ public partial class MainWindow
             }
             if (indices.Count == 0) return;
             var geometry = new MeshGeometry3D { Positions = positions, Indices = indices };
-            CalculateEditorNormals(geometry);
+            MeshLoader.CalculateNormals(geometry);
             selectionVisual = new MeshGeometryModel3D { Geometry = geometry, Material = new PhongMaterial { DiffuseColor = new Color4(1f, 0.12f, 0.1f, 0.8f), EmissiveColor = new Color4(0.3f, 0f, 0f, 1f) }, CullMode = SharpDX.Direct3D11.CullMode.None, IsHitTestVisible = false };
             viewport.Items.Add(selectionVisual);
             UpdateControls();
@@ -360,7 +360,7 @@ public partial class MainWindow
             var centerPlane = origin + u * (float)cx + v * (float)cy;
             var quad = new Vector3Collection { centerPlane - u * (float)halfU - v * (float)halfV, centerPlane + u * (float)halfU - v * (float)halfV, centerPlane + u * (float)halfU + v * (float)halfV, centerPlane - u * (float)halfU + v * (float)halfV };
             var geometry = new MeshGeometry3D { Positions = quad, Indices = new IntCollection { 0, 1, 2, 0, 2, 3 } };
-            CalculateEditorNormals(geometry);
+            MeshLoader.CalculateNormals(geometry);
             planeVisual = new MeshGeometryModel3D { Geometry = geometry, Material = new PhongMaterial { DiffuseColor = new Color4(0.1f, 0.8f, 0.9f, 0.35f), EmissiveColor = new Color4(0.02f, 0.2f, 0.22f, 0.5f) }, CullMode = SharpDX.Direct3D11.CullMode.None, IsHitTestVisible = false, RenderWireframe = true, WireframeColor = ColorHelper.FromArgb(230, 15, 170, 185) };
             viewport.Items.Add(planeVisual);
             AddRemovedHalfspacePreview(origin, flipPlane ? normal : -normal, u, v, halfU, halfV);
@@ -383,7 +383,7 @@ public partial class MainWindow
             var half = (float)Math.Max(Math.Min(halfU, halfV) * 0.22, 1);
             var positions = new Vector3Collection { center - u * half - v * half, center + u * half - v * half, center + u * half + v * half, center - u * half + v * half };
             var geometry = new MeshGeometry3D { Positions = positions, Indices = new IntCollection { 0, 1, 2, 0, 2, 3 } };
-            CalculateEditorNormals(geometry);
+            MeshLoader.CalculateNormals(geometry);
             var marker = new MeshGeometryModel3D { Geometry = geometry, Material = new PhongMaterial { DiffuseColor = new Color4(1f, 0.1f, 0.1f, 0.45f), EmissiveColor = new Color4(0.25f, 0f, 0f, 0.45f) }, CullMode = SharpDX.Direct3D11.CullMode.None, IsHitTestVisible = false };
             viewport.Items.Add(marker); planePreviewMarkers.Add(marker);
         }
@@ -731,21 +731,6 @@ public partial class MainWindow
         var seed = Math.Abs(Vector3.Dot(normal, Vector3.UnitZ)) < 0.95f ? Vector3.UnitZ : Vector3.UnitY;
         var u = Vector3.Normalize(Vector3.Cross(seed, normal));
         return (u, Vector3.Normalize(Vector3.Cross(normal, u)));
-    }
-
-    static void CalculateEditorNormals(MeshGeometry3D geometry)
-    {
-        var normals = new Vector3Collection();
-        for (var i = 0; i < geometry.Positions!.Count; i++) normals.Add(Vector3.Zero);
-        for (var i = 0; i + 2 < geometry.Indices!.Count; i += 3)
-        {
-            var a = geometry.Indices[i]; var b = geometry.Indices[i + 1]; var c = geometry.Indices[i + 2];
-            var n = Vector3.Cross(geometry.Positions[b] - geometry.Positions[a], geometry.Positions[c] - geometry.Positions[a]);
-            if (n.LengthSquared() < 1e-12f) continue;
-            normals[a] += n; normals[b] += n; normals[c] += n;
-        }
-        for (var i = 0; i < normals.Count; i++) normals[i] = normals[i].LengthSquared() > 1e-12f ? Vector3.Normalize(normals[i]) : Vector3.UnitZ;
-        geometry.Normals = normals; geometry.UpdateBounds();
     }
 
     static Vector3 ClosestPointOnTriangle(Vector3 p, Vector3 a, Vector3 b, Vector3 c)

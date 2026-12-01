@@ -771,7 +771,7 @@ public partial class MainWindow
         void Update()
         {
             var path = effective();
-            var available = title == "Mesh2HRTF" ? File.Exists(Path.Combine(path, "Mesh2Input", "mesh2input.py")) : directory ? Directory.Exists(path) : File.Exists(path);
+            var available = title == "Mesh2HRTF" ? HasMesh2Input(path) : directory ? Directory.Exists(path) : File.Exists(path);
             var shortPath = path.Length == 0 ? "Not configured" : (directory ? @"\" : "") + Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
             var useDefault = read != null && read().Length == 0;
             description.Text = component ? (available ? "Available · " : "Missing · ") + shortPath
@@ -797,8 +797,8 @@ public partial class MainWindow
             {
                 if (title == "Mesh2HRTF")
                 {
-                    if (File.Exists(Path.Combine(path, "mesh2hrtf", "Mesh2Input", "mesh2input.py"))) path = Path.Combine(path, "mesh2hrtf");
-                    if (!File.Exists(Path.Combine(path, "Mesh2Input", "mesh2input.py"))) throw new IOException("Choose a Mesh2HRTF installation containing mesh2hrtf/Mesh2Input/mesh2input.py.");
+                    if (HasMesh2Input(Path.Combine(path, "mesh2hrtf"))) path = Path.Combine(path, "mesh2hrtf");
+                    if (!HasMesh2Input(path)) throw new IOException("Choose a Mesh2HRTF installation containing mesh2hrtf/Mesh2Input/mesh2input.py.");
                 }
                 if (grid) await RequestPythonAsync("project", new { action = "validate-grid", path });
                 if (!(directory ? Directory.Exists(path) : File.Exists(path))) throw new IOException("The selected path is unavailable.");

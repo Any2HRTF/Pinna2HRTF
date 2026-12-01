@@ -124,18 +124,4 @@ internal sealed class NativeEditor
         Material = colors ? new DiffuseMaterial { DiffuseColor=new Color4(1,1,1,1),VertexColorBlendingFactor=1,EnableUnLit=true }
             : new PhongMaterial { DiffuseColor = new Color4(.6f,.72f,.7f,1), AmbientColor = new Color4(.5f,.5f,.5f,1) }
     };
-    public static void Normals(MeshGeometry3D geometry)
-    {
-        var positions=geometry.Positions??throw new InvalidDataException("Missing vertices.");
-        var indices=geometry.Indices??throw new InvalidDataException("Missing triangles.");
-        var normals = new Vector3[positions.Count];
-        for (var i=0; i<indices.Count; i+=3)
-        {
-            var a=indices[i]; var b=indices[i+1]; var c=indices[i+2];
-            var normal=Vector3.Cross(positions[b]-positions[a], positions[c]-positions[a]);
-            normals[a]+=normal; normals[b]+=normal; normals[c]+=normal;
-        }
-        geometry.Normals = new Vector3Collection(normals.Select(n => n.LengthSquared() > 1e-20f ? Vector3.Normalize(n) : Vector3.UnitZ));
-        geometry.UpdateBounds();
-    }
 }

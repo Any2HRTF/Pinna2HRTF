@@ -124,7 +124,7 @@ public partial class MainWindow
                     var geometry = NativeEditor.RawMesh(path);
                     var positions = geometry.Positions ?? throw new InvalidDataException("Ear preview contains no vertices.");
                     for (var i = 0; i < positions.Count; i++) positions[i] = mesh.ToDisplay(positions[i]);
-                    NativeEditor.Normals(geometry);
+                    MeshLoader.CalculateNormals(geometry);
                     return geometry;
                 }).ToArray();
                 return (mesh, earMeshes);

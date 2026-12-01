@@ -2937,12 +2937,16 @@ public partial class MainWindow : Window
         info.Environment["PATH"] = Path.Combine(environment.ExternalDir, "bin") + Path.PathSeparator + (info.Environment.TryGetValue("PATH", out var path) ? path : "");
     }
 
+    static readonly string[] MeshGradingLibraries = ["libpmp.dll", "libpmp_vis.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll"];
+
+    static bool HasMesh2Input(string mesh2hrtf) => File.Exists(Path.Combine(mesh2hrtf, "Mesh2Input", "mesh2input.py"));
+
     bool ValidateExternalRuntime(ProjectRecord project)
     {
         if (!SamePath(environment.MeshGradingExecutable, DefaultEnvironment().MeshGradingExecutable))
             return File.Exists(environment.MeshGradingExecutable);
         var bin = Path.GetDirectoryName(environment.MeshGradingExecutable)!;
-        var required = new[] { "hrtf_mesh_grading.exe", "libpmp.dll", "libpmp_vis.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll" };
+        string[] required = ["hrtf_mesh_grading.exe", .. MeshGradingLibraries];
         var missing = required.Where(name => !File.Exists(Path.Combine(bin, name))).ToList();
         if (missing.Count > 0)
         {
@@ -3454,9 +3458,9 @@ public partial class MainWindow : Window
             if (!File.Exists(environment.MeshGradingExecutable)) return "The mesh-grading executable is unavailable. Check Tools in App settings.";
             var bin = Path.GetDirectoryName(environment.MeshGradingExecutable)!;
             if (SamePath(environment.MeshGradingExecutable, DefaultEnvironment().MeshGradingExecutable) &&
-                new[] { "libpmp.dll", "libpmp_vis.dll", "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll" }.Any(name => !File.Exists(Path.Combine(bin, name))))
+                MeshGradingLibraries.Any(name => !File.Exists(Path.Combine(bin, name))))
                 return "The mesh-grading runtime is incomplete. Check Tools in App settings.";
-            return File.Exists(Path.Combine(environment.EffectiveMesh2HrtfPath, "Mesh2Input", "mesh2input.py")) ? null : "The Mesh2HRTF export tools are unavailable. Check Tools in App settings.";
+            return HasMesh2Input(environment.EffectiveMesh2HrtfPath) ? null : "The Mesh2HRTF export tools are unavailable. Check Tools in App settings.";
         }
         if (stage == Stage.Numcalc) return !StageIsComplete(Stage.Preprocessing, project, inspection) ? "Run Simulation setup first." : File.Exists(environment.NumCalcExecutable) ? null : "The NumCalc executable is unavailable. Check Tools in App settings.";
         if (stage == Stage.Postprocessing && !StageIsComplete(Stage.Preprocessing, project, inspection)) return "Run Simulation setup first.";
@@ -4301,7 +4305,6 @@ static class MeshLoader
         var scale = 180 / Math.Max(maximum, 1);
         for (var i = 0; i < positions.Count; i++) positions[i] = (positions[i] - center) * (float)scale;
         CalculateNormals(mesh);
-        mesh.UpdateBounds();
         return new MeshData(path, mesh, center, scale, maximum * scale);
     }
 
@@ -4496,10 +4499,10 @@ static class MeshLoader
         for (var stack = 0; stack <= stacks; stack++) { var phi = Math.PI * stack / stacks; for (var slice = 0; slice <= slices; slice++) { var theta = 2 * Math.PI * slice / slices; positions.Add(center + new System.Numerics.Vector3((float)(radius * Math.Sin(phi) * Math.Cos(theta)), (float)(radius * Math.Sin(phi) * Math.Sin(theta)), (float)(radius * Math.Cos(phi)))); } }
         for (var stack = 0; stack < stacks; stack++) for (var slice = 0; slice < slices; slice++) { var first = stack * (slices + 1) + slice; var second = first + slices + 1; indices.Add(first); indices.Add(second); indices.Add(first + 1); indices.Add(first + 1); indices.Add(second); indices.Add(second + 1); }
         CalculateNormals(mesh);
-        mesh.UpdateBounds(); return mesh;
+        return mesh;
     }
 
-    static void CalculateNormals(MeshGeometry3D mesh)
+    internal static void CalculateNormals(MeshGeometry3D mesh)
     {
         var (positions, indices) = GetMeshCollections(mesh);
         var normals = new Vector3Collection();
@@ -4525,5 +4528,6 @@ static class MeshLoader
             normals[i] = normal.LengthSquared() < 1e-12f ? new System.Numerics.Vector3(0, 0, 1) : System.Numerics.Vector3.Normalize(normal);
         }
         mesh.Normals = normals;
+        mesh.UpdateBounds();
     }
 }

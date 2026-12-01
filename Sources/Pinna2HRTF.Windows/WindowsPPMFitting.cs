@@ -403,7 +403,7 @@ public partial class MainWindow
         for(var i=0;i<vertices;i++){var p=new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());if(!float.IsFinite(p.X)||!float.IsFinite(p.Y)||!float.IsFinite(p.Z))throw new InvalidDataException("Nonfinite PPM coordinates.");if(mirror)p.Y=-p.Y;mesh.Positions.Add(p);}
         for(long i=0;i<faces*3L;i++){var index=reader.ReadUInt32();if(index>=vertices)throw new InvalidDataException("Invalid PPM triangle.");mesh.Indices.Add((int)index);}
         if(mirror)for(var i=0;i<mesh.Indices.Count;i+=3)(mesh.Indices[i+1],mesh.Indices[i+2])=(mesh.Indices[i+2],mesh.Indices[i+1]);
-        for(var i=0;i<vertices;i++){var d=reader.ReadSingle();var c=FieldColors.Distance(d);mesh.Colors.Add(new(c.X,c.Y,c.Z,c.W));}NativeEditor.Normals(mesh);return mesh;
+        for(var i=0;i<vertices;i++){var d=reader.ReadSingle();var c=FieldColors.Distance(d);mesh.Colors.Add(new(c.X,c.Y,c.Z,c.W));}MeshLoader.CalculateNormals(mesh);return mesh;
     }
 
 }
