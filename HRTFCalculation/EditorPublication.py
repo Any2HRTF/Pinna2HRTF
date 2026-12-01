@@ -4,9 +4,8 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from .FileIdentity import sha256
-from .Outputs import Outputs, classify, fingerprint
-from .RunConfig import MANIFEST_RELATIVE, _DOTNET_EPOCH_TICKS
+from .FileIdentity import DOTNET_EPOCH_TICKS, sha256
+from .Outputs import MANIFEST_RELATIVE, Outputs, classify, fingerprint
 
 
 def publish(command):
@@ -61,7 +60,7 @@ def _publish_locked(store, command):
             staged = transaction / f"{index}.new"
             shutil.copy2(source, staged)
             if ticks is not None:
-                os.utime(staged, ns=(staged.stat().st_atime_ns, (int(ticks) - _DOTNET_EPOCH_TICKS) * 100))
+                os.utime(staged, ns=(staged.stat().st_atime_ns, (int(ticks) - DOTNET_EPOCH_TICKS) * 100))
             replacements[target] = staged
             relative = target.relative_to(root).as_posix()
             stage = classify(relative)

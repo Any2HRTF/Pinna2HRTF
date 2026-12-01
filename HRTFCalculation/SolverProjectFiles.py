@@ -3,7 +3,7 @@ import os
 import re
 from pathlib import Path
 
-from .FileIdentity import cached_sha256, sha256
+from .FileIdentity import cached_sha256, sha256, write_json
 
 
 EXPORT_RECORD = ".pinna2hrtf-export.json"
@@ -43,10 +43,7 @@ def project_files(root):
 
 def write_export_record(project):
     files, _ = project_files(project)
-    record = {"version": 1, "files": {name: sha256(project / name) for name in sorted(files) if name != EXPORT_RECORD}}
-    temporary = project / (EXPORT_RECORD + ".tmp")
-    temporary.write_text(json.dumps(record, indent=1), encoding="utf-8")
-    os.replace(temporary, project / EXPORT_RECORD)
+    write_json(project / EXPORT_RECORD, {"version": 1, "files": {name: sha256(project / name) for name in sorted(files) if name != EXPORT_RECORD}})
 
 
 _PREPROCESSING_OUTPUT = re.compile(r"^(parameters\.json|NumCalc/source_\d+/NC\.inp|ObjectMeshes/.+|EvaluationGrids/.+)$")
@@ -80,14 +77,6 @@ def preprocessing_outputs(project):
     return {name: cached_sha256(project / name) for name in sorted(names)}
 
 
-def recorded_preprocessing_outputs(project):
-    try:
-        files = json.loads((Path(project) / EXPORT_RECORD).read_text(encoding="utf-8"))["files"]
-        return {name: digest for name, digest in files.items() if _PREPROCESSING_OUTPUT.match(name)}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        return None
-
-
 def snapshot_generated_outputs(project):
     project = Path(project)
     try:
@@ -111,6 +100,4 @@ def claim_generated_outputs(project, snapshot):
     for name in files:
         if is_solver_output(name, grids) and (name not in existing or name in unchanged):
             recorded[name] = sha256(project / name)
-    temporary = project / (EXPORT_RECORD + ".tmp")
-    temporary.write_text(json.dumps(record, indent=1), encoding="utf-8")
-    os.replace(temporary, project / EXPORT_RECORD)
+    write_json(project / EXPORT_RECORD, record)

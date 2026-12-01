@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import os
 import platform
 import sys
@@ -7,9 +8,6 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-import warnings
-from .Compatibility import LEGACY_DISTANCE_IMPORTED, import_legacy_distance, import_legacy_head_settings, read_settings
-
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
@@ -29,10 +27,6 @@ def worktree_root() -> Path:
     for candidate in candidates:
         start = candidate if candidate.is_dir() else candidate.parent
         for root in (start, *start.parents):
-            if (root / "Paper").exists() and (root / "External").exists():
-                return root
-            if root.name == "Pinna2HRTF" and (root.parent / "Paper").exists() and (root.parent / "External").exists():
-                return root.parent
             if (root / "pyproject.toml").exists() and (root / "HRTFCalculation").exists():
                 return root
     return Path(__file__).resolve().parent.parent
@@ -156,11 +150,6 @@ class PreprocessingConfig(BaseModel):
     projected_cut_margin: float = 10.0
     ear_distance: float | None = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def legacy_distance(cls, data):
-        return import_legacy_head_settings(import_legacy_distance({"preprocessing": data}))["preprocessing"] if isinstance(data, dict) else data
-
     @field_validator("ear_distance")
     @classmethod
     def validate_distance(cls, value):
@@ -231,8 +220,6 @@ class PostprocessingConfig(BaseModel):
     spatial_upsampling: bool = False
     spatial_subdivisions: int = Field(default=3, ge=0, le=5)
     spatial_normalize: bool = False
-    matlab_executable: Path | None = Field(default=None, deprecated="Ignored; spatial upsampling no longer uses MATLAB.")
-    amt_path: Path | None = Field(default=None, deprecated="Ignored; spatial upsampling no longer uses the AMT.")
 
     @field_validator("sampling_rate")
     @classmethod
@@ -253,12 +240,6 @@ class AcousticTorsoConfig(BaseModel):
     model_source_distance_m: float = Field(default=100.0, gt=0, allow_inf_nan=False)
     apply_shadow: bool = True
     normalize_reflection_mix: bool = True
-
-    @model_validator(mode="before")
-    @classmethod
-    def import_retired_options(cls, value):
-        from .Compatibility import import_retired_acoustic_options
-        return import_retired_acoustic_options(value)
 
 
 class UIConfig(BaseModel):
@@ -306,16 +287,6 @@ class PipelineConfig(BaseModel):
             for name, value in section:
                 if isinstance(value, Path):
                     setattr(section, name, resolve_path(value, base))
-        inference_folder_replacements = {
-            "Intermediates/Prediction STL Left": "Intermediates/Left",
-            "Intermediates/Prediction STL Right": "Intermediates/Right",
-            "Intermediates/Prediction Parameters Left": "Intermediates/Left",
-            "Intermediates/Prediction Parameters Right": "Intermediates/Right",
-        }
-        for name in ("prediction_left_folder", "prediction_right_folder", "prediction_parameters_left_folder", "prediction_parameters_right_folder"):
-            value = getattr(clone.inference, name)
-            if value in inference_folder_replacements:
-                setattr(clone.inference, name, inference_folder_replacements[value])
         if clone.paths.mesh2hrtf_path is None:
             clone.paths.mesh2hrtf_path = clone.paths.external_deps_dir / "src" / "Mesh2HRTF" / "mesh2hrtf"
         if clone.paths.numcalc_executable is None:
@@ -337,25 +308,40 @@ def resolve_path(path: Path, base: Path) -> Path:
     return (base / expanded).resolve()
 
 
+def evaluation_grid_path(config: PipelineConfig) -> Path:
+    grid = Path(config.paths.evaluation_grid)
+    if config.paths.evaluation_grid == DEFAULT_EVALUATION_GRID:
+        return BUNDLED_EVALUATION_GRID_PATH
+    if not grid.is_absolute():
+        return config.paths.mesh2hrtf_path / "Mesh2Input" / "EvaluationGrids" / "Data" / grid
+    return grid
+
+
+def settings_text(raw: bytes) -> str:
+    for bom, encoding in ((codecs.BOM_UTF8, "utf-8-sig"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be")):
+        if raw.startswith(bom):
+            return raw.decode(encoding)
+    for encoding in ("utf-8", "cp1252"):
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            pass
+    return raw.decode("latin-1")
+
+
 def load_config(path: str | Path) -> PipelineConfig:
     config_path = Path(path).expanduser().resolve()
-    _, text, _ = read_settings(config_path)
-    return config_from_text(text, config_path.parent)
+    return config_from_text(settings_text(config_path.read_bytes()), config_path.parent)
 
 
 def config_from_text(text: str, config_dir: Path) -> PipelineConfig:
-    data = yaml.safe_load(text) or {}
-    config = PipelineConfig.model_validate(import_legacy_distance(data)).resolved(config_dir)
-    preprocessing = data.get("preprocessing")
-    if isinstance(preprocessing, dict) and "head_radius" in preprocessing and "ear_distance" not in preprocessing:
-        warnings.warn(LEGACY_DISTANCE_IMPORTED, UserWarning)
-    return config
+    return PipelineConfig.model_validate(yaml.safe_load(text) or {}).resolved(config_dir)
 
 
 def save_config(config: PipelineConfig | dict[str, Any], path: str | Path) -> None:
     config_path = Path(path).expanduser().resolve()
     config_path.parent.mkdir(parents=True, exist_ok=True)
-    data = config.yaml_dict() if isinstance(config, PipelineConfig) else PipelineConfig.model_validate(import_legacy_distance(config)).yaml_dict()
+    data = config.yaml_dict() if isinstance(config, PipelineConfig) else PipelineConfig.model_validate(config).yaml_dict()
     with config_path.open("w", encoding="utf-8") as file:
         yaml.safe_dump(data, file, sort_keys=False)
 

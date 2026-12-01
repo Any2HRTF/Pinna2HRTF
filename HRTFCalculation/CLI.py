@@ -26,19 +26,16 @@ MACHINE_COMMANDS = ("torso", "project", "mesh", "pressure", "fit-worker", "outpu
 def cli() -> None:
     arguments = sys.argv[1:]
     if not arguments or arguments[0] in {"-h", "--help"}:
-        print("usage: Pinna2HRTF {" + "|".join((*STAGES, "run-config", *MACHINE_COMMANDS, "geometry", "ear-canal", "migrate-settings")) + "} [options]")
+        print("usage: Pinna2HRTF {" + "|".join((*STAGES, "run-config", *MACHINE_COMMANDS, "geometry", "ear-canal")) + "} [options]")
         return
     step = arguments[0]
-    if step in MACHINE_COMMANDS or step in {"geometry", "ear-canal", "migrate-settings"}:
+    if step in MACHINE_COMMANDS or step in {"geometry", "ear-canal"}:
         sys.argv = [f"Pinna2HRTF {step}", *arguments[1:]]
         if step == "ear-canal":
             from .Preprocessing.src.ear_canal_closer import main
             main()
         elif step == "geometry":
             from .Geometry import main
-            main()
-        elif step == "migrate-settings":
-            from .Compatibility import main
             main()
         else:
             from .Commands import machine_command
@@ -68,7 +65,3 @@ def cli() -> None:
     else:
         raise SystemExit(f"Pinna2HRTF {step} requires --config <project.yaml>")
     getattr(importlib.import_module(module_name), function_name)()
-
-
-if __name__ == "__main__":
-    cli()

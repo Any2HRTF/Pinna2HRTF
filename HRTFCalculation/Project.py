@@ -1,16 +1,12 @@
 from __future__ import annotations
 
-import contextlib
 import copy
 import hashlib
+import importlib
 import json
-import math
 import os
 import stat as stat_module
 import tempfile
-
-from .FileIdentity import sha256
-import warnings
 from pathlib import Path
 import shutil
 import sys
@@ -18,8 +14,8 @@ import uuid
 
 import yaml
 
-from .Config import DEFAULT_EVALUATION_GRID, PipelineConfig, config_from_text, default_resource, load_config
-from .Compatibility import RETIRED_ACOUSTIC_OPTIONS, decode_settings, read_settings, import_legacy_head_settings, migrate_head_settings
+from .Config import DEFAULT_EVALUATION_GRID, PipelineConfig, config_from_text, default_resource, load_config, settings_text
+from .FileIdentity import file_lock, replace_text, sha256, windows_mesh_identity, write_json
 from .MicrophonePlacement import ignore_stale_placements, placements_path, read_placements, statuses, updated_placements
 
 
@@ -31,21 +27,18 @@ def _inside(path: Path, root: Path) -> bool:
     return path == root or root in path.parents
 
 
-def relocate(value, source, destination: Path):
-    """Relocate path values, including paths embedded in identity strings."""
-    if not source:
-        return value
+def relocate(value, roots, destination):
     if isinstance(value, dict):
-        return {key: relocate(item, source, destination) for key, item in value.items()}
+        return {key: relocate(item, roots, destination) for key, item in value.items()}
     if isinstance(value, list):
-        return [relocate(item, source, destination) for item in value]
+        return [relocate(item, roots, destination) for item in value]
     if isinstance(value, str):
-        spelling = value.replace("\\", "/")
-        identity = os.path.normcase(spelling).replace("\\", "/")
-        for root in source:
+        for root in roots:
             prefix = str(root).replace("\\", "/").rstrip("/")
-            base = os.path.normcase(prefix).replace("\\", "/")
-            if identity == base or identity.startswith(base + "/"):
+            spelling = value.replace("\\", "/")
+            if prefix.startswith("/") and len(spelling) > 2 and spelling[1] == ":":
+                spelling = spelling[2:]
+            if spelling.casefold() == prefix.casefold() or spelling.casefold().startswith(prefix.casefold() + "/"):
                 return str(destination) + spelling[len(prefix):].replace("/", os.sep)
     return value
 
@@ -66,20 +59,20 @@ def publish_copy(staging: Path, destination: Path):
 
 
 def duplicate(command: dict) -> dict:
-    from .RunConfig import _output_manifest_lock
+    from .Outputs import output_manifest_lock
     source = Path(command["source"]).resolve() if command["source"] else None
     if source is None or not source.is_dir():
         if command.get("empty_project") and (source is None or not source.exists()):
             return _duplicate_locked(command, source=None)
         raise ValueError("The source project must exist.")
-    with _output_manifest_lock(source) as held:
+    with output_manifest_lock(source) as held:
         if not held:
             raise RuntimeError("The source project is busy in another app window.")
         return _duplicate_locked(command, source)
 
 
 def _duplicate_locked(command: dict, source: Path | None) -> dict:
-    from .Outputs import classify
+    from .Outputs import classify, stamp
     roots = tuple(dict.fromkeys((source, Path(command["source"]).absolute()))) if source else ()
     parent = Path(command["parent"]).resolve()
     name = command["name"].strip()
@@ -118,8 +111,7 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
         if source and snapshot() != before:
             raise RuntimeError("The source changed during duplication; no copy was registered.")
         for relative in before:
-            original, copied = source / relative, staging / relative
-            if sha256(original) != sha256(copied):
+            if sha256(source / relative) != sha256(staging / relative):
                 raise RuntimeError("The source changed during duplication: " + relative)
         external_ownership = staging / ".pinna2hrtf/external-sofa-outputs.json"
         if external_ownership.exists():
@@ -128,9 +120,9 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
             if path.suffix.lower() not in {".json", ".yaml", ".yml"} or not path.is_file():
                 continue
             relative = path.relative_to(staging).as_posix()
-            if relative not in {"pipeline.yaml", "Project Settings.yaml", ".pinna2hrtf/generated-output-manifest.json"} and not classify(relative):
+            if relative not in {"Project Settings.yaml", ".pinna2hrtf/generated-output-manifest.json"} and not classify(relative):
                 continue
-            _, raw, _ = read_settings(path)
+            raw = settings_text(path.read_bytes())
             if path.suffix == ".json":
                 try:
                     data = json.loads(raw)
@@ -151,17 +143,15 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
         if manifest.is_file():
             data = json.loads(manifest.read_text(encoding="utf-8-sig"))
             for relative, entry in data.get("Files", {}).items():
-                copied = staging / relative
-                if not _inside(copied.resolve(), staging):
+                duplicated = staging / relative
+                if not _inside(duplicated.resolve(), staging):
                     raise ValueError("Invalid relative path in output manifest")
                 original = source / relative
-                if not copied.is_file() or not original.is_file():
+                if not duplicated.is_file() or not original.is_file():
                     continue
                 if sha256(original).lower() != entry.get("Sha256", "").lower():
                     continue
-                stat = copied.stat()
-                entry.update(Size=stat.st_size, ModifiedUtcTicks=stat.st_mtime_ns // 100 + 621355968000000000,
-                             Sha256=sha256(copied))
+                entry.update(stamp(duplicated), Sha256=sha256(duplicated))
             data["Pending"] = None
             manifest.write_text(json.dumps(data, indent=2), encoding="utf-8")
         revision = settings_revision(staging / "Project Settings.yaml")
@@ -178,7 +168,6 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
             return {"path": str(destination)}
         project = relocate(command["project"], roots, destination)
         project.update(Id=str(uuid.uuid4()), Name=name, SaveLocation=str(destination), SettingsRevision=revision)
-        from .StageReceipt import windows_mesh_identity
         original_settings = command["project"]["Settings"]["Preprocessing"]
         settings = project["Settings"]["Preprocessing"]
         for key in ("SourcePositionInputLeft", "SourcePositionInputRight"):
@@ -228,7 +217,7 @@ EDITABLE_SETTINGS = {
         "right_source_identity", "template_blend",
     ),
     "preprocessing": (
-        "title", "ear_distance", "head_radius", "min_frequency", "max_frequency",
+        "title", "ear_distance", "min_frequency", "max_frequency",
         "frequency_step_count", "source_assignment_face_count", "source_position_input_left",
         "source_position_input_right", "mesh_min_edge_length", "mesh_max_edge_length",
         "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading", "head_radius_scale",
@@ -245,12 +234,8 @@ EDITABLE_SETTINGS = {
     "postprocessing": (
         "overwrite", "output_sofa_dir", "normalize", "level_offset_db", "resample_hrirs",
         "sampling_rate", "spatial_upsampling", "spatial_subdivisions", "spatial_normalize",
-        "matlab_executable", "amt_path",
     ),
 }
-
-
-DEPRECATED_SETTINGS = {"matlab_executable", "amt_path"}
 
 
 def settings_revision(path: Path | None) -> str | None:
@@ -260,79 +245,22 @@ def settings_revision(path: Path | None) -> str | None:
         return None
 
 
-@contextlib.contextmanager
 def settings_lock(path: Path, create: bool = True):
     metadata = path.parent / ".pinna2hrtf"
     if create:
         metadata.mkdir(parents=True, exist_ok=True)
-    try:
-        handle = (metadata / "settings.lock").open("a+b")
-    except OSError:
-        if create:
-            raise
-        handle = None
-    if handle is None:
-        yield
-        return
-    with handle:
-        if os.name == "nt":
-            import msvcrt
-            handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
-            try:
-                yield
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+    return file_lock(metadata / "settings.lock", optional=not create)
 
 
 def settings_mapping(raw: bytes) -> dict:
-    _, text, _ = decode_settings(raw)
-    mapping = yaml.safe_load(text)
+    mapping = yaml.safe_load(settings_text(raw))
     return mapping if isinstance(mapping, dict) else {}
-
-
-def saved_settings(path: Path | None) -> dict | None:
-    if path is None or not path.is_file():
-        return None
-    return settings_mapping(path.read_bytes())
-
-
-def loaded_settings(path: Path) -> tuple[bytes, PipelineConfig, list[str], dict]:
-    with settings_lock(path, create=False):
-        raw = path.read_bytes()
-        with warnings.catch_warnings(record=True) as notices:
-            warnings.simplefilter("always")
-            config = config_from_text(decode_settings(raw)[1], path.parent)
-        placements = read_placements(config.paths.output_dir)
-    return raw, config, [str(notice.message) for notice in notices], placements
-
-
-def settings_document(command: dict, saved: dict | None) -> tuple[PipelineConfig, dict, str, bool]:
-    edited = command["config"]
-    merging = "preserved" in command or "revision" in command or command.get("merge") is True
-    current = merge_settings(edited, command.get("preserved"), saved) if merging else edited
-    current = import_legacy_head_settings(current)
-    config = PipelineConfig.model_validate(current)
-    if isinstance(current.get("acoustic_torso"), dict):
-        for key in RETIRED_ACOUSTIC_OPTIONS:
-            current["acoustic_torso"].pop(key, None)
-    mapping = config.model_dump(mode="json")
-    serialized = yaml.safe_dump(current if command.get("preserve_fields") else mapping, sort_keys=False)
-    return config, mapping, serialized, merging
 
 
 def save_settings(command: dict, path: Path) -> dict:
     if command.get("stage"):
         from .SettingsRules import check
-        found = check(import_legacy_head_settings(command["config"]), command["stage"])
+        found = check(command["config"], command["stage"])
         if found:
             raise ValueError(found[0]["message"])
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -349,18 +277,21 @@ def save_settings(command: dict, path: Path) -> dict:
                 raise SettingsRevisionConflict(f"{path.name} was created by another save. Reload the project settings, then try again.")
             if previous is not None and hashlib.sha256(previous).hexdigest() != expected:
                 raise SettingsRevisionConflict(f"{path.name} changed after it was loaded. Reload the project settings, then try again.")
-        config, _, serialized, merging = settings_document(command, settings_mapping(previous) if previous is not None else None)
+        edited = command["config"]
+        merging = "preserved" in command or "revision" in command or command.get("merge") is True
+        current = merge_settings(edited, command.get("preserved"), settings_mapping(previous) if previous is not None else None) if merging else edited
+        config = PipelineConfig.model_validate(current)
+        serialized = yaml.safe_dump(current if command.get("preserve_fields") else config.model_dump(mode="json"), sort_keys=False)
         placements_file, placements = None, None
         if merging:
             resolved = config.resolved(path.resolve().parent)
             placements_file = placements_path(resolved.paths.output_dir)
-            placements = updated_placements(resolved, command["config"].get("preprocessing") or {}, read_placements(resolved.paths.output_dir))
+            placements = updated_placements(resolved, edited.get("preprocessing") or {}, read_placements(resolved.paths.output_dir))
         publish_settings(path, serialized, previous is not None, placements_file, placements)
         return {"path": str(path), "revision": settings_revision(path)}
 
 
 def publish_settings(path: Path, serialized: str, existed: bool, placements_file: Path | None, placements: dict | None) -> None:
-    from .Outputs import replace_text, write_json
     if placements is None:
         replace_text(path, serialized)
         return
@@ -401,8 +332,6 @@ def merge_settings(edited: dict, preserved: dict | None, saved: dict | None) -> 
                 values.pop(key, None)
         if not values:
             merged.pop(section)
-    if "ear_distance" in (edited.get("preprocessing") or {}):
-        merged["preprocessing"].pop("head_radius", None)
     return merged
 
 
@@ -438,20 +367,6 @@ PROJECT_DEFAULT_KEYS = ("project_directory", "input_handling", "evaluation_grid"
                         "frequency_steps", "max_instances", "max_cpu_load", "workflow")
 
 
-def snake_case(name: str) -> str:
-    import re
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower()
-
-
-def legacy_project_defaults(values: dict) -> dict:
-    converted = {snake_case(key): value for key, value in values.items()}
-    handling = converted.get("input_handling")
-    converted["input_handling"] = {0: "copy", 1: "reference", "Copy": "copy", "Reference": "reference"}.get(handling, handling)
-    if isinstance(converted.get("workflow"), dict):
-        converted["workflow"] = {snake_case(key): value for key, value in converted["workflow"].items()}
-    return converted
-
-
 def validated_project_defaults(values) -> dict:
     if not isinstance(values, dict) or set(values) != set(PROJECT_DEFAULT_KEYS):
         raise ValueError("Choose a supported Pinna2HRTF project defaults file.")
@@ -465,8 +380,7 @@ def validated_project_defaults(values) -> dict:
     if any(type(values[key]) is not int for key in PROJECT_DEFAULT_KEYS[3:8]):
         raise ValueError("Frequencies, steps, instances and CPU load must be whole numbers.")
     if grid:
-        execute({"action": "validate-grid", "path": grid})
-    values = import_legacy_head_settings(values)
+        validate_grid({"path": grid})
     settings = new_project_workflow(values)
     workflow = values.get("workflow", {})
     if isinstance(workflow.get("acoustic_torso"), dict):
@@ -475,7 +389,6 @@ def validated_project_defaults(values) -> dict:
 
 
 def save_project_defaults(command: dict) -> dict:
-    from .Outputs import replace_text
     path = Path(command["path"]).expanduser()
     document = {"format": DEFAULTS_FILE_FORMAT, "version": DEFAULTS_FILE_VERSION, "defaults": validated_project_defaults(command["defaults"])}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -491,42 +404,14 @@ def read_project_defaults(command: dict) -> dict:
         document = json.loads(path.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as error:
         raise ValueError("Choose a supported Pinna2HRTF project defaults file.") from error
-    if not isinstance(document, dict) or document.get("format") != DEFAULTS_FILE_FORMAT or document.get("version") not in (1, DEFAULTS_FILE_VERSION):
+    if not isinstance(document, dict) or document.get("format") != DEFAULTS_FILE_FORMAT or document.get("version") != DEFAULTS_FILE_VERSION:
         raise ValueError("Choose a supported Pinna2HRTF project defaults file.")
-    values = document.get("defaults")
-    if document["version"] == 1 and isinstance(values, dict):
-        values = legacy_project_defaults(values)
-    return {"defaults": validated_project_defaults(values)}
+    return {"defaults": validated_project_defaults(document.get("defaults"))}
 
-
-
-def migrate_head_settings_command(command):
-    from .Outputs import replace_text
-    if "path" not in command:
-        value, notices = migrate_head_settings(command["value"])
-        return {"value": value, "changed": bool(notices), "notices": notices}
-    path = Path(command["path"]).expanduser()
-    with settings_lock(path, create=False):
-        raw = path.read_bytes()
-        value, notices = migrate_head_settings(json.loads(raw.decode("utf-8-sig")))
-        backup = None
-        if notices:
-            if path.read_bytes() != raw:
-                raise ValueError("Settings changed during head-shape migration.")
-            backup = path.with_name(path.name + ".head-shape-compat-" + uuid.uuid4().hex + ".bak")
-            with backup.open("xb") as stream:
-                stream.write(raw)
-            if path.read_bytes() != raw:
-                raise ValueError("Settings changed during head-shape migration; the original backup was preserved.")
-            replace_text(path, json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
-    return {"path": str(path), "backup": str(backup) if backup else None, "changed": bool(notices), "notices": notices}
 
 def default_settings() -> dict:
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        mapping = PipelineConfig().model_dump(mode="json")
-    return {section: {key: mapping[section][key] for key in keys if key in mapping[section] and key not in DEPRECATED_SETTINGS}
-            for section, keys in EDITABLE_SETTINGS.items()}
+    mapping = PipelineConfig().model_dump(mode="json")
+    return {section: {key: mapping[section][key] for key in keys if key in mapping[section]} for section, keys in EDITABLE_SETTINGS.items()}
 
 
 def new_project_workflow(values: dict) -> dict:
@@ -538,7 +423,7 @@ def new_project_workflow(values: dict) -> dict:
         "numcalc": ("adaptive_fmm_length",),
         "postprocessing": ("normalize", "level_offset_db", "resample_hrirs", "sampling_rate", "spatial_upsampling", "spatial_subdivisions", "spatial_normalize"),
     }
-    workflow = import_legacy_head_settings(values.get("workflow", {}))
+    workflow = values.get("workflow", {})
     allowed = {key for keys in groups.values() for key in keys} | {"full_head_scan", "ear_model_method", "inference_model", "acoustic_torso"}
     if not isinstance(workflow, dict) or workflow.keys() - allowed:
         raise ValueError("Unsupported new-project workflow defaults.")
@@ -570,152 +455,137 @@ def new_project_workflow(values: dict) -> dict:
     return config.model_dump(mode="json", exclude_unset=True)
 
 
-def execute(command: dict) -> dict:
-    action = command["action"]
-    if action == "validate-grid":
-        grid = Path(command["path"]).expanduser().resolve()
-        if not all((grid / name).is_file() for name in ("Nodes.txt", "Elements.txt")):
-            raise ValueError("Choose a folder with Nodes.txt and Elements.txt.")
-        return {"path": str(grid)}
-    if action == "migrate-head-settings":
-        return migrate_head_settings_command(command)
-    if action == "new-defaults":
-        values = command["defaults"]
-        fields = ("minimum_frequency", "maximum_frequency", "frequency_steps", "max_instances", "max_cpu_load")
-        if any(type(values[field]) is not int for field in fields):
-            raise ValueError("New-project defaults must be whole numbers.")
-        minimum, maximum, steps, instances, cpu = (values[field] for field in fields)
-        grid = values.get("evaluation_grid", "")
-        if grid:
-            execute({"action": "validate-grid", "path": grid})
-        save_location = Path(command["parent"]).expanduser().resolve() / ("Project " + str(command["index"]) + "-" + str(uuid.uuid4()))
-        settings = new_project_workflow(values)
-        config = default_settings()
-        for section, entries in settings.items():
-            config[section].update({key: value for key, value in entries.items() if key in config[section]})
-        config["paths"].update(output_dir=str(save_location), evaluation_grid=grid or DEFAULT_EVALUATION_GRID)
-        config["preprocessing"].update(title="Project " + str(command["index"]), min_frequency=minimum, max_frequency=maximum, frequency_step_count=steps)
-        config["numcalc"].update(max_instances=instances, max_cpu_load=cpu)
-        return {"save_location": str(save_location), "config": config,
-                "preprocessing": {"min_frequency": minimum, "max_frequency": maximum, "frequency_step_count": steps, "evaluation_grid": grid},
-                "numcalc": {"max_instances": instances, "max_cpu_load": cpu}, "settings": settings}
-    if action == "defaults":
-        return {"config": default_settings()}
-    if action == "save-defaults":
-        return save_project_defaults(command)
-    if action == "read-defaults":
-        return read_project_defaults(command)
-    if action == "acoustic-torso-status":
-        from .AcousticTorso import grid_status
-        return grid_status(command)
-    if action == "head-preview":
-        from .Geometry import head_preview
-        return head_preview(command)
-    if action == "rules":
-        from .SettingsRules import rules
-        return rules()
-    if action == "check":
-        from .SettingsRules import check
-        return {"issues": check(import_legacy_head_settings(command["config"]), command.get("stage"))}
-    if action in {"recycle-plan", "recycle"}:
-        from .ProjectTrash import execute as trash
-        return trash(command)
-    if action == "prepare-folder":
-        path = Path(command["path"])
-        if not path.is_absolute() or path == path.parent:
-            raise ValueError("Choose an absolute project folder below the filesystem root")
+def validate_grid(command: dict) -> dict:
+    grid = Path(command["path"]).expanduser().resolve()
+    if not all((grid / name).is_file() for name in ("Nodes.txt", "Elements.txt")):
+        raise ValueError("Choose a folder with Nodes.txt and Elements.txt.")
+    return {"path": str(grid)}
+
+
+def new_defaults(command: dict) -> dict:
+    values = command["defaults"]
+    fields = ("minimum_frequency", "maximum_frequency", "frequency_steps", "max_instances", "max_cpu_load")
+    if any(type(values[field]) is not int for field in fields):
+        raise ValueError("New-project defaults must be whole numbers.")
+    minimum, maximum, steps, instances, cpu = (values[field] for field in fields)
+    grid = values.get("evaluation_grid", "")
+    if grid:
+        validate_grid({"path": grid})
+    save_location = Path(command["parent"]).expanduser().resolve() / ("Project " + str(command["index"]) + "-" + str(uuid.uuid4()))
+    settings = new_project_workflow(values)
+    config = default_settings()
+    for section, entries in settings.items():
+        config[section].update({key: value for key, value in entries.items() if key in config[section]})
+    config["paths"].update(output_dir=str(save_location), evaluation_grid=grid or DEFAULT_EVALUATION_GRID)
+    config["preprocessing"].update(title="Project " + str(command["index"]), min_frequency=minimum, max_frequency=maximum, frequency_step_count=steps)
+    config["numcalc"].update(max_instances=instances, max_cpu_load=cpu)
+    return {"save_location": str(save_location), "config": config,
+            "preprocessing": {"min_frequency": minimum, "max_frequency": maximum, "frequency_step_count": steps, "evaluation_grid": grid},
+            "numcalc": {"max_instances": instances, "max_cpu_load": cpu}, "settings": settings}
+
+
+def prepare_folder(command: dict) -> dict:
+    path = Path(command["path"])
+    if not path.is_absolute() or path == path.parent:
+        raise ValueError("Choose an absolute project folder below the filesystem root")
+    try:
+        path.mkdir(parents=True)
+        return {"created": True}
+    except FileExistsError:
+        if not path.is_dir():
+            raise
+    return {"created": False}
+
+
+def read(command: dict) -> dict:
+    path = Path(command["path"])
+    with settings_lock(path, create=False):
+        raw = path.read_bytes()
+        mapping = yaml.safe_load(settings_text(raw))
+        if not isinstance(mapping, dict):
+            raise ValueError("Project settings must contain a mapping")
         try:
-            path.mkdir(parents=True)
-            return {"created": True}
-        except FileExistsError:
-            if not path.is_dir():
-                raise
-        if command.get("migrate"):
-            names = {entry.name for entry in path.iterdir()}
-            if "intermediates" in names and "Intermediates" not in names:
-                old = path / "intermediates"
-                temp = path / (".pinna-migrate-" + uuid.uuid4().hex)
-                publish_copy(old, temp)
-                try:
-                    publish_copy(temp, path / "Intermediates")
-                except OSError:
-                    publish_copy(temp, old)
-                    raise
-        return {"created": False}
-    if action in {"stage-status", "record-stage"}:
-        from .StageReceipt import execute as receipt
-        return receipt(command)
-    if action == "publish-editor":
-        from .EditorPublication import publish
-        return publish(command)
-    if action == "copy-input":
-        return {"path": str(copy_input(Path(command["source"]), Path(command["folder"])))}
-    if action == "validate-prepared":
-        from .ScanPreparation import validate_prepared
-        validate_prepared(load_config(command["path"]))
-        return {"valid": True}
-    if action == "read":
-        path = Path(command["path"])
-        if not command.get("with_revision"):
-            _, text, _ = read_settings(path)
-            mapping = yaml.safe_load(text)
-            if not isinstance(mapping, dict):
-                raise ValueError("Project settings must contain a mapping")
-            return mapping
-        with settings_lock(path, create=False):
-            raw = path.read_bytes()
-            mapping = yaml.safe_load(decode_settings(raw)[1])
-            if not isinstance(mapping, dict):
-                raise ValueError("Project settings must contain a mapping")
-            try:
-                config = PipelineConfig.model_validate(mapping).resolved(path.resolve().parent)
-                placements = read_placements(config.paths.output_dir)
-            except ValueError:
-                config = None
-        return {"config": mapping, "revision": hashlib.sha256(raw).hexdigest(),
-                "microphone_placements": statuses(config, placements) if config is not None else {}}
-    if action == "load":
-        path = Path(command["path"]).expanduser().resolve()
-        raw, config, notices, placements = loaded_settings(path)
-        ignore_stale_placements(config, notices.append, placements)
-        mapping = config.model_dump(mode="json")
-        if command.get("folder"):
-            original = settings_mapping(raw)
-            old_root = original.get("paths", {}).get("output_dir", "")
-            new_root = str(Path(command["folder"]).resolve())
-            def portable(value):
-                if isinstance(value, dict):
-                    return {key: portable(item) for key, item in value.items()}
-                if isinstance(value, list):
-                    return [portable(item) for item in value]
-                if isinstance(value, str) and old_root:
-                    spelling = value.replace("\\", "/")
-                    prefix = str(old_root).replace("\\", "/").rstrip("/")
-                    if str(old_root).startswith("/") and len(spelling) > 2 and spelling[1] == ":":
-                        spelling = spelling[2:]
-                    if spelling.casefold() == prefix.casefold() or spelling.casefold().startswith(prefix.casefold() + "/"):
-                        return new_root + spelling[len(prefix):].replace("/", os.sep)
-                return value
-            mapping = portable(mapping)
-            mapping["paths"]["output_dir"] = new_root
-        return {"config": mapping, "warnings": notices, "revision": hashlib.sha256(raw).hexdigest()}
-    if action == "save":
-        return save_settings(command, Path(command["path"]))
-    if action == "validate":
-        path = Path(command["path"]) if command.get("path") else None
-        _, mapping, serialized, _ = settings_document(command, saved_settings(path))
-        return {"config": mapping, "yaml": serialized}
-    if action == "duplicate":
-        return duplicate(command)
-    if action == "validate_outputs":
-        from .SofaIO import install_windows_paths
-        install_windows_paths()
-        import numpy as np
-        import sofar
-        for path in command["paths"]:
-            sofa = sofar.read_sofa(path, verify=True, verbose=False)
-            arrays = [np.asarray(getattr(sofa, key)) for key in ("Data_IR", "Data_Real", "Data_Imag") if hasattr(sofa, key)]
-            if not arrays or any(not array.size or not np.all(np.isfinite(array)) for array in arrays):
-                raise ValueError("SOFA contains missing or nonfinite data: " + path)
-        return {"valid": True}
-    raise ValueError("Unknown desktop operation: " + action)
+            config = PipelineConfig.model_validate(mapping).resolved(path.resolve().parent)
+            placements = read_placements(config.paths.output_dir)
+        except ValueError:
+            config = None
+    return {"config": mapping, "revision": hashlib.sha256(raw).hexdigest(),
+            "microphone_placements": statuses(config, placements) if config is not None else {}}
+
+
+def load(command: dict) -> dict:
+    path = Path(command["path"]).expanduser().resolve()
+    with settings_lock(path, create=False):
+        raw = path.read_bytes()
+        config = config_from_text(settings_text(raw), path.parent)
+        placements = read_placements(config.paths.output_dir)
+    notices = []
+    ignore_stale_placements(config, notices.append, placements)
+    mapping = config.model_dump(mode="json")
+    if command.get("folder"):
+        old_root = settings_mapping(raw).get("paths", {}).get("output_dir", "")
+        new_root = str(Path(command["folder"]).resolve())
+        mapping = relocate(mapping, (old_root,) if old_root else (), new_root)
+        mapping["paths"]["output_dir"] = new_root
+    return {"config": mapping, "warnings": notices, "revision": hashlib.sha256(raw).hexdigest()}
+
+
+def validate_outputs(command: dict) -> dict:
+    from .SofaIO import install_windows_paths
+    install_windows_paths()
+    import numpy as np
+    import sofar
+    for path in command["paths"]:
+        sofa = sofar.read_sofa(path, verify=True, verbose=False)
+        arrays = [np.asarray(getattr(sofa, key)) for key in ("Data_IR", "Data_Real", "Data_Imag") if hasattr(sofa, key)]
+        if not arrays or any(not array.size or not np.all(np.isfinite(array)) for array in arrays):
+            raise ValueError("SOFA contains missing or nonfinite data: " + path)
+    return {"valid": True}
+
+
+def validate_prepared(command: dict) -> dict:
+    from .ScanPreparation import validate_prepared
+    validate_prepared(load_config(command["path"]))
+    return {"valid": True}
+
+
+def check_settings(command: dict) -> dict:
+    from .SettingsRules import check
+    return {"issues": check(command["config"], command.get("stage"))}
+
+
+def delegated(module: str, function: str):
+    return lambda command: getattr(importlib.import_module(module, __package__), function)(command)
+
+
+ACTIONS = {
+    "duplicate": duplicate,
+    "defaults": lambda command: {"config": default_settings()},
+    "rules": lambda command: importlib.import_module(".SettingsRules", __package__).rules(),
+    "check": check_settings,
+    "head-preview": delegated(".Geometry", "head_preview"),
+    "acoustic-torso-status": delegated(".AcousticTorso", "grid_status"),
+    "save-defaults": save_project_defaults,
+    "read-defaults": read_project_defaults,
+    "new-defaults": new_defaults,
+    "validate-grid": validate_grid,
+    "load": load,
+    "save": lambda command: save_settings(command, Path(command["path"])),
+    "validate_outputs": validate_outputs,
+    "validate-prepared": validate_prepared,
+    "read": read,
+    "copy-input": lambda command: {"path": str(copy_input(Path(command["source"]), Path(command["folder"])))},
+    "publish-editor": delegated(".EditorPublication", "publish"),
+    "stage-status": delegated(".StageReceipt", "execute"),
+    "record-stage": delegated(".StageReceipt", "execute"),
+    "prepare-folder": prepare_folder,
+    "recycle-plan": delegated(".ProjectTrash", "execute"),
+    "recycle": delegated(".ProjectTrash", "execute"),
+}
+
+
+def execute(command: dict) -> dict:
+    action = ACTIONS.get(command["action"])
+    if action is None:
+        raise ValueError("Unknown desktop operation: " + command["action"])
+    return action(command)

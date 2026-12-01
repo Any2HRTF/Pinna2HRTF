@@ -12,7 +12,6 @@ Lukas Thalhammer, Acoustics Research Institute
 September 2024
 """
 
-import argparse
 import numpy as np
 import trimesh
 from matplotlib.path import Path as MplPath
@@ -144,30 +143,3 @@ def elliptical_cylinder_mask(mesh, a, b, offset, side='left'):
 
     mask = ellipse_condition & y_condition
     return mask
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--head_path', type=str, required=True, help='Path to the head mesh')
-    parser.add_argument('--ear_path', type=str, required=True, help='Path to the ear mesh')
-    parser.add_argument('--export_path', type=str, required=True, help='Path to save the cut head to')
-    parser.add_argument('--ear-cut-clearance-scale', type=float, required=False, default=1.3, help='Factor for spacing around the ear. Default is 1.3')
-    parser.add_argument('--cut-mode', type=str, required=False, default='ellipse')
-    parser.add_argument('--projected-cut-margin', type=float, required=False, default=10.0)
-    parser.add_argument('--spazi', type=float, required=False, default=None, help=argparse.SUPPRESS)
-    args = parser.parse_args()
-
-    head_path = args.head_path
-    ear_path = args.ear_path
-    export_path = args.export_path
-    ear_cut_clearance_scale = args.spazi if args.spazi is not None else args.ear_cut_clearance_scale
-
-    head = trimesh.load(head_path, force="mesh")
-    ear = trimesh.load(ear_path, force="mesh")
-
-    if args.cut_mode == 'projected_footprint':
-        head = cut_eararea_projected_footprint(head, ear, projected_cut_margin=args.projected_cut_margin)
-    else:
-        head = cut_eararea(head, ear, ear_cut_clearance_scale=ear_cut_clearance_scale)
-
-    head.export(export_path)

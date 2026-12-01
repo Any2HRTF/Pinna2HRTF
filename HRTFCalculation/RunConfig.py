@@ -8,15 +8,15 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from typing import Callable, Iterable
 
 from .CLI import STAGES
-from .Config import BUNDLED_EVALUATION_GRID_PATH, DEFAULT_EVALUATION_GRID, PipelineConfig, load_config, save_config, template_config
-from .FileIdentity import sha256
+from .Config import NumCalcConfig, PipelineConfig, evaluation_grid_path, load_config, save_config, template_config
+from .FileIdentity import cached_sha256, mac_mesh_identity_matches, sha256, windows_mesh_identity, write_json
 from .LiveEvents import emit_live_event
 
 
@@ -92,40 +92,39 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
     from .StageReceipt import execute as stage_receipt
     selected = list(stages or ["all"])
     config = config.resolved()
-    run_all = "all" in selected
-    ear_stages = [name for name in ("inference", "preprocessing", "numcalc", "postprocessing")
-                  if name in selected or (run_all and getattr(config, name).enabled)]
-    if ear_stages and not config.scan_preparation.enabled and config.paths.left_ear is None and config.paths.right_ear is None:
+
+    def wanted(stage):
+        return stage in selected or ("all" in selected and getattr(config, stage.replace("-", "_")).enabled)
+
+    if any(map(wanted, ("inference", "preprocessing", "numcalc", "postprocessing"))) and not config.scan_preparation.enabled \
+            and config.paths.left_ear is None and config.paths.right_ear is None:
         raise ValueError("Set paths.left_ear and/or paths.right_ear, or enable scan_preparation.")
     prepared = False
-    if "scan-preparation" in selected:
+    if wanted("scan-preparation"):
         with stage_outputs(config, "scan-preparation", dry_run):
-            prepared = run_scan_preparation(config, dry_run, logger, force=True)
-    elif run_all and config.scan_preparation.enabled:
-        with stage_outputs(config, "scan-preparation", dry_run):
-            prepared = run_scan_preparation(config, dry_run, logger)
+            prepared = run_scan_preparation(config, dry_run, logger, force="scan-preparation" in selected)
     if prepared:
         forget_ear_reviews(config, logger)
-    if "inference" in selected or (run_all and config.inference.enabled):
+    if wanted("inference"):
         with stage_outputs(config, "inference", dry_run):
             run_inference(config, dry_run, logger)
             if not dry_run:
                 stage_receipt({"action": "record-stage", "stage": "inference", "config": config.model_dump()})
-    if "preprocessing" in selected or (run_all and config.preprocessing.enabled):
+    if wanted("preprocessing"):
         with stage_outputs(config, "preprocessing", dry_run):
             if "preprocessing" in selected and config.scan_preparation.enabled and "scan-preparation" not in selected:
                 prepared = run_scan_preparation(config, dry_run, logger) or prepared
                 if prepared:
                     forget_ear_reviews(config, logger)
             run_preprocessing(config, dry_run, logger)
-    if "numcalc" in selected or (run_all and config.numcalc.enabled):
+    if wanted("numcalc"):
         with stage_outputs(config, "numcalc", dry_run):
             run_numcalc(config, dry_run, logger)
         if config.numcalc.mode == "slurm" and not dry_run:
-            if "postprocessing" in selected or (run_all and config.postprocessing.enabled):
+            if wanted("postprocessing"):
                 logger("Postprocessing waits for the Slurm jobs. Run it after they finish.")
             return
-    if "postprocessing" in selected or (run_all and config.postprocessing.enabled):
+    if wanted("postprocessing"):
         with stage_outputs(config, "postprocessing", dry_run):
             run_postprocessing(config, dry_run, logger)
             if not dry_run:
@@ -148,18 +147,6 @@ def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None
     emit_live_event("Starting Mesh2PPM inference")
     config.paths.output_dir.mkdir(parents=True, exist_ok=True)
     from .Inference.inference_stl import main
-    legacy_folders = [
-        "Target STL Left", "Target STL Right", "ICP STL Left", "ICP STL Right",
-        "Prediction STL Left", "Prediction STL Right", "Prediction Parameters Left", "Prediction Parameters Right",
-        "Results Inference.csv"
-    ]
-    legacy_folders.extend([
-        "Intermediates/Prediction STL Left", "Intermediates/Prediction STL Right",
-        "Intermediates/Prediction Parameters Left", "Intermediates/Prediction Parameters Right",
-        "Intermediates/ICP STL Left", "Intermediates/ICP STL Right"
-    ])
-    archive_legacy_outputs(config.paths.output_dir, legacy_folders,
-                           [path for path in (config.paths.left_ear, config.paths.right_ear) if path is not None], logger)
     args = SimpleNamespace(
         configuration=str(config.inference.model_config_file),
         model_checkpoint=str(config.inference.model_checkpoint),
@@ -185,36 +172,10 @@ def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None
         record_stage(config, "inference", predictions)
 
 
-def archive_legacy_outputs(output_dir: Path, names: Iterable[str], inputs: Iterable[Path], logger: Logger) -> Path | None:
-    """Move outputs of older folder layouts aside; never delete them.
-
-    They may contain user data, so they go to a timestamped backup under
-    <output>/.pinna2hrtf/backups/ that the user can inspect or remove.
-    """
-    selected = [Path(path).resolve() for path in inputs]
-    backup_root = None
-    for name in names:
-        legacy_path = output_dir / name
-        if not legacy_path.exists() or legacy_path.is_symlink():
-            continue
-        resolved = legacy_path.resolve()
-        if any(resolved == path or resolved in path.parents for path in selected):
-            continue
-        if backup_root is None:
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-            backup_root = output_dir / ".pinna2hrtf" / "backups" / f"legacy-inference-{stamp}-{uuid.uuid4().hex[:6]}"
-        target = backup_root / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.move(str(legacy_path), str(target))
-        logger(f"Moved legacy output {legacy_path} to {target}")
-    return backup_root
-
-
 PREPROCESSING_INPUT_RECEIPT = ".pinna2hrtf-preprocessing-inputs-v1.json"
 
 
 def preprocessing_input_signature(config: PipelineConfig) -> dict:
-    from .FileIdentity import cached_sha256
     settings = config.preprocessing.model_dump(mode="json")
     for key in ("enabled", "title", "pictures", "write_intermediates"):
         settings.pop(key, None)
@@ -224,11 +185,7 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         from .AcousticTorso import setup_spec
         settings = {key: value for key, value in settings.items() if key not in ("torso_width_mm", "torso_depth_mm", "torso_height_mm")}
         settings["acoustic_torso_grid"] = setup_spec(config)
-    grid = Path(config.paths.evaluation_grid)
-    if config.paths.evaluation_grid == DEFAULT_EVALUATION_GRID:
-        grid = BUNDLED_EVALUATION_GRID_PATH
-    elif not grid.is_absolute():
-        grid = config.paths.mesh2hrtf_path / "Mesh2Input" / "EvaluationGrids" / "Data" / grid
+    grid = evaluation_grid_path(config)
     grid_hashes = {name: cached_sha256(grid / name) for name in ("Nodes.txt", "Elements.txt")}
     ears = {}
     for side, source in zip(("left", "right"), preprocessing_input_paths(config, lambda _: None)):
@@ -242,24 +199,19 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
     return {"format": "pinna2hrtf-preprocessing-inputs-v2", "ears": ears}
 
 
-def validate_preprocessing_inputs(config: PipelineConfig, logger: Logger, allow_legacy: bool = False) -> None:
+def validate_preprocessing_inputs(config: PipelineConfig) -> None:
     from .StageReceipt import StageNotCurrent, preprocessing_outputs_match
-    path = config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT
     if config.preprocessing.torso_mode == "acoustic":
         from .AcousticTorso import validate_grid
         validate_grid(config)
+    path = config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT
     if not path.exists():
-        if allow_legacy and config.preprocessing.torso_mode != "acoustic":
-            if not preprocessing_outputs_match(config):
-                raise StageNotCurrent("The generated solver inputs changed. Run preprocessing again.")
-            logger("Legacy preprocessing has no shared input receipt; proceeding with the existing simulation records. Current desktop preprocessing checks still apply.")
-            return
-        raise ValueError("This legacy project has no shared preprocessing input receipt. Validate and rerun preprocessing with the current inputs before config-based SOFA export. Existing results are preserved.")
+        raise ValueError("This project has no preprocessing input receipt. Run preprocessing with the current inputs first. Existing results are preserved.")
     recorded = json.loads(path.read_text(encoding="utf-8"))
     current = preprocessing_input_signature(config)
     if recorded.get("format") != current["format"] or recorded.get("ears") != current["ears"]:
         raise StageNotCurrent("Preprocessing inputs or settings changed. Run preprocessing with the current inputs before NumCalc or SOFA export.")
-    if not preprocessing_outputs_match(config, recorded.get("outputs")):
+    if not preprocessing_outputs_match(config, recorded.get("outputs") or {}):
         raise StageNotCurrent("The generated solver inputs changed. Run preprocessing again.")
 
 
@@ -315,7 +267,6 @@ def preprocessing_input_paths(config: PipelineConfig, logger: Logger) -> tuple[P
             continue
         selected = source
         if config.manual_ppm.enabled:
-            from .StageReceipt import mac_mesh_identity_matches, windows_mesh_identity
             if manual_path is None:
                 raise ValueError(f'Fit the {side} ear before running manual PPM preprocessing.')
             parameters = getattr(config.manual_ppm, f"{side}_parameters")
@@ -348,9 +299,6 @@ def predicted_stl(folder: Path, preferred_stem: str) -> Path | None:
     preferred = folder / f"Prediction_{preferred_stem}.stl"
     if preferred.exists():
         return preferred
-    legacy_preferred = folder / f"{preferred_stem}.stl"
-    if legacy_preferred.exists():
-        return legacy_preferred
     files = [path for path in folder.iterdir() if path.suffix.lower() == ".stl"]
     if len(files) == 1:
         return files[0]
@@ -363,7 +311,7 @@ def run_numcalc(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
         from .ScanPreparation import validate_stage
         validate_stage(config, "preprocessing")
     if not dry_run:
-        validate_preprocessing_inputs(config, logger, allow_legacy=True)
+        validate_preprocessing_inputs(config)
     if config.numcalc.mode == "slurm":
         run_numcalc_slurm(config, dry_run, logger)
     else:
@@ -407,7 +355,6 @@ SLURM_CANCEL_HINT = "cancel them with Pinna2HRTF calculation --config <settings>
 
 def run_numcalc_slurm(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
     from .NumCalc import solver_inputs
-    from .Outputs import write_json
     root = config.paths.output_dir
     jobs = slurm_jobs(root) if dry_run else release_finished_slurm_jobs(root)
     unknown = [job for job in jobs if job["State"] == "unknown"]
@@ -527,7 +474,6 @@ def slurm_jobs(root: Path) -> list[dict]:
 
 
 def release_finished_slurm_jobs(root: Path) -> list[dict]:
-    from .Outputs import write_json
     jobs = slurm_jobs(root)
     remaining = [job for job in jobs if job["State"] != "finished"]
     if len(remaining) != len(jobs):
@@ -549,13 +495,13 @@ def remove_slurm_worker(root: Path, job: dict) -> None:
 
 
 def cancel_numcalc_slurm(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
-    from .Outputs import write_json
+    from .Outputs import output_manifest_lock
     root = config.paths.output_dir
     if dry_run:
         for job in slurm_jobs(root):
             logger(f"{job['Side']}: Slurm job {job['JobId']} is {job['State']}")
         return
-    with _output_manifest_lock(root) as held:
+    with output_manifest_lock(root) as held:
         if not held:
             raise RuntimeError("Project outputs are busy")
         jobs = release_finished_slurm_jobs(root)
@@ -661,19 +607,17 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     logger(f"Running postprocessing into {config.postprocessing.output_sofa_dir}")
     if dry_run:
         return
-    import mesh2hrtf as m2h
     output_dir = config.postprocessing.output_sofa_dir
     if config.postprocessing.spatial_upsampling:
         from .Postprocessing.spatial_upsampling import resolve_dependencies
         resolve_dependencies(config.postprocessing)
-    validate_preprocessing_inputs(config, logger, allow_legacy=True)
+    validate_preprocessing_inputs(config)
     root = config.paths.output_dir.resolve()
     destination = output_dir.resolve()
     protected = [root / name for name in ("Input", "Projects", "Intermediates", "Prepared", "Manual PPM", "MeshEdits", "Logs", ".pinna2hrtf")]
     protected += [p.resolve() for p in (config.paths.left_ear, config.paths.right_ear, config.scan_preparation.scan_path) if p is not None]
     if config.preprocessing.torso_mode == "acoustic":
-        from .AcousticTorso import source_grid
-        protected.append(source_grid(config).resolve())
+        protected.append(evaluation_grid_path(config).resolve())
     protected += [Path(p).resolve() for p in json.loads(os.environ.get("PINNA2HRTF_PROTECTED_INPUTS", "[]")) if p]
     if destination == destination.parent or destination == root or destination in root.parents or any(p == destination or p in destination.parents or destination in p.parents for p in protected):
         raise ValueError("Choose a separate SOFA output subfolder without inputs or project work.")
@@ -683,8 +627,9 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     try:
         _export_postprocessing(config, staging, logger)
         if config.preprocessing.torso_mode == "acoustic":
-            validate_preprocessing_inputs(config, logger)
-        with _output_manifest_lock(root) as can_record:
+            validate_preprocessing_inputs(config)
+        from .Outputs import output_manifest_lock
+        with output_manifest_lock(root) as can_record:
             published_files = _publish_export(staging, destination, config.postprocessing.overwrite, root, retire_previous=config.preprocessing.torso_mode == "acoustic")
             if can_record and destination.is_relative_to(root):
                 _record_published_outputs(root, published_files, logger)
@@ -699,27 +644,6 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
             logger(f"Recovery copies retained in {staging}")
 
 
-MANIFEST_RELATIVE = Path(".pinna2hrtf") / "generated-output-manifest.json"
-_DOTNET_EPOCH_TICKS = 621355968000000000
-
-
-def _read_output_manifest(project_root: Path) -> dict:
-    """Read the generated-output manifest shared with the desktop apps (schema v1).
-
-    A missing manifest is an empty one: nothing is owned yet.
-    """
-    path = project_root / MANIFEST_RELATIVE
-    if not path.is_file():
-        return {"Version": 1, "Files": {}, "Directories": {}}
-    document = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(document, dict) or document.get("Version") != 1 or not isinstance(document.get("Files", {}), dict) \
-            or not isinstance(document.get("Directories", {}), dict):
-        raise ValueError(f"Unsupported generated-output manifest: {path}")
-    document.setdefault("Files", {})
-    document.setdefault("Directories", {})
-    return document
-
-
 def _manifest_key(mapping: dict, relative: str) -> str | None:
     if relative in mapping:
         return relative
@@ -727,74 +651,21 @@ def _manifest_key(mapping: dict, relative: str) -> str | None:
     return next((key for key in mapping if key.casefold() == folded), None)
 
 
-@contextmanager
-def _output_manifest_lock(project_root: Path):
-    """Take the apps' .pinna2hrtf/outputs.lock without blocking.
-
-    Yields False while a desktop app holds it (it runs this stage and captures
-    the published outputs itself when the run completes).
-    """
-    metadata = project_root / ".pinna2hrtf"
-    metadata.mkdir(parents=True, exist_ok=True)
-    try:
-        handle = (metadata / "outputs.lock").open("a+b")
-    except OSError:
-        yield False
-        return
-    try:
-        if os.name == "nt":
-            import msvcrt
-            try:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-            except OSError:
-                yield False
-                return
-            try:
-                yield True
-            finally:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                yield False
-                return
-            try:
-                yield True
-            finally:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-    finally:
-        handle.close()
-
-
 def _record_published_outputs(project_root: Path, files: list[Path], logger: Logger) -> None:
-    """Record published files in the manifest, using the Swift/Windows entry format."""
-    document = _read_output_manifest(project_root)
+    from .Outputs import MANIFEST_RELATIVE, fingerprint, read_output_manifest
+    document = read_output_manifest(project_root)
     for path in files:
         relative = path.relative_to(project_root).as_posix()
         info = path.stat()
         os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns - info.st_mtime_ns % 1_000_000_000))
-        info = path.stat()
-        entry = {"Stage": "Postprocessing", "Size": info.st_size,
-                 "ModifiedUtcTicks": info.st_mtime_ns // 100 + _DOTNET_EPOCH_TICKS,
-                 "Sha256": sha256(path).upper()}
-        document["Files"][_manifest_key(document["Files"], relative) or relative] = entry
+        document["Files"][_manifest_key(document["Files"], relative) or relative] = fingerprint(path, "Postprocessing")
         parent = PurePosixPath(relative).parent
         while str(parent) != ".":
             if _manifest_key(document["Directories"], str(parent)) is None:
                 document["Directories"][str(parent)] = "Postprocessing"
             parent = parent.parent
-    manifest = project_root / MANIFEST_RELATIVE
-    temporary = manifest.with_name(f"{uuid.uuid4().hex}.tmp")
-    try:
-        temporary.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        os.replace(temporary, manifest)
-    finally:
-        temporary.unlink(missing_ok=True)
-    logger(f"Recorded {len(files)} published files in {manifest}")
+    write_json(project_root / MANIFEST_RELATIVE, document)
+    logger(f"Recorded {len(files)} published files in {project_root / MANIFEST_RELATIVE}")
 
 
 def _publish_export(staging, destination, overwrite, project_root=None, retire_previous=False) -> list[Path]:
@@ -803,14 +674,14 @@ def _publish_export(staging, destination, overwrite, project_root=None, retire_p
     backups.mkdir()
     installed = []
     retired = []
-    from .Outputs import classify, write_json
+    from .Outputs import classify, read_output_manifest
     from .Project import publish_copy
     external = project_root is not None and not destination.is_relative_to(project_root)
     ledger = project_root / ".pinna2hrtf/external-sofa-outputs.json" if external else None
     if ledger and ledger.resolve() != ledger:
         raise ValueError("Linked SOFA ownership file")
     external_files = json.loads(ledger.read_text(encoding="utf-8-sig")) if ledger and ledger.exists() else {}
-    owned_files = _read_output_manifest(project_root)["Files"] if project_root and not external else {}
+    owned_files = read_output_manifest(project_root)["Files"] if project_root and not external else {}
     try:
         if retire_previous:
             planned = {path.relative_to(staging) for path in staging.rglob("*") if path.is_file()}
@@ -943,35 +814,19 @@ def _export_postprocessing(config, output_dir, logger):
         logger(f"Could not write SOFA visualizations: {error}")
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=str, help="Path to a pipeline YAML config file.")
-    parser.add_argument("--stage", action="append", choices=["all", *STAGES], help="Workflow step to run. Can be supplied multiple times.")
-    parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--numcalc-mode", choices=["local", "slurm"], help="Run NumCalc in this mode for this run only; the saved setting is unchanged.")
-    parser.add_argument("--write-template", type=str, help="Write a default config template and exit.")
-    parser.add_argument("--cancel", action="store_true", help="Cancel this project's recorded Slurm NumCalc jobs instead of running a stage.")
-    args = parser.parse_args()
-    args.stage = [STAGES.get(stage, stage) for stage in args.stage or []] or None
-    return args
-
-
-def parse_numcalc_args() -> argparse.Namespace:
+def numcalc_cli() -> None:
+    defaults = NumCalcConfig()
     parser = argparse.ArgumentParser()
     parser.add_argument("--project-path", required=True)
     parser.add_argument("--numcalc-path", required=True)
-    parser.add_argument("--max-instances", type=int, default=1)
-    parser.add_argument("--max-cpu-load", type=int, default=90)
+    parser.add_argument("--max-instances", type=int, default=defaults.max_instances)
+    parser.add_argument("--max-cpu-load", type=int, default=defaults.max_cpu_load)
     parser.add_argument("--max-ram-load-gb", type=float)
-    parser.add_argument("--ram-safety-factor", type=float, default=1.05)
-    parser.add_argument("--starting-order", choices=["high", "low", "alternate"], default="alternate")
-    parser.add_argument("--wait-time", type=int, default=15)
-    parser.add_argument("--adaptive-fmm-length", action=argparse.BooleanOptionalAction, default=True)
-    return parser.parse_args()
-
-
-def numcalc_cli() -> None:
-    args = parse_numcalc_args()
+    parser.add_argument("--ram-safety-factor", type=float, default=defaults.ram_safety_factor)
+    parser.add_argument("--starting-order", choices=["high", "low", "alternate"], default=defaults.starting_order)
+    parser.add_argument("--wait-time", type=int, default=defaults.wait_time)
+    parser.add_argument("--adaptive-fmm-length", action=argparse.BooleanOptionalAction, default=defaults.adaptive_fmm_length)
+    args = parser.parse_args()
     from .NumCalc import run_local_numcalc
     run_local_numcalc(
         project_path=Path(args.project_path).expanduser().resolve(),
@@ -986,19 +841,16 @@ def numcalc_cli() -> None:
     )
 
 
-def parse_sofa_args() -> argparse.Namespace:
+def sofa_cli() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--left-project")
     parser.add_argument("--right-project")
     parser.add_argument("--output-dir", required=True)
-    return parser.parse_args()
-
-
-def sofa_cli() -> None:
-    args = parse_sofa_args()
+    args = parser.parse_args()
     from .SofaIO import install_windows_paths
     install_windows_paths()
     import mesh2hrtf as m2h
+    from .Outputs import output_manifest_lock
     output_dir = Path(args.output_dir).expanduser().resolve()
     projects = [Path(project).expanduser().resolve() for project in (args.left_project, args.right_project) if project]
     if not projects:
@@ -1011,7 +863,7 @@ def sofa_cli() -> None:
             validate_hrir_frequencies(project)
         roots = {project.parent.parent if project.parent.name == "Projects" else project for project in projects}
         for root in sorted(roots):
-            if not locks.enter_context(_output_manifest_lock(root)):
+            if not locks.enter_context(output_manifest_lock(root)):
                 raise RuntimeError(f"Project outputs are busy: {root}")
             require_no_slurm_jobs(root)
         with tempfile.TemporaryDirectory(prefix=".pinna-export-", dir=output_dir.parent) as temporary:
@@ -1040,7 +892,15 @@ def link_solver_file(source, destination):
 
 
 def cli() -> None:
-    args = parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", type=str, help="Path to a pipeline YAML config file.")
+    parser.add_argument("--stage", action="append", choices=["all", *STAGES], help="Workflow step to run. Can be supplied multiple times.")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--numcalc-mode", choices=["local", "slurm"], help="Run NumCalc in this mode for this run only; the saved setting is unchanged.")
+    parser.add_argument("--write-template", type=str, help="Write a default config template and exit.")
+    parser.add_argument("--cancel", action="store_true", help="Cancel this project's recorded Slurm NumCalc jobs instead of running a stage.")
+    args = parser.parse_args()
+    args.stage = [STAGES.get(stage, stage) for stage in args.stage or []] or None
     if args.write_template:
         save_config(template_config(), args.write_template)
         print(f"Wrote {args.write_template}")
@@ -1059,7 +919,3 @@ def cli() -> None:
     if not args.stage or {"all", "preprocessing"} & set(args.stage):
         ignore_stale_placements(config, log_default)
     run_from_config(config, stages=args.stage, dry_run=args.dry_run)
-
-
-if __name__ == "__main__":
-    cli()

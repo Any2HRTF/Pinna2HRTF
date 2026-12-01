@@ -5,8 +5,8 @@ Crop rotations are explicit per project; there is no subject-name calibration.
 """
 from pathlib import Path
 from .LiveEvents import emit_live_event
-from .FileIdentity import cached_sha256, sha256, file_identity
-from .Geometry import boundary_graph, load_mesh as _load_mesh
+from .FileIdentity import cached_sha256, sha256, file_identity, write_json
+from .Geometry import boundary_graph, load_mesh
 import json
 import shutil
 import tempfile
@@ -27,8 +27,24 @@ def _meshlab():
     import pymeshlab
     return pymeshlab
 
-def load_mesh(path, process=False):
-    return _load_mesh(path, process=process, merge=True)
+
+def _meshset(mesh, **arrays):
+    ml = _meshlab()
+    ms = ml.MeshSet()
+    ms.add_mesh(ml.Mesh(vertex_matrix=np.asarray(mesh.vertices), face_matrix=np.asarray(mesh.faces), **arrays))
+    return ml, ms
+
+
+def _current_mesh(ms):
+    current = ms.current_mesh()
+    return trimesh.Trimesh(vertices=current.vertex_matrix().copy(), faces=current.face_matrix().copy(), process=True)
+
+
+def _largest(mesh, message):
+    components = mesh.split(only_watertight=False, repair=False)
+    if not len(components):
+        raise ValueError(message)
+    return max(components, key=lambda item: len(item.faces))
 
 
 def z_rotation(degrees):
@@ -112,28 +128,14 @@ def close_non_attachment_boundaries(mesh):
     sizes = boundary_loop_sizes(mesh)
     if len(sizes) <= 1:
         return mesh
-    ml = _meshlab()
-    ms = ml.MeshSet()
-    ms.add_mesh(ml.Mesh(
-        vertex_matrix=np.asarray(mesh.vertices),
-        face_matrix=np.asarray(mesh.faces),
-    ))
+    _, ms = _meshset(mesh)
     ms.meshing_close_holes(
         maxholesize=int(sizes[1]), selfintersection=False, refinehole=False
     )
     ms.meshing_repair_non_manifold_edges(method=0)
     ms.meshing_repair_non_manifold_vertices(vertdispratio=0.0)
     ms.meshing_remove_unreferenced_vertices()
-    current = ms.current_mesh()
-    result = trimesh.Trimesh(
-        vertices=current.vertex_matrix().copy(),
-        faces=current.face_matrix().copy(),
-        process=True,
-    )
-    components = result.split(only_watertight=False, repair=False)
-    if not len(components):
-        raise ValueError("Hole closing produced no connected surface")
-    result = max(components, key=lambda item: len(item.faces))
+    result = _largest(_current_mesh(ms), "Hole closing produced no connected surface")
     result.fill_holes()
     result = cap_non_attachment_boundaries(result)
     result.fix_normals()
@@ -150,28 +152,14 @@ def attachment_boundary_is_simple(mesh):
 
 def regularize_surface(mesh, target_edge_mm):
     """Regularize triangles near an inset cut for the native HRTF grader."""
-    ml = _meshlab()
-    ms = ml.MeshSet()
-    ms.add_mesh(ml.Mesh(
-        vertex_matrix=np.asarray(mesh.vertices),
-        face_matrix=np.asarray(mesh.faces),
-    ))
+    ml, ms = _meshset(mesh)
     ms.meshing_isotropic_explicit_remeshing(
         iterations=6,
         adaptive=False,
         targetlen=ml.PureValue(target_edge_mm),
         checksurfdist=True,
     )
-    current = ms.current_mesh()
-    result = trimesh.Trimesh(
-        vertices=current.vertex_matrix().copy(),
-        faces=current.face_matrix().copy(),
-        process=True,
-    )
-    components = result.split(only_watertight=False, repair=False)
-    if not len(components):
-        raise ValueError("Final regularization produced no connected surface")
-    result = max(components, key=lambda item: len(item.faces))
+    result = _largest(_current_mesh(ms), "Final regularization produced no connected surface")
     result.fix_normals()
     return result
 
@@ -230,7 +218,7 @@ def rotated_scan(path, degrees):
     mesh = load_mesh(path)
     mesh.apply_transform(z_rotation(degrees))
     mesh.apply_translation([0.0, -float((mesh.bounds[0, 1] + mesh.bounds[1, 1]) / 2), 0.0])
-    return mesh, degrees
+    return mesh
 
 
 def cut_planes(mesh, side, settings):
@@ -270,15 +258,10 @@ def cut_side(mesh, side, settings):
     return cut
 
 
-def inverse_rotate(mesh, degrees):
-    mesh.apply_transform(z_rotation(-degrees))
-    return mesh
-
-
 def remesh(cut, output, rotation_degrees, target_edge_mm):
     ml = _meshlab()
     output.parent.mkdir(parents=True, exist_ok=True)
-    inverse_rotate(cut, rotation_degrees)
+    cut.apply_transform(z_rotation(-rotation_degrees))
     temp = output.with_suffix(".cut.tmp.stl")
     cut.export(temp)
     try:
@@ -303,11 +286,7 @@ def remesh(cut, output, rotation_degrees, target_edge_mm):
                 preservenormal=True, optimalplacement=True, autoclean=True,
             )
         ms.save_current_mesh(str(output))
-        result = load_mesh(output, process=True)
-        components = result.split(only_watertight=False, repair=False)
-        if not len(components):
-            raise ValueError("Remeshing produced no connected surface")
-        result = max(components, key=lambda item: len(item.faces))
+        result = _largest(load_mesh(output, process=True), "Remeshing produced no connected surface")
         result.fix_normals()
         result.export(output)
         return result
@@ -316,22 +295,11 @@ def remesh(cut, output, rotation_degrees, target_edge_mm):
 
 
 def screened_poisson(mesh, output):
-    ml = _meshlab()
     output.parent.mkdir(parents=True, exist_ok=True)
     mesh.fix_normals(multibody=True)
-    ms = ml.MeshSet()
-    ms.add_mesh(ml.Mesh(
-        vertex_matrix=np.asarray(mesh.vertices),
-        face_matrix=np.asarray(mesh.faces),
-        v_normals_matrix=np.asarray(mesh.vertex_normals),
-    ))
+    _, ms = _meshset(mesh, v_normals_matrix=np.asarray(mesh.vertex_normals))
     ms.generate_surface_reconstruction_screened_poisson(preclean=True, **POISSON)
-    current = ms.current_mesh()
-    result = trimesh.Trimesh(
-        vertices=current.vertex_matrix().copy(),
-        faces=current.face_matrix().copy(),
-        process=True,
-    )
+    result = _current_mesh(ms)
     result.fix_normals(multibody=True)
     result.export(output)
     return result
@@ -413,13 +381,6 @@ def preparation_signature(settings, cached=True):
 _validated_prepared_ears = set()
 
 
-def prepared_paths(config):
-    folder = config.paths.output_dir / "Prepared"
-    settings = config.scan_preparation
-    return (folder / "Left.stl" if settings.prepare_left else None,
-            folder / "Right.stl" if settings.prepare_right else None)
-
-
 def validate_prepared(config):
     """Check provenance and actual serialized topology before consuming outputs."""
     folder = config.paths.output_dir / "Prepared"
@@ -433,9 +394,10 @@ def validate_prepared(config):
         expected.pop(key, None)
     if report.get("status") != "completed" or recorded != expected or signature.get("source_sha256") != current["source_sha256"]:
         raise ValueError("Scan preparation is out of date; run Scan Preparation again.")
-    for side, path in zip(("left", "right"), prepared_paths(config)):
-        if path is None:
+    for side, selected in (("left", config.scan_preparation.prepare_left), ("right", config.scan_preparation.prepare_right)):
+        if not selected:
             continue
+        path = folder / f"{side.title()}.stl"
         digest = cached_sha256(path)
         if report["ears"][side]["sha256"] != digest:
             raise ValueError(f"Prepared {side} ear was changed; run Scan Preparation again.")
@@ -464,7 +426,8 @@ def prepare_scan(config, logger=print):
               "method_source": "EvaPPM/Scripts/_support/prepare_meshes.py", "ears": {}}
     with tempfile.TemporaryDirectory(prefix="pinna-scan-") as temporary:
         work = Path(temporary)
-        mesh, degrees = rotated_scan(source, settings.rotation_degrees)
+        degrees = settings.rotation_degrees
+        mesh = rotated_scan(source, degrees)
         if not np.isfinite(mesh.vertices).all() or not len(mesh.faces):
             raise ValueError("The full-head scan must contain finite, nonempty geometry.")
         for side, enabled in (("left", settings.prepare_left), ("right", settings.prepare_right)):
@@ -491,9 +454,7 @@ def prepare_scan(config, logger=print):
         for side in report["ears"]:
             shutil.copy2(work / f"{side.title()}.stl", output / f"{side.title()}.stl")
             report["ears"][side]["identity"] = file_identity(output / f"{side.title()}.stl")
-        report_temp = output / ".mesh_preparation.json.tmp"
-        report_temp.write_text(json.dumps(report, indent=2) + "\n")
-        report_temp.replace(output / "mesh_preparation.json")
+        write_json(output / "mesh_preparation.json", report)
     validate_prepared(config)
     emit_live_event("Prepared ears passed validation")
     logger(f"Scan preparation completed: {output}")

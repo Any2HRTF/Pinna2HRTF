@@ -13,7 +13,7 @@ def execute(command):
     protected.extend(Path.home() / name for name in ("Documents", "Desktop", "Downloads", "Pictures", "Movies", "Music", "Library"))
     if path == path.parent or path.is_mount() or any(item.is_relative_to(path) for item in protected):
         raise ValueError("This folder contains a protected location")
-    if not command.get("owned") and not any((path / name).exists() for name in (".pinna2hrtf", "Project Settings.yaml", ".pinna2hrtf_native_run.yaml", ".pinna2hrtf-preprocessing-signature")):
+    if not command.get("owned") and not any((path / name).exists() for name in (".pinna2hrtf", "Project Settings.yaml")):
         raise ValueError("The folder has no project ownership information")
     stat = path.stat()
     identity = f"{stat.st_dev:08X}:{stat.st_ino:016X}"

@@ -1,7 +1,6 @@
 import argparse
-import glob
-from ..FileIdentity import sha256
-from ..SolverProjectFiles import EXPORT_RECORD, is_solver_output, project_files, write_export_record
+from ..FileIdentity import sha256, write_json
+from ..SolverProjectFiles import EXPORT_RECORD, project_files, write_export_record
 import hashlib
 import json
 import os
@@ -17,14 +16,9 @@ from .src.create_head import head
 from .src.ear_canal_closer import ear_canal_closer, estimate_ear_canal_position
 from .src.cut_eararea import cut_eararea, cut_eararea_projected_footprint
 from HRTFCalculation.Config import BUNDLED_EVALUATION_GRID_PATH, DEFAULT_EVALUATION_GRID, PreprocessingConfig
-from HRTFCalculation.Geometry import resolve_geometry, boundary_y, needs_distance_warning
+from HRTFCalculation.Geometry import resolve_geometry, needs_distance_warning
 from HRTFCalculation.LiveEvents import emit_live_event
 from HRTFCalculation.MicrophonePlacement import is_stale, read_placements, stale_message
-
-
-
-def pinna_y_center(ear):
-    return boundary_y(ear)
 
 
 def _is_generated_project(path, protected_paths):
@@ -55,12 +49,6 @@ def _read_previous_record(folder):
         return {str(name): str(digest) for name, digest in record["files"].items()}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return {}
-
-
-def _write_previous_record(folder, record):
-    temporary = Path(folder) / (PREVIOUS_RECORD + ".tmp")
-    temporary.write_text(json.dumps({"version": 1, "files": record}, indent=1), encoding="utf-8")
-    os.replace(temporary, Path(folder) / PREVIOUS_RECORD)
 
 
 def previous_backup_path(destination):
@@ -134,8 +122,6 @@ def plan_export_backups(destinations, protected_paths, logger=print):
     """
     replace = []
     for destination in destinations.values():
-        for old in sorted(destination.parent.glob(f".{glob.escape(destination.name)}.pinna2hrtf-backup-*")):
-            logger(f"Note: an export backup from an earlier version is kept at {old}. Remove it yourself when it is no longer needed.")
         if not destination.exists():
             continue
         backup = previous_backup_path(destination)
@@ -211,12 +197,6 @@ def _publish_export_projects(staged, destinations, protected_paths, logger=print
             logger(f"Warning: kept the older backup at {kept} because {reason}.")
 
 
-def reposition_ears_laterally(ears, translations):
-    for side, ear in ears.items():
-        if ear is not None:
-            ear.apply_translation(translations[side])
-
-
 def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, mesh2hrtf_path, evaluation_grid, preprocessing=None, output_dir=None, export_path=None, logger=print, confirm_replace_previous=None):
     settings = preprocessing or PreprocessingConfig()
     if evaluation_grid == DEFAULT_EVALUATION_GRID:
@@ -233,46 +213,31 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
     geometry = resolve_geometry(ears, settings)
     if needs_distance_warning(geometry["ear_distance"]):
         logger(f"Warning: ear distance from head center is {geometry['ear_distance']:.3f} mm (50 mm or less). This will produce a very small head.")
+    protected = [path.resolve() for path in (left_path, right_path) if path is not None]
     if output_dir is not None:
         output_dir = Path(output_dir)
-        projects_dir = output_dir / "Projects"
-        left_project = projects_dir / "Left"
-        right_project = projects_dir / "Right"
-        legacy_projects = [projects_dir / "project-Left", projects_dir / "project-Right"]
+        left_project = output_dir / "Projects" / "Left"
+        right_project = output_dir / "Projects" / "Right"
         intermediates = output_dir / "Intermediates"
-        entries = list(output_dir.iterdir()) if output_dir.exists() else []
-        legacy_intermediates = next((entry for entry in entries if entry.name == "intermediates"), None)
-        current_intermediates = next((entry for entry in entries if entry.name == "Intermediates"), None)
-        if legacy_intermediates is not None and current_intermediates is None:
-            migration_path = output_dir / ".pinna2hrtf-intermediates-migration"
-            legacy_intermediates.rename(migration_path)
-            migration_path.rename(intermediates)
-        elif legacy_intermediates is not None and current_intermediates is not legacy_intermediates:
-            legacy_intermediates.rename(_kept_backup_path(legacy_intermediates))
-        protected = [path.resolve() for path in (left_path, right_path) if path is not None]
-        to_replace = plan_export_backups({"left": left_project, "right": right_project}, protected, logger)
-        approved_backups = {str(path): fingerprint for path, _, fingerprint in to_replace}
     else:
-        export_prefix = Path(export_path)
-        left_project = Path(f"{export_prefix}-Left")
-        right_project = Path(f"{export_prefix}-Right")
-        legacy_projects = []
-        intermediates = Path(f"{export_prefix}-Intermediates")
-        protected = [path.resolve() for path in (left_path, right_path) if path is not None]
+        export_path = Path(export_path)
+        left_project = Path(f"{export_path}-Left")
+        right_project = Path(f"{export_path}-Right")
+        intermediates = Path(f"{export_path}-Intermediates")
         for project in (left_project, right_project):
             if project.exists() and not _is_generated_project(project, protected):
                 raise FileExistsError(f"Refusing to replace {project}: it is not a Mesh2HRTF project generated by Pinna2HRTF or it contains input files.")
-        to_replace = plan_export_backups({"left": left_project, "right": right_project}, protected, logger)
-        if to_replace:
-            listing = "\n".join(f"  {path} ({_format_size(size)})" for path, size, _ in to_replace)
-            question = ("Only one previous export is kept per ear. These older backups hold only unchanged "
-                        f"generated files and will be deleted after the new export succeeds:\n{listing}")
-            if confirm_replace_previous is None:
-                raise FileExistsError(question + "\nCopy anything you need, then rerun with --replace-previous-backup.")
-            if not confirm_replace_previous(question):
-                raise RuntimeError("Cancelled: the older export backups were left unchanged.")
-        approved_backups = {str(path): fingerprint for path, _, fingerprint in to_replace}
-    protected = [path.resolve() for path in (left_path, right_path) if path is not None]
+    to_replace = plan_export_backups({"left": left_project, "right": right_project}, protected, logger)
+    if output_dir is None and to_replace:
+        listing = "\n".join(f"  {path} ({_format_size(size)})" for path, size, _ in to_replace)
+        question = ("Only one previous export is kept per ear. These older backups hold only unchanged "
+                    f"generated files and will be deleted after the new export succeeds:\n{listing}")
+        if confirm_replace_previous is None:
+            raise FileExistsError(question + "\nCopy anything you need, then rerun with --replace-previous-backup.")
+        if not confirm_replace_previous(question):
+            raise RuntimeError("Cancelled: the older export backups were left unchanged.")
+    approved_backups = {str(path): fingerprint for path, _, fingerprint in to_replace}
+
     def is_input(path):
         resolved = path.resolve()
         return any(resolved == selected or resolved in selected.parents for selected in protected)
@@ -297,26 +262,12 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             digest = sha256(path)
             path.replace(target)
             record[target.name] = digest
-            _write_previous_record(path.parent, record)
+            write_json(path.parent / PREVIOUS_RECORD, {"version": 1, "files": record})
         else:
             target = _kept_backup_path(path)
             path.rename(target)
         logger(f"Kept previous output at {target}")
     side_dirs = {"left": intermediates / "Left", "right": intermediates / "Right"}
-    for name in ["Prediction STL Left", "Prediction STL Right", "Prediction Parameters Left", "Prediction Parameters Right", "ICP STL Left", "ICP STL Right"]:
-        legacy_path = intermediates / name
-        if legacy_path.is_dir():
-            archive(legacy_path)
-    entries = list(intermediates.iterdir()) if intermediates.exists() else []
-    for side in ("left", "right"):
-        legacy_side = next((entry for entry in entries if entry.name == side), None)
-        current_side = next((entry for entry in entries if entry.name == side.title()), None)
-        if legacy_side is not None and current_side is None:
-            migration_path = intermediates / f".pinna2hrtf-{side}-migration"
-            legacy_side.rename(migration_path)
-            migration_path.rename(side_dirs[side])
-        elif legacy_side is not None and current_side is not legacy_side:
-            archive(legacy_side)
     if settings.write_intermediates:
         work_dir = intermediates
         work_dir.mkdir(parents=True, exist_ok=True)
@@ -349,7 +300,9 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
         emit_live_event("Loading selected ear meshes")
         logger("Loading input ear meshes")
         translations = {side: geometry["translations"].get(side, (0., 0., 0.)) for side in ears}
-        reposition_ears_laterally(ears, translations)
+        for side, ear in ears.items():
+            if ear is not None:
+                ear.apply_translation(translations[side])
         logger(f"Ear distance from head center (mm): left={geometry['ear_distance_left']}, right={geometry['ear_distance_right']}")
         for side, ear in ears.items():
             if ear is not None:
@@ -460,13 +413,11 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
                 with parameters_path.open("w", encoding="utf-8") as file:
                     json.dump(parameters, file, indent=4)
                 logger(f"Set {side} receiver position exactly to {parameters['sourceCenter']} m")
-        if export_staging is not None:
-            protected = [path.resolve() for path in (left_path, right_path) if path is not None]
-            for side, ear in ears.items():
-                if ear is not None:
-                    write_export_record(projects[side])
-            _publish_export_projects({side: projects[side] for side, ear in ears.items() if ear is not None}, export_destinations, protected, logger, approved_backups)
-            projects = export_destinations
+        for side, ear in ears.items():
+            if ear is not None:
+                write_export_record(projects[side])
+        _publish_export_projects({side: projects[side] for side, ear in ears.items() if ear is not None}, export_destinations, protected, logger, approved_backups)
+        projects = export_destinations
         emit_live_event("Mesh2HRTF projects are ready")
         logger(f"Preprocessing completed: {', '.join(str(projects[side]) for side, ear in ears.items() if ear is not None)}")
     finally:
@@ -477,6 +428,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
 
 
 def preprocess():
+    defaults = PreprocessingConfig()
     parser = argparse.ArgumentParser(description="Run preprocessing from ears to Mesh2HRTF project folders.")
     parser.add_argument('--left-path', type=str, help='Path to left ear mesh.')
     parser.add_argument('--right-path', type=str, help='Path to right ear mesh.')
@@ -484,34 +436,29 @@ def preprocess():
     parser.add_argument('--mesh-grading-executable', type=str, required=True, help='Path to the mesh_grading executable.')
     parser.add_argument('--Mesh2HRTF-path', type=str, required=True, help='Path to the location of the mesh2hrtf directory.')
     parser.add_argument('--Mesh2HRTF-Evaluation-Grid', type=str, default=DEFAULT_EVALUATION_GRID, help='Name or path of the evaluation grid to be used for Mesh2HRTF.')
-    parser.add_argument('--ear-cut-clearance-scale', type=float, default=1.3)
-    parser.add_argument('--ear-cut-mode', choices=['ellipse', 'projected_footprint', 'exact'], default='ellipse')
-    parser.add_argument('--ear-canal-closer-mode', choices=['legacy', 'interpolated'], default='legacy')
-    parser.add_argument('--head-radius', type=float, default=None, help='Deprecated alias for --ear-distance; removed in a future release.')
+    parser.add_argument('--ear-cut-clearance-scale', type=float, default=defaults.ear_cut_clearance_scale)
+    parser.add_argument('--ear-cut-mode', choices=['ellipse', 'projected_footprint', 'exact'], default=defaults.ear_cut_mode)
+    parser.add_argument('--ear-canal-closer-mode', choices=['legacy', 'interpolated'], default=defaults.ear_canal_closer_mode)
     parser.add_argument('--ear-distance', type=float, help='Mean ear distance from head center in mm; preserves left/right asymmetry.')
-    parser.add_argument('--min-frequency', type=int, default=0)
-    parser.add_argument('--max-frequency', type=int, default=24000)
-    parser.add_argument('--frequency-step-count', type=int, default=129)
-    parser.add_argument('--source-face-count', type=int, default=6)
+    parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency)
+    parser.add_argument('--max-frequency', type=int, default=defaults.max_frequency)
+    parser.add_argument('--frequency-step-count', type=int, default=defaults.frequency_step_count)
+    parser.add_argument('--source-face-count', type=int, default=defaults.source_assignment_face_count)
     parser.add_argument('--replace-previous-backup', action='store_true',
                         help='Allow deleting an older export backup that holds only unchanged generated files. Without it you are asked interactively.')
     args = parser.parse_args()
-    if args.head_radius is not None and args.ear_distance is not None:
-        parser.error('--head-radius cannot be combined with --ear-distance.')
     if not args.left_path and not args.right_path:
         parser.error('At least one ear mesh path is required.')
     settings = PreprocessingConfig(
         ear_cut_clearance_scale=args.ear_cut_clearance_scale,
         ear_cut_mode=args.ear_cut_mode,
         ear_canal_closer_mode=args.ear_canal_closer_mode,
-        ear_distance=args.ear_distance if args.ear_distance is not None else args.head_radius,
+        ear_distance=args.ear_distance,
         min_frequency=args.min_frequency,
         max_frequency=args.max_frequency,
         frequency_step_count=args.frequency_step_count,
         source_assignment_face_count=args.source_face_count,
     )
-    if args.head_radius is not None:
-        print("Warning: --head-radius is deprecated; use --ear-distance. Removed in a future release.")
     run_preprocessing_pipeline(
         left_path=args.left_path,
         right_path=args.right_path,

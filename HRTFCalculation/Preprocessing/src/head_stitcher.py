@@ -10,7 +10,6 @@ Lukas Thalhammer, Acoustics Research Institute
 September 2024
 """
 
-import argparse
 import os
 import sys
 import bpy
@@ -131,19 +130,3 @@ def head_stitcher(head_path, ear_path, export_path, seam_smoothing_iterations=0,
             raise RuntimeError(f"Stitching failed: expected a single connected component, found {len(components)}.{cause}")
     mesh.remove_unreferenced_vertices()
     mesh.export(export_path)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--head_path', type=str, required=True, help='Path to the head mesh with cut out ears')
-    parser.add_argument('--ear_path', type=str, required=True, help='Path to the ear mesh')
-    parser.add_argument('--export_path', type=str, required=True, help='Path to save the stitched head to')
-    parser.add_argument('--seam-smoothing-iterations', type=int, default=0)
-    parser.add_argument('--seam-smoothing-factor', type=float, default=0.35)
-    args = parser.parse_args()
-
-    head_path = args.head_path
-    ear_path = args.ear_path
-    export_path = args.export_path
-
-    head_stitcher(head_path=head_path, ear_path=ear_path, export_path=export_path, seam_smoothing_iterations=args.seam_smoothing_iterations, seam_smoothing_factor=args.seam_smoothing_factor)

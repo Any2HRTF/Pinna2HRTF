@@ -1,8 +1,10 @@
-import hashlib
 import json
 import shutil
 import tempfile
 from pathlib import Path
+
+from ..Config import evaluation_grid_path
+from ..FileIdentity import json_digest, sha256
 
 
 GRID_FILES = ("Nodes.txt", "Elements.txt", "torso_grid_manifest.json")
@@ -12,23 +14,15 @@ def digest(path):
     path = Path(path)
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Expected an unchanged regular file: {path}")
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return sha256(path)
 
 
 def algorithm_identity(names):
     return {name: digest(Path(__file__).parent / name) for name in names}
 
 
-def source_grid(config):
-    from ..Config import DEFAULT_EVALUATION_GRID, BUNDLED_EVALUATION_GRID_PATH
-    path = Path(config.paths.evaluation_grid)
-    if str(path) == DEFAULT_EVALUATION_GRID:
-        return BUNDLED_EVALUATION_GRID_PATH
-    return path if path.is_absolute() else config.paths.mesh2hrtf_path / "Mesh2Input/EvaluationGrids/Data" / path
-
-
 def setup_spec(config):
-    grid = source_grid(config)
+    grid = evaluation_grid_path(config)
     settings = config.acoustic_torso
     return {"version": 1, "source": {name: digest(grid / name) for name in ("Nodes.txt", "Elements.txt")},
             "parameters": {"max_angular_gap_deg": settings.max_angular_gap_deg, "symmetry": settings.symmetry},
@@ -36,7 +30,7 @@ def setup_spec(config):
 
 
 def grid_path(config):
-    key = hashlib.sha256(json.dumps(setup_spec(config), sort_keys=True, allow_nan=False).encode()).hexdigest()
+    key = json_digest(setup_spec(config))
     root = config.paths.output_dir.resolve()
     destination = root / "Intermediates/AcousticTorsoGrids" / key
     if not destination.resolve().is_relative_to(root) or any(p.is_symlink() for p in (destination, *destination.parents) if p != root and p.is_relative_to(root)):
@@ -77,7 +71,7 @@ def prepare_grid(config, logger=print):
         requested = staging / "requested"
         requested.mkdir()
         for name in ("Nodes.txt", "Elements.txt"):
-            shutil.copy2(source_grid(config) / name, requested / name)
+            shutil.copy2(evaluation_grid_path(config) / name, requested / name)
             if digest(requested / name) != spec["source"][name]:
                 raise ValueError("Evaluation grid changed during acoustic torso preparation.")
         grid = staging / "grid"
@@ -125,7 +119,7 @@ def process_exports(config, output_dir, logger=print):
             apply_shadow=settings.apply_shadow, normalize_reflection_mix=settings.normalize_reflection_mix,
             augmented_grid=grid)
         trimmed = trim_to_original_grid(corrected, grid)
-        target = path.with_name(path.stem.replace(grid.name, source_grid(config).name) + "_acTorso.sofa")
+        target = path.with_name(path.stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa")
         if target.exists():
             raise FileExistsError(target)
         trimmed.rename(target)

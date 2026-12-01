@@ -2,15 +2,16 @@ import json
 import os
 import re
 import sys
-import shutil
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
 
-from .FileIdentity import sha256
-from .RunConfig import MANIFEST_RELATIVE, SLURM_RECORD, _DOTNET_EPOCH_TICKS, _output_manifest_lock, _read_output_manifest, release_finished_slurm_jobs, slurm_busy_message
+from .Config import evaluation_grid_path, settings_text
+from .FileIdentity import DOTNET_EPOCH_TICKS, file_lock, sha256, write_json
+from .RunConfig import SLURM_RECORD, release_finished_slurm_jobs, slurm_busy_message
 
 
+MANIFEST_RELATIVE = Path(".pinna2hrtf") / "generated-output-manifest.json"
 EDITOR_FOLDERS = {"meshedits", "manual ppm"}
 STAGES = ("Scan-Preparation", "Inference", "Preprocessing", "Numcalc", "Postprocessing")
 FILES = (
@@ -22,18 +23,16 @@ FILES = (
     ("Inference", re.compile(r"^Prepared/inference\.json$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Prepared/preprocessing\.json$", re.IGNORECASE)),
     ("Scan-Preparation", re.compile(r"^Prepared/(Left\.stl|Right\.stl|mesh_preparation\.json)$", re.IGNORECASE)),
-    ("Inference", re.compile(r"^\.pinna2hrtf_native_run\.yaml$", re.IGNORECASE)),
-    ("Inference", re.compile(r"^(Intermediates/)?Results Inference\.csv$", re.IGNORECASE)),
+    ("Inference", re.compile(r"^Intermediates/Results Inference\.csv$", re.IGNORECASE)),
     ("Inference", re.compile(r"^Intermediates/(Left|Right)/(ICP_[^/]+\.stl|Prediction_[^/]+\.stl|Prediction_Parameters_[^/]+\.csv)$", re.IGNORECASE)),
-    ("Inference", re.compile(r"^(Intermediates/)?(Prediction STL|Prediction Parameters|ICP STL) (Left|Right)/[^/]+\.(stl|csv)$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Intermediates/(Left|Right)/(input_ear\.stl|source_landmark\.json|closed_ear\.stl|cut_head\.stl|stitched_head\.stl|graded_head\.ply|dummy_head\.stl)$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Intermediates/dummy_head\.stl$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Projects/(Left|Right)/(parameters\.json|3d Model\.blend[0-9]*|NumCalc/source_[0-9]+/NC\.inp|(ObjectMeshes|EvaluationGrids)/[^/]+/(Nodes|Elements)\.txt)$", re.IGNORECASE)),
-    ("Preprocessing", re.compile(r"^\.pinna2hrtf-preprocessing-(signature|(mac-v2|windows-v3|inputs-v1)\.json)$", re.IGNORECASE)),
+    ("Preprocessing", re.compile(r"^\.pinna2hrtf-preprocessing-inputs-v1\.json$", re.IGNORECASE)),
     ("Numcalc", re.compile(r"^Projects/(Left|Right)/NumCalc/source_[0-9]+/(NC[0-9]+-[0-9]+_log\.txt|NC([0-9]+-[0-9]+|from[0-9]+|until[0-9]+)?\.out|Memory\.txt|be\.out/be\.[0-9]+/(pBoundary|pEvalGrid|vBoundary|vEvalGrid))$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^(HRTF|Projects/(Left|Right)/Output2HRTF)/(HRIR|HRTF)_[^/]+\.(sofa|png|jpg|jpeg|pdf)$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^Projects/(Left|Right)/Output2HRTF/(report_source_[0-9]+\.csv|report_issues\.(txt|csv))$", re.IGNORECASE)),
-    ("Inference", re.compile(r"^\.pinna2hrtf-inference-(signature|receipt\.json)$", re.IGNORECASE)),
+    ("Inference", re.compile(r"^\.pinna2hrtf-inference-receipt\.json$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^\.pinna2hrtf-postprocessing-receipt\.json$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Projects/(Left|Right)/\.pinna2hrtf-export\.json$", re.IGNORECASE)),
 )
@@ -44,7 +43,6 @@ DIRECTORIES = (
     ("Scan-Preparation", re.compile(r"^MeshEdits$", re.IGNORECASE)),
     ("Scan-Preparation", re.compile(r"^Prepared$", re.IGNORECASE)),
     ("Inference", re.compile(r"^Intermediates$", re.IGNORECASE)),
-    ("Inference", re.compile(r"^(Prediction STL|Prediction Parameters|ICP STL) (Left|Right)$", re.IGNORECASE)),
     ("Numcalc", re.compile(r"^Projects/(Left|Right)/NumCalc/source_[0-9]+/be\.out(/be\.[0-9]+)?$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Intermediates/(Left|Right)$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Projects$", re.IGNORECASE)),
@@ -54,9 +52,26 @@ DIRECTORIES = (
 )
 
 
+def read_output_manifest(project_root):
+    path = project_root / MANIFEST_RELATIVE
+    if not path.is_file():
+        return {"Version": 1, "Files": {}, "Directories": {}}
+    document = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(document, dict) or document.get("Version") != 1 or not isinstance(document.get("Files", {}), dict) \
+            or not isinstance(document.get("Directories", {}), dict):
+        raise ValueError(f"Unsupported generated-output manifest: {path}")
+    document.setdefault("Files", {})
+    document.setdefault("Directories", {})
+    return document
+
+
+def output_manifest_lock(project_root):
+    metadata = project_root / ".pinna2hrtf"
+    metadata.mkdir(parents=True, exist_ok=True)
+    return file_lock(metadata / "outputs.lock", blocking=False, optional=True)
+
+
 def stage_name(value):
-    if isinstance(value, int) and -1 <= value <= 3:
-        return STAGES[value + 1]
     for stage in STAGES:
         if stage.replace("-", "").lower() == str(value).replace("-", "").lower():
             return stage
@@ -69,7 +84,7 @@ def classify(relative, patterns=FILES):
 
 def stamp(path):
     info = path.stat()
-    return {"Size": info.st_size, "ModifiedUtcTicks": info.st_mtime_ns // 100 + _DOTNET_EPOCH_TICKS}
+    return {"Size": info.st_size, "ModifiedUtcTicks": info.st_mtime_ns // 100 + DOTNET_EPOCH_TICKS}
 
 
 def fingerprint(path, stage):
@@ -80,24 +95,6 @@ def fingerprint(path, stage):
     return dict(before, Stage=stage, Sha256=digest.upper())
 
 
-def replace_text(path, text):
-    path = Path(path)
-    staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-    try:
-        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
-            stream.write(text)
-        if path.exists():
-            shutil.copymode(path, staged)
-        os.replace(staged, path)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
-def write_json(path, document):
-    replace_text(path, json.dumps(document, indent=2))
-
-
 class Outputs:
     def __init__(self, request):
         if not request.get("root"):
@@ -106,23 +103,18 @@ class Outputs:
         if self.root == self.root.parent:
             raise ValueError("A filesystem root cannot be a project")
         self.inputs = {Path(p).resolve() for p in request.get("inputs", []) if p}
-        if request.get("action") == "reset":
-            from .Compatibility import read_settings
+        settings = self.root / "Project Settings.yaml"
+        if request.get("action") == "reset" and settings.is_file():
             import yaml
-            for filename in ("Project Settings.yaml", ".pinna2hrtf_native_run.yaml", "pipeline.yaml"):
-                settings = self.root / filename
-                if settings.is_file():
-                    _, text, _ = read_settings(settings)
-                    mapping = yaml.safe_load(text) or {}
-                    for section, fields in {"paths": ("left_ear", "right_ear", "edited_left_ear", "edited_right_ear", "evaluation_grid"),
-                                            "scan_preparation": ("scan_path", "original_scan_path", "reviewed_left", "reviewed_right"),
-                                            "manual_ppm": ("left_source", "right_source", "template_blend"),
-                                            "inference": ("model_checkpoint", "model_config_file")}.items():
-                        for field in fields:
-                            value = mapping.get(section, {}).get(field)
-                            if value:
-                                self.inputs.add((self.root / value).resolve())
-                    break
+            mapping = yaml.safe_load(settings_text(settings.read_bytes())) or {}
+            for section, fields in {"paths": ("left_ear", "right_ear", "edited_left_ear", "edited_right_ear", "evaluation_grid"),
+                                    "scan_preparation": ("scan_path", "original_scan_path", "reviewed_left", "reviewed_right"),
+                                    "manual_ppm": ("left_source", "right_source", "template_blend"),
+                                    "inference": ("model_checkpoint", "model_config_file")}.items():
+                for field in fields:
+                    value = mapping.get(section, {}).get(field)
+                    if value:
+                        self.inputs.add((self.root / value).resolve())
         folder = request.get("output_folder")
         self.destination = Path(folder).resolve() if folder else None
         self.prefix = None
@@ -157,10 +149,10 @@ class Outputs:
         for relative in (".pinna2hrtf", MANIFEST_RELATIVE.as_posix(), ".pinna2hrtf/outputs.lock", SLURM_RECORD.as_posix(), ".pinna2hrtf/slurm"):
             if self.safe(relative) is None:
                 raise ValueError("Linked project metadata")
-        with _output_manifest_lock(self.root) as held:
+        with output_manifest_lock(self.root) as held:
             if not held:
                 raise RuntimeError("Project outputs are busy")
-            self.doc = _read_output_manifest(self.root)
+            self.doc = read_output_manifest(self.root)
             for entry in self.doc["Files"].values():
                 if not re.fullmatch("[a-fA-F0-9]{64}", entry["Sha256"]):
                     raise ValueError("Invalid ownership fingerprint")
@@ -318,7 +310,7 @@ def stage_outputs(config, stage, dry_run):
     root = config.paths.output_dir
     token = os.environ.get("PINNA2HRTF_OUTPUT_TOKEN")
     if token:
-        pending = _read_output_manifest(root).get("Pending") or {}
+        pending = read_output_manifest(root).get("Pending") or {}
         if pending.get("Token") != token or pending.get("Stage") != stage:
             raise RuntimeError("The stage output reservation has expired")
         yield
@@ -326,8 +318,7 @@ def stage_outputs(config, stage, dry_run):
     inputs = [p for p in (config.paths.left_ear, config.paths.right_ear, config.scan_preparation.scan_path, config.scan_preparation.original_scan_path,
                           config.inference.model_config_file, config.inference.model_checkpoint) if p]
     if config.preprocessing.torso_mode == "acoustic":
-        from .AcousticTorso import source_grid
-        inputs.append(source_grid(config))
+        inputs.append(evaluation_grid_path(config))
     store = Outputs({"root": str(root), "inputs": inputs, "output_folder": config.postprocessing.output_sofa_dir})
     with store.locked():
         store.begin(stage)

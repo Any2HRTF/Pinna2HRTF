@@ -23,33 +23,6 @@ def yaw_rotate(v: np.ndarray, yaw_deg: float) -> np.ndarray:
                      -np.sin(a) * v[0] + np.cos(a) * v[1], v[2]])
 
 
-def zolzer_ms(az_deg: float, el_deg: float) -> float:
-
-    return (1.2 * (180.0 - az_deg) / 180.0
-            * (1.0 - 0.00004
-               * ((el_deg - 80.0) * 180.0 / (180.0 + az_deg)) ** 2))
-
-
-def interaural_polar(az_deg: float, el_deg: float) -> tuple[float, float]:
-
-
-    x, y, z = source_unit(az_deg, el_deg)
-    if np.hypot(y, z) < 1e-12:
-        return 90.0, np.nan
-    return (float(np.rad2deg(np.arcsin(np.clip(x, -1.0, 1.0)))),
-            float(np.rad2deg(np.arctan2(z, y))))
-
-
-def zolzer_world_ms(az_deg: float, el_deg: float) -> float:
-
-    alpha, beta = interaural_polar(az_deg, el_deg)
-    if (not np.isfinite(beta) or not (0.0 <= alpha <= 60.0 + 1e-9)
-            or not (-100.0 <= beta <= 100.0)):
-        return np.nan
-    value = zolzer_ms(alpha, beta)
-    return value if value >= 0.0 else np.nan
-
-
 @dataclass(frozen=True)
 class AlgaziGeometry:
     a: float = 0.087
@@ -130,20 +103,6 @@ def algazi_reflection(az_deg: float, el_deg: float,
     return AlgaziReflection(
         True, float(delay_ms), r, bvec, az_reflect, el_reflect,
         float(np.rad2deg(theta_reflect - theta_direct)), separation)
-
-
-def algazi_result(az_deg: float, el_deg: float,
-                  geom: AlgaziGeometry = ALG) -> tuple[float, float]:
-
-    result = algazi_reflection(az_deg, el_deg, geom)
-    return result.delay_ms, result.observation_offset_deg
-
-
-def algazi_left_result(az_deg: float, el_deg: float,
-                       geom: AlgaziGeometry = ALG) -> tuple[float, float]:
-
-    result = algazi_reflection(az_deg, el_deg, geom, ear="left")
-    return result.delay_ms, result.observation_offset_deg
 
 
 @dataclass(frozen=True)

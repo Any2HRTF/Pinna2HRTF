@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,7 @@ from scipy.fft import irfft, next_fast_len, rfft, rfftfreq
 from scipy.signal import lfilter
 from scipy.spatial import cKDTree
 
+from ..FileIdentity import sha256
 from .torso_reflection_model import (
     ALG, C, AlgaziGeometry, estimate_torso_reflection, source_unit,
 )
@@ -250,12 +250,9 @@ def add_torso_reflection_to_sofa(
             grid_dir = Path(augmented_grid).expanduser().resolve(strict=True)
             manifest = json.loads((grid_dir / "torso_grid_manifest.json").read_text(
                 encoding="utf-8"))
-            if manifest.get("format") not in ("acoustic-torso-grid-v1",
-                                              "acoustic-torso-grid-v2",
-                                              "acoustic-torso-grid-v3"):
+            if manifest.get("format") != "acoustic-torso-grid-v3":
                 raise ValueError("Unsupported augmented grid manifest")
-            if (hashlib.sha256((grid_dir / "Nodes.txt").read_bytes()).hexdigest()
-                    != manifest["augmented_nodes_sha256"]):
+            if sha256(grid_dir / "Nodes.txt") != manifest["augmented_nodes_sha256"]:
                 raise ValueError("Augmented grid no longer matches its manifest")
             if np.max(np.abs(positions[:, 2] - manifest["radius_m"])) > 0.001:
                 raise ValueError("SOFA radius differs from augmented grid")

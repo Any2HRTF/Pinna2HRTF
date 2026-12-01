@@ -444,23 +444,15 @@ def main(args):
         )
     pd.DataFrame(prediciton_df).to_csv(os.path.join(output_path(intermediates), "Results Inference.csv"))
 
-def parse_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--configuration', required=False, default=f'{__DIR_PATH}/resources/Local 3 Views.yaml', help='Path to configuration file.')
-    parser.add_argument('--data_dir', required=True, help='Path to directory containg the stl files.')
-    parser.add_argument('--model_checkpoint', required=False, default=f'{__DIR_PATH}/resources/Local 3 Views.pth', help='Path to model checkpoint file.')
-    parser.add_argument('--target_left_folder', required=False, default='Input/Left')
-    parser.add_argument('--target_right_folder', required=False, default='Input/Right')
-    parser.add_argument('--prediction_left_folder', required=False, default='Intermediates/Left')
-    parser.add_argument('--prediction_right_folder', required=False, default='Intermediates/Right')
-    parser.add_argument('--prediction_parameters_left_folder', required=False, default='Intermediates/Left')
-    parser.add_argument('--prediction_parameters_right_folder', required=False, default='Intermediates/Right')
-    parser.add_argument('--intermediates_folder', required=False, default='Intermediates')
-    return parser.parse_args()
-
 def cli():
-    args = parse_args()
-    main(args)
-
-if __name__ == '__main__':
-    cli()
+    from HRTFCalculation.Config import InferenceConfig
+    defaults = InferenceConfig()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--configuration', default=str(defaults.model_config_file), help='Path to configuration file.')
+    parser.add_argument('--data_dir', required=True, help='Path to directory containg the stl files.')
+    parser.add_argument('--model_checkpoint', default=str(defaults.model_checkpoint), help='Path to model checkpoint file.')
+    for name in ('target_left_folder', 'target_right_folder', 'prediction_left_folder', 'prediction_right_folder',
+                 'prediction_parameters_left_folder', 'prediction_parameters_right_folder'):
+        parser.add_argument('--' + name, default=getattr(defaults, name))
+    parser.add_argument('--intermediates_folder', default='Intermediates')
+    main(parser.parse_args())

@@ -1,4 +1,3 @@
-import argparse
 import numpy as np
 import trimesh
 from HRTFCalculation.LiveEvents import emit_live_event
@@ -42,29 +41,3 @@ def head(left_ear, right_ear, export_path, radius_scale=1.01, width_scale=1.39, 
         raise ValueError("Torso modelling must be off or geometric. Acoustic torso modelling is not available yet.")
     dummy_head.export(export_path)
     return radius
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Load ears.")
-
-    parser.add_argument('--left_path', type=str, help='Path to the left ear mesh')
-    parser.add_argument('--right_path', type=str, help='Path to the right ear mesh')
-    parser.add_argument('--export_path', type=str, required=True, help='Export path for the head mesh')
-
-    parser.add_argument('--radius-scale', type=float, default=1.01)
-    parser.add_argument('--width-scale', type=float, default=1.39, help='Front-to-back scale relative to the ear-to-ear radius.')
-    parser.add_argument('--height-scale', type=float, default=1.5)
-    parser.add_argument('--taper-percent', type=float, default=0.0, help='Head taper strength: +100 equals +0.01 per mm; positive widens above the ear axis.')
-    parser.add_argument('--torso-mode', choices=('off', 'geometric'), default='off')
-    parser.add_argument('--torso-width-mm', type=float, default=459.0)
-    parser.add_argument('--torso-depth-mm', type=float, default=238.68)
-    parser.add_argument('--torso-height-mm', type=float, default=134.2)
-    args = parser.parse_args()
-
-    if not args.left_path and not args.right_path:
-        parser.error('At least one ear mesh path is required')
-    left_ear = trimesh.load(args.left_path, force="mesh") if args.left_path else None
-    right_ear = trimesh.load(args.right_path, force="mesh") if args.right_path else None
-    export_path = args.export_path
-
-    radius = head(left_ear, right_ear, export_path, radius_scale=args.radius_scale, width_scale=args.width_scale, height_scale=args.height_scale, taper_percent=args.taper_percent, torso_mode=args.torso_mode, torso_width_mm=args.torso_width_mm, torso_depth_mm=args.torso_depth_mm, torso_height_mm=args.torso_height_mm)

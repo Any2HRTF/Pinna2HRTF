@@ -10,7 +10,7 @@ reconstruction runs after a manual edit.
 """
 from __future__ import annotations
 
-from .FileIdentity import cached_sha256, sha256 as digest, file_identity as identity
+from .FileIdentity import cached_sha256, sha256 as digest, file_identity as identity, write_json
 from .Geometry import boundary_graph, load_mesh
 from .LiveEvents import emit_live_event
 import json
@@ -159,9 +159,7 @@ def execute(request):
         report['output_identity'] = identity(destination)
         report['edit_generation'] = uuid.uuid4().hex
         note = destination.with_suffix('.json')
-        temp_note = note.with_name('.' + note.name + '.tmp')
-        temp_note.write_text(json.dumps(report, indent=2) + '\n')
-        temp_note.replace(note)
+        write_json(note, report)
         return report
     mesh = load(request['source'])
     if action == 'align':

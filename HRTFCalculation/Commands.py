@@ -8,11 +8,11 @@ import sys
 def project():
     parser = argparse.ArgumentParser(prog="Pinna2HRTF project")
     commands = parser.add_subparsers(dest="action", required=True)
-    duplicate = commands.add_parser("duplicate")
-    for option in ("source", "parent", "name"):
-        duplicate.add_argument("--" + option)
-    for action in ("defaults", "rules", "check", "head-preview", "acoustic-torso-status", "migrate-head-settings", "save-defaults", "read-defaults", "new-defaults", "validate-grid", "load", "save", "validate", "validate_outputs", "validate-prepared", "read", "copy-input", "publish-editor", "stage-status", "record-stage", "prepare-folder", "recycle-plan", "recycle"):
+    from .Project import ACTIONS, execute
+    for action in ACTIONS:
         commands.add_parser(action)
+    for option in ("source", "parent", "name"):
+        commands.choices["duplicate"].add_argument("--" + option)
     args = vars(parser.parse_args())
     action = args.pop("action")
     if any(args.values()):
@@ -21,7 +21,6 @@ def project():
         request = args
     else:
         request = json.load(sys.stdin)
-    from .Project import execute
     return execute(dict(request, action=action))
 
 

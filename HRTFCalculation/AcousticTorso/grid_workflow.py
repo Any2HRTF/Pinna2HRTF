@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,12 +10,11 @@ import tempfile
 import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
+from ..FileIdentity import sha256
 from .torso_reflection_model import algazi_reflection
 from .sofa_subset import _copy_subset
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _unit(xyz: np.ndarray) -> np.ndarray:
@@ -282,8 +280,8 @@ def extend_grid(
                     file.write(f"{number} {v[0]} {v[1]} {v[2]} 2 0 1\n")
         manifest = {
             "format": "acoustic-torso-grid-v3",
-            "source_nodes_sha256": _sha256(nodes_path),
-            "augmented_nodes_sha256": _sha256(output_grid / "Nodes.txt"),
+            "source_nodes_sha256": sha256(nodes_path),
+            "augmented_nodes_sha256": sha256(output_grid / "Nodes.txt"),
             "radius_m": float(radii[0]),
             "original_node_ids": ids.tolist(),
             "original_unit_xyz_sofa": directions.tolist(),
@@ -329,11 +327,9 @@ def trim_to_original_grid(
     augmented_grid = Path(augmented_grid).expanduser().resolve(strict=True)
     manifest = json.loads((augmented_grid / "torso_grid_manifest.json").read_text(
         encoding="utf-8"))
-    if manifest.get("format") not in ("acoustic-torso-grid-v1",
-                                      "acoustic-torso-grid-v2",
-                                      "acoustic-torso-grid-v3"):
+    if manifest.get("format") != "acoustic-torso-grid-v3":
         raise ValueError("Unsupported grid manifest")
-    if _sha256(augmented_grid / "Nodes.txt") != manifest["augmented_nodes_sha256"]:
+    if sha256(augmented_grid / "Nodes.txt") != manifest["augmented_nodes_sha256"]:
         raise ValueError("Augmented grid no longer matches its manifest")
     original = np.asarray(manifest["original_unit_xyz_sofa"], dtype=float)
     added = np.asarray(manifest["added_unit_xyz_sofa"], dtype=float).reshape(-1, 3)

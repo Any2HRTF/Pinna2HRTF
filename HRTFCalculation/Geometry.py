@@ -118,7 +118,3 @@ def main():
         left, right, settings = args.left, args.right, PreprocessingConfig()
     ears = {"left": load_mesh(left, process=True) if left else None, "right": load_mesh(right, process=True) if right else None}
     print(json.dumps(resolve_geometry(ears, settings, validate=False), allow_nan=False))
-
-
-if __name__ == "__main__":
-    main()

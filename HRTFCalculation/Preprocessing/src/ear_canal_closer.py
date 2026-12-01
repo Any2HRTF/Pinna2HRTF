@@ -211,7 +211,3 @@ def main():
     export_path = args.export_path
     ear = ear_canal_closer(ear, mode=args.mode)
     ear.export(export_path)
-
-
-if __name__ == "__main__":
-    main()

@@ -230,7 +230,7 @@ from packaging.requirements import Requirement
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root))
 from HRTFCalculation.Config import PipelineConfig
-from HRTFCalculation import RunConfig, DesktopBridge, PressureField
+from HRTFCalculation import RunConfig, Commands, PressureField
 import bpy, pymeshlab, mesh2hrtf, bezierppm, scipy, sofar, torch
 with (root / 'pyproject.toml').open('rb') as stream:
     requirements = [Requirement(value) for value in tomllib.load(stream)['project']['dependencies']]

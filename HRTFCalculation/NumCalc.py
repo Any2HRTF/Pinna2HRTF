@@ -128,19 +128,8 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
             projects = [project_path] if (project_path / "parameters.json").exists() else [path for path in project_path.iterdir() if (path / "parameters.json").exists()]
         if not projects:
             raise FileNotFoundError(f"No Mesh2HRTF projects found at {project_path}")
-        from .FileIdentity import sha256
-        from .SolverProjectFiles import project_files, is_solver_output, EXPORT_RECORD
-        ownership = {}
-        for project in projects:
-            record_path = project / EXPORT_RECORD
-            if not record_path.is_file():
-                continue
-            try:
-                record = json.loads(record_path.read_text(encoding="utf-8"))
-                existing, _ = project_files(project)
-                ownership[project] = (record, set(existing))
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
+        from .SolverProjectFiles import claim_generated_outputs, snapshot_generated_outputs
+        snapshots = {project: snapshot_generated_outputs(project) for project in projects}
         pending = []
         for project in projects:
             source_dirs, frequency_count = solver_inputs(project)
@@ -237,16 +226,8 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                 raise MemoryError(f"The smallest pending NumCalc step requires {pending[0][0] * ram_safety_factor:.2f} GB, above the configured {ram_budget:.2f} GB budget")
             if pending or running:
                 time.sleep(1)
-        for project, (record, existing) in ownership.items():
-            recorded = record.get("files", {})
-            grids = {name.split("/")[1] for name in recorded if name.startswith("EvaluationGrids/") and name.count("/") >= 2}
-            files, _ = project_files(project)
-            for name in files:
-                if name not in existing and is_solver_output(name, grids):
-                    recorded[name] = sha256(project / name)
-            temporary = project / (EXPORT_RECORD + ".tmp")
-            temporary.write_text(json.dumps(record, indent=1), encoding="utf-8")
-            os.replace(temporary, project / EXPORT_RECORD)
+        for project, snapshot in snapshots.items():
+            claim_generated_outputs(project, snapshot)
     finally:
         if handles_sigterm:
             signal.signal(signal.SIGTERM, previous_sigterm)
