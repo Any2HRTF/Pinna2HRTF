@@ -812,6 +812,7 @@ public partial class MainWindow : Window
         Grid.SetColumn(scanAlignmentStatus, 1);
         alignmentMessage.Children.Add(scanAlignmentStatus);
         alignmentPanel.Children.Add(alignmentMessage);
+        alignmentPanel.Children.Add(alignmentGuide);
         var alignmentControls = new StackPanel { Spacing = 6 };
         var alignmentActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         alignmentActions.Children.Add(restartAlignment);
@@ -1741,6 +1742,7 @@ public partial class MainWindow : Window
         artifactPicker.IsEnabled = false;
         alignScanButton.IsEnabled = false;
         scanAlignmentStatus.Text = "Click below the left eye, below the right eye, then the left and right ear-canal entrances";
+        UpdateAlignmentGuide();
         scanAlignmentBorder.Visibility = Visibility.Visible;
         SelectAlignmentArtifact(new Artifact("Full-head scan alignment", source));
         if (currentMesh != null && SamePath(currentMesh.Path, source)) UpdateAlignmentAxes();
@@ -1775,6 +1777,26 @@ public partial class MainWindow : Window
         scanAlignmentLandmarks.Clear();
         applyScanAlignmentButton.IsEnabled = false;
         scanAlignmentStatus.Text = "Click below the left eye, below the right eye, then the left and right ear-canal entrances";
+        UpdateAlignmentGuide();
+    }
+
+    static readonly (string Id, string Title)[] AlignmentLandmarks =
+        [("left_orbitale", "Below left eye"), ("right_orbitale", "Below right eye"), ("left_ear_canal_entrance", "Left ear canal"), ("right_ear_canal_entrance", "Right ear canal")];
+    readonly StackPanel alignmentGuide = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+
+    void UpdateAlignmentGuide()
+    {
+        if (alignmentGuide.Children.Count == 0)
+            foreach (var (id, title) in AlignmentLandmarks)
+            {
+                var item = new StackPanel { Spacing = 2, Width = 72 };
+                var path = Path.Combine(packageRoot, "AlignmentLandmarks", id + ".png");
+                if (File.Exists(path)) item.Children.Add(new Image { Source = new BitmapImage(new Uri(path)), Width = 72, Height = 72, Stretch = Stretch.Uniform });
+                item.Children.Add(new TextBlock { Text = title, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
+                alignmentGuide.Children.Add(item);
+            }
+        for (var index = 0; index < alignmentGuide.Children.Count; index++)
+            alignmentGuide.Children[index].Opacity = scanAlignmentLandmarks.Count >= AlignmentLandmarks.Length || index == scanAlignmentLandmarks.Count ? 1 : 0.4;
     }
 
     Task ApplyScanAlignmentAsync() => PreviewOrSaveAlignmentAsync();
@@ -2347,6 +2369,7 @@ public partial class MainWindow : Window
                 scanAlignmentStatus.Text = scanAlignmentLandmarks.Count == 4
                     ? "Four landmarks picked. Apply the alignment or cancel."
                     : $"Picked {scanAlignmentLandmarks.Count}/4. Next: {names[scanAlignmentLandmarks.Count]}";
+                UpdateAlignmentGuide();
                 if (scanAlignmentLandmarks.Count == 4) _ = PreviewOrSaveAlignmentAsync(previewOnly: true);
             }
             else if (hit == null)

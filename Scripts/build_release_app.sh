@@ -242,6 +242,7 @@ fi
 if [[ -f "$ROOT/ProjectSettingHelp.json" ]]; then
   cp "$ROOT/ProjectSettingHelp.json" "$RESOURCES/ProjectSettingHelp.json"
 fi
+cp -R "$ROOT/AlignmentLandmarks" "$RESOURCES/AlignmentLandmarks"
 cd "$RESOURCES"
 GIT_CONFIG_COUNT=1 \
 GIT_CONFIG_KEY_0="url.https://github.com/.insteadOf" \

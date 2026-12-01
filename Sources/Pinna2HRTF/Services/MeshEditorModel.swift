@@ -300,6 +300,9 @@ final class MeshEditorModel: EditorDocument {
 
     static let landmarkNames = ["Below left eye", "Below right eye", "Left ear-canal entrance", "Right ear-canal entrance"]
     static let landmarkColors: [NSColor] = [.systemRed, .systemOrange, .systemBlue, .systemGreen]
+    static let landmarkImages: [NSImage?] = ["left_orbitale", "right_orbitale", "left_ear_canal_entrance", "right_ear_canal_entrance"].map {
+        NSImage(contentsOf: Defaults.pipelineRoot.appendingPathComponent("AlignmentLandmarks/\($0).png"))
+    }
 
     func pickLandmark(_ point: SCNVector3) {
         guard !busy, !hasAlignment, !versions.isEmpty, tool == .landmarks else { return }

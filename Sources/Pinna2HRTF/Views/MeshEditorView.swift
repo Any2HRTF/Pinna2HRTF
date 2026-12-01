@@ -90,6 +90,13 @@ struct MeshEditorView: View {
                     HStack {
                         Image(systemName: placed ? "checkmark.circle.fill" : (current ? "smallcircle.filled.circle" : "circle"))
                             .foregroundStyle(Color(nsColor: MeshEditorModel.landmarkColors[index]))
+                        if let image = MeshEditorModel.landmarkImages[index] {
+                            Image(nsImage: image)
+                                .resizable()
+                                .frame(width: 56, height: 56)
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .accessibilityHidden(true)
+                        }
                         Text(name)
                         Spacer()
                         Text(placed ? "Placed" : (current ? "Next" : ""))
