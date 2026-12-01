@@ -36,7 +36,9 @@ public partial class MainWindow
         if (project == null || ProjectBusy(project.Id) || string.IsNullOrWhiteSpace(project.SaveLocation)) return;
         using var reservation = projectOperations.TryReserve(project.Id);
         if (reservation == null) return;
-        if (project.Settings.ScanPreparation.Enabled && !ScanPreparationOutputsCurrent(project))
+        var status = await RefreshStatusSnapshotAsync(project, true);
+        if (status == null || selectedProject != project) return;
+        if (project.Settings.ScanPreparation.Enabled && !status.ScanPreparationCurrent)
         {
             AppendLog("Run Ear preparation & modelling before reviewing a prepared ear.", project.Id);
             return;
@@ -48,7 +50,7 @@ public partial class MainWindow
         var report = Path.Combine(project.SaveLocation, "Prepared", "mesh_preparation.json");
         var destination = Path.Combine(project.SaveLocation, "MeshEdits", (settings.Enabled ? "" : "Individual") + (side == "left" ? "Left.stl" : "Right.stl"));
         var reviewed = settings.EarEdit(side);
-        var source = EarReviewIsCurrent(project, side) && !string.IsNullOrWhiteSpace(reviewed) ? reviewed : output;
+        var source = status.EarEditCurrent(side) && !string.IsNullOrWhiteSpace(reviewed) ? reviewed : output;
         string generation;
         try
         {
@@ -658,65 +660,6 @@ public partial class MainWindow
 
     Task<JsonElement> RunMeshEditorPythonAsync(Dictionary<string, object> request, CancellationToken cancellation = default) =>
         RequestPythonAsync("mesh", request, cancellation);
-
-    bool EarReviewIsCurrent(ProjectRecord project, string side, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        try
-        {
-            var settings = project.Settings.ScanPreparation;
-            var reviewed = settings.EarEdit(side);
-            if (string.IsNullOrWhiteSpace(reviewed) || !File.Exists(reviewed)) return false;
-            if (!settings.Enabled)
-            {
-                var original = side == "left" ? project.LeftEar : project.RightEar;
-                if (!File.Exists(original)) return false;
-                var receipt = inspection.Document(Path.ChangeExtension(reviewed, ".json"));
-                return receipt.GetProperty("kind").GetString() == "ear" && receipt.GetProperty("side").GetString() == side &&
-                    !receipt.TryGetProperty("generation", out _) &&
-                    receipt.GetProperty("source_sha256").GetString() == inspection.Digest(original) &&
-                    receipt.GetProperty("output_sha256").GetString() == inspection.Digest(reviewed);
-            }
-            var folder = Path.Combine(project.SaveLocation, "Prepared");
-            var reportRoot = inspection.Document(Path.Combine(folder, "mesh_preparation.json"));
-            var receiptRoot = inspection.Document(Path.ChangeExtension(reviewed, ".json"));
-            var generation = reportRoot.GetProperty("generation").GetString();
-            var baseEar = Path.Combine(folder, side == "left" ? "Left.stl" : "Right.stl");
-            var baseDigest = inspection.Digest(baseEar); var editedDigest = inspection.Digest(reviewed);
-            return receiptRoot.GetProperty("kind").GetString() == "ear" &&
-                receiptRoot.GetProperty("side").GetString() == side &&
-                receiptRoot.GetProperty("generation").GetString() == generation &&
-                receiptRoot.GetProperty("source_sha256").GetString() == baseDigest &&
-                receiptRoot.GetProperty("output_sha256").GetString() == editedDigest;
-        }
-        catch { return false; }
-    }
-
-    bool ScanReviewStageReceiptCurrent(ProjectRecord project, string stage, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        try
-        {
-            var folder = Path.Combine(project.SaveLocation, "Prepared");
-            var reportRoot = inspection.Document(Path.Combine(folder, "mesh_preparation.json"));
-            var receiptRoot = inspection.Document(Path.Combine(folder, stage + ".json"));
-            var generation = reportRoot.GetProperty("generation").GetString();
-            if (receiptRoot.GetProperty("generation").GetString() != generation || !receiptRoot.TryGetProperty("input_ears", out var inputEars)) return false;
-            foreach (var (side, enabled, reviewPath) in new[]
-            {
-                ("left", project.Settings.ScanPreparation.PrepareLeft, project.Settings.ScanPreparation.ReviewedLeft),
-                ("right", project.Settings.ScanPreparation.PrepareRight, project.Settings.ScanPreparation.ReviewedRight)
-            })
-            {
-                if (!enabled) continue;
-                var useReviewed = !string.IsNullOrWhiteSpace(reviewPath) && EarReviewIsCurrent(project, side, inspection);
-                var path = useReviewed ? reviewPath! : Path.Combine(folder, side == "left" ? "Left.stl" : "Right.stl");
-                if (!File.Exists(path) || !inputEars.TryGetProperty(side, out var recorded) || recorded.GetString() != inspection.Digest(path)) return false;
-            }
-            return true;
-        }
-        catch { return false; }
-    }
 
     static Vector3 MeshCenter(MeshGeometry3D geometry)
     {

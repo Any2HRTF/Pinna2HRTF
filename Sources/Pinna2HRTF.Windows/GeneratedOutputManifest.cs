@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace Pinna2HRTF.Windows;
 
@@ -19,21 +20,19 @@ internal sealed class GeneratedOutputManifest
 
     readonly string root;
     readonly string rootIdentity;
-    readonly string[] inputs;
-    readonly string outputFolder;
+    readonly JsonElement context;
     readonly Func<object, Task<JsonElement>> send;
     readonly Func<CLIWorker> openWorker;
     readonly object gate = new();
     CLIWorker? session;
     public string Token { get; private set; } = "";
+    public string[] Inputs { get; private set; } = [];
 
-    public GeneratedOutputManifest(string root, string[] inputs, string outputFolder,
-        Func<object, Task<JsonElement>> send, Func<CLIWorker> openWorker)
+    public GeneratedOutputManifest(string root, JsonElement context, Func<object, Task<JsonElement>> send, Func<CLIWorker> openWorker)
     {
         this.root = PathIdentity.Resolve(root);
         rootIdentity = PathIdentity.Read(this.root).Id;
-        this.inputs = inputs;
-        this.outputFolder = outputFolder;
+        this.context = context;
         this.send = send;
         this.openWorker = openWorker;
     }
@@ -43,8 +42,14 @@ internal sealed class GeneratedOutputManifest
         if (PathIdentity.Read(root).Id != rootIdentity) throw new IOException("The project folder was replaced.");
     }
 
-    object Request(string action, OutputStage? stage = null) =>
-        new { action, root, inputs, output_folder = outputFolder, stage = stage?.ToString() };
+    object Request(string action, OutputStage? stage = null)
+    {
+        var request = JsonObject.Create(context)!;
+        request["action"] = action;
+        request["root"] = root;
+        request["stage"] = stage?.ToString();
+        return request;
+    }
 
     public HashSet<OutputStage> Reconcile()
     {
@@ -70,6 +75,7 @@ internal sealed class GeneratedOutputManifest
                 var reply = worker.RequestAsync(Request("begin", stage), CancellationToken.None).GetAwaiter().GetResult();
                 if (!reply.GetProperty("ready").GetBoolean()) throw new IOException("Could not start output tracking.");
                 Token = reply.GetProperty("token").GetString()!;
+                Inputs = reply.GetProperty("inputs").EnumerateArray().Select(input => input.GetString() ?? "").ToArray();
                 session = worker;
             }
             catch { worker.Dispose(); throw; }

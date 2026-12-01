@@ -13,7 +13,6 @@ public partial class MainWindow
     readonly TextBox scanRotationBox = new(), targetEdgeBox = new(), leftMarginBox = new(), rightMarginBox = new(), sideMinBox = new(), sideMaxBox = new(), sofaFolderBox = new();
     readonly CheckBox requireReviewBox = new() { Content = "Review ears before continuing" };
     readonly HashSet<Window> editorWindows = [];
-    readonly Dictionary<Guid,string> runInputStamps = [];
     readonly CancellationTokenSource editorLifetime = new();
 
     async Task<JsonElement> RequestPythonAsync(string commandName, object request, CancellationToken token = default)
@@ -28,7 +27,7 @@ public partial class MainWindow
         info.RedirectStandardInput = true;
         var timeout = TimeSpan.FromSeconds(commandName switch {
             "outputs" => OutputsTimeoutSeconds, "pressure" => PressureTimeoutSeconds, "mesh" => LongRequestTimeoutSeconds,
-            _ when action is "duplicate" or "publish-editor" or "copy-input" or "stage-status" or "record-stage" => LongRequestTimeoutSeconds,
+            _ when action is "duplicate" or "publish-editor" or "copy-input" or "status" or "verify-outputs" => LongRequestTimeoutSeconds,
             _ => RequestTimeoutSeconds
         });
         var result = await ToolProcess.RunAsync(info, payload, timeout, linked.Token).ConfigureAwait(false);
@@ -79,29 +78,6 @@ public partial class MainWindow
         }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException) { return ""; }
     }
-    string? SourceEar(ProjectRecord p, string side, ArtifactInspection? inspection = null)
-    {
-        var scan = p.Settings.ScanPreparation;
-        if (!scan.Enabled) {
-            var path = side == "left" ? p.LeftEar : p.RightEar;
-            if (!File.Exists(path)) return null;
-            var edited = scan.EarEdit(side);
-            return EarReviewIsCurrent(p, side, inspection) ? edited : path;
-        }
-        if (!(side == "left" ? scan.PrepareLeft : scan.PrepareRight) || !ScanPreparationOutputsCurrent(p, inspection)) return null;
-        var reviewed = side == "left" ? scan.ReviewedLeft : scan.ReviewedRight;
-        if (EarReviewIsCurrent(p, side, inspection)) return reviewed;
-        if (!string.IsNullOrWhiteSpace(reviewed)) return null;
-        var prepared = Path.Combine(p.SaveLocation, "Prepared", side == "left" ? "Left.stl" : "Right.stl");
-        return File.Exists(prepared) ? prepared : null;
-    }
-
-    bool FitIsCurrent(ProjectRecord p, string side)
-    {
-        var fit = p.Settings.ManualPPM.For(side); var source = SourceEar(p, side);
-        return fit != null && source != null && SamePath(source, fit.Source) && MeshIdentity(source) == fit.SourceIdentity && File.Exists(fit.Mesh) && File.Exists(fit.Parameters);
-    }
-
     IEnumerable<string> ProtectedInputs(ProjectRecord p, Guid resetting)
     {
         yield return p.LeftEar; yield return p.RightEar; yield return p.Settings.Preprocessing.EvaluationGrid ?? "";
@@ -135,70 +111,6 @@ public partial class MainWindow
         InvalidateManualPositions(p);
     }
 
-    bool PreprocessingFilesPresent(ProjectRecord p)
-    {
-        var selected=new[]{"left","right"}.Where(side=>SourceEar(p,side)!=null).ToArray();
-        return selected.Length>0&&selected.All(side=>new[]{Path.Combine(p.SaveLocation,"Projects",side=="left"?"Left":"Right","parameters.json"),Path.Combine(p.SaveLocation,"Intermediates",side=="left"?"Left":"Right","graded_head.ply")}.All(path=>File.Exists(path)&&new FileInfo(path).Length>0));
-    }
-    string PreprocessingStamp(ProjectRecord p)
-    {
-        var config = ProjectDocument.Build(p, environment);
-        var preprocessing = config["preprocessing"]!.DeepClone().AsObject();
-        foreach (var key in new[] { "enabled", "title", "pictures", "write_intermediates" }) preprocessing.Remove(key);
-        var grid = p.Settings.Preprocessing.EvaluationGrid;
-        if (string.IsNullOrWhiteSpace(grid)) grid = ProjectDocument.DefaultEvaluationGrid;
-        if (grid == ProjectDocument.DefaultEvaluationGrid) grid = Path.Combine(packageRoot, "HRTFCalculation", "EvaluationGrids", grid);
-        else if (!Path.IsPathFullyQualified(grid)) grid = Path.Combine(environment.EffectiveMesh2HrtfPath, "Mesh2Input", "EvaluationGrids", "Data", grid);
-        var ears = new JsonObject();
-        foreach (var side in WorkflowSides(p))
-        {
-            var settings = preprocessing.DeepClone().AsObject();
-            settings.Remove("source_position_input_" + (side == "left" ? "right" : "left"));
-            var mesh = PreprocessingMesh(p, side);
-            ears[side] = new JsonObject {
-                ["settings"] = settings,
-                ["mesh_sha256"] = mesh == null ? "" : FileFingerprints.Hash(mesh),
-                ["grid_nodes"] = File.Exists(Path.Combine(grid, "Nodes.txt")) ? FileFingerprints.Hash(Path.Combine(grid, "Nodes.txt")) : "unavailable",
-                ["grid_elements"] = File.Exists(Path.Combine(grid, "Elements.txt")) ? FileFingerprints.Hash(Path.Combine(grid, "Elements.txt")) : "unavailable"
-            };
-        }
-        return new JsonObject { ["format"] = "pinna2hrtf-preprocessing-windows-v3", ["ears"] = ears }.ToJsonString();
-    }
-    string InferenceStamp(ProjectRecord p)
-    {
-        var paths=new[]{SourceEar(p,"left"),SourceEar(p,"right"),p.Settings.Inference.ModelConfig,p.Settings.Inference.ModelCheckpoint};
-        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new{p.Settings.Inference,inputs=paths.Select(path=>File.Exists(path)?MeshIdentity(path!):"").ToArray()}))));
-    }
-    bool SofaFilesPresent(ProjectRecord p)
-    {
-        try
-        {
-            var selected=new[]{"left","right"}.Where(side=>SourceEar(p,side)!=null).ToArray();
-            if(selected.Length==0)return false;
-            string[]? names=null;
-            foreach(var side in selected)
-            {
-                var folder=Path.Combine(p.SaveLocation,"Projects",side=="left"?"Left":"Right","Output2HRTF");
-                if(!Directory.Exists(folder))return false;
-                var current=Directory.GetFiles(folder,"*.sofa").Select(Path.GetFileName).OfType<string>().OrderBy(x=>x).ToArray();
-                if(!current.Any(n=>n.StartsWith("HRIR_"))||!current.Any(n=>n.StartsWith("HRTF_")))return false;
-                if(names!=null&&!names.SequenceEqual(current))return false;names=current;
-            }
-            return names!.All(name=>File.Exists(Path.Combine(SofaDirectory(p),selected.Length==2?Path.GetFileNameWithoutExtension(name)+"_merged.sofa":name)));
-        }
-        catch(IOException){return false;}
-    }
-
-    string? SofaConflict(ProjectRecord p)
-    {
-        var destination=SofaDirectory(p);
-        if (string.IsNullOrWhiteSpace(destination)) return "Choose a project save location before a relative SOFA folder.";
-        if(Path.GetFullPath(destination)==Path.GetPathRoot(Path.GetFullPath(destination)))return "Choose a SOFA folder below a drive root.";
-        foreach(var other in projects.Where(o=>o.Id!=p.Id&&!string.IsNullOrWhiteSpace(o.SaveLocation)))
-            if(ContainsPath(other.SaveLocation,destination)||ContainsPath(destination,other.SaveLocation)||ContainsPath(SofaDirectory(other),destination)||ContainsPath(destination,SofaDirectory(other)))return "Choose a SOFA destination separate from other projects.";
-        return null;
-    }
-
     async Task<bool> ConfirmOutputChangeAsync(ProjectRecord p, IDisposable? parent = null)
     {
         var dialog = new ContentDialog { Title = "Reset pipeline outputs?", Content = "This change resets preprocessing and later results. Inputs and saved editor work are preserved.",
@@ -224,10 +136,11 @@ public partial class MainWindow
         {
             var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original });
             var duplicate = JsonSerializer.Deserialize<ProjectRecord>(result.GetProperty("project").GetRawText(), jsonOptions) ?? throw new IOException("The project copy returned no data.");
+            var currentFits = await RefreshStatusSnapshotAsync(original, true) is { } status ? new[] { "left", "right" }.Where(status.FitCurrent).ToArray() : Array.Empty<string>();
             await Task.Run(() => {
                 using var fresh = FileFingerprints.Fresh();
-                foreach (var side in new[] { "left", "right" })
-                    if (FitIsCurrent(original, side) && duplicate.Settings.ManualPPM.For(side) is { } fit)
+                foreach (var side in currentFits)
+                    if (duplicate.Settings.ManualPPM.For(side) is { } fit)
                         fit.SourceIdentity = MeshIdentity(fit.Source);
             });
             RecordCreatedFolder(duplicate); duplicate.InputHandling = original.InputHandling;

@@ -41,7 +41,7 @@ public partial class MainWindow
         if (ProjectBusy(project.Id)) return;
         using var reservation = projectOperations.TryReserve(project.Id);
         if (reservation == null) return;
-        var source = SourceEar(project, side);
+        var source = (await RefreshStatusSnapshotAsync(project, true))?.SourceEar(side);
         if (string.IsNullOrWhiteSpace(project.SaveLocation)) { AppendLog("Choose a save location before fitting.", project.Id); return; }
         if (source == null) { AppendLog($"Choose or prepare a valid {side} ear mesh before fitting.", project.Id); return; }
         var identity = await Task.Run(() => { using var fresh = FileFingerprints.Fresh(); return MeshIdentity(source); });
@@ -348,7 +348,7 @@ public partial class MainWindow
             {
                 var freshTarget = await Task.Run(() => { using var fresh = FileFingerprints.Fresh(); return MeshIdentity(source); });
                 if (freshTarget != identity) throw new IOException("The target changed; review the fit against the current target before saving.");
-                if (!projects.Contains(project) || SourceEar(project, side) != source || MeshIdentity(source)!=identity || runs.ContainsKey(project.Id) || outputOperations.Contains(project.Id)) throw new IOException("The target or project changed; reopen fitting before saving.");
+                if (!projects.Contains(project) || (await RefreshStatusSnapshotAsync(project, true))?.SourceEar(side) != source || MeshIdentity(source)!=identity || runs.ContainsKey(project.Id) || outputOperations.Contains(project.Id)) throw new IOException("The target or project changed; reopen fitting before saving.");
                 if (HasOutputsFrom(Stage.Preprocessing,project) && !await ConfirmOutputChangeAsync(project, reservation)) return;
                 var generated=Path.Combine(workspace,"fit.stl"); var blend=Path.Combine(workspace,"fit.blend");
                 var result=await worker.ExecuteAsync(new { action="save",parameters,controls=values,output=generated,blend_output=blend,mirror_y=side=="right" },lifetime.Token);

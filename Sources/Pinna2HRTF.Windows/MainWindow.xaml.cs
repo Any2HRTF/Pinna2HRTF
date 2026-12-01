@@ -1320,17 +1320,19 @@ public partial class MainWindow : Window
         ? GeneratedOutputManifest.OutputStage.Preprocessing : stage == Stage.Numcalc
         ? GeneratedOutputManifest.OutputStage.Numcalc : GeneratedOutputManifest.OutputStage.Postprocessing;
 
-    GeneratedOutputManifest OutputsFor(ProjectRecord project)
+    async Task<GeneratedOutputManifest> OutputsForAsync(ProjectRecord project)
     {
         var root = Path.GetFullPath(project.SaveLocation);
         if (projects.Any(other => other.Id != project.Id && !string.IsNullOrWhiteSpace(other.SaveLocation) &&
             (ContainsPath(root, other.SaveLocation) || ContainsPath(other.SaveLocation, root))))
             throw new IOException("Choose a separate output folder for this project before resetting or running it.");
-        var inputs = projects.SelectMany(p => ProtectedInputs(p, project.Id))
-            .Where(p => !string.IsNullOrWhiteSpace(p)).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
+        var outputFolder = (CurrentStatus(project) ?? await RefreshStatusSnapshotAsync(project, true))?.OutputFolder;
+        var others = projects.Where(other => other.Id != project.Id)
+            .Select(other => new { name = other.Name, save_location = other.SaveLocation, config = ProjectDocument.Build(other, environment) }).ToArray();
+        var context = JsonSerializer.SerializeToElement(new { output_folder = outputFolder, config = ProjectDocument.Build(project, environment), resetting = true, other_projects = others });
         var tools = EffectiveTools();
-        var key = root + "\n" + SofaDirectory(project) + "\n" + string.Join("\n", inputs) + "\n" + JsonSerializer.Serialize(tools);
-        if (!outputStores.TryGetValue(key, out var store)) outputStores[key] = store = new GeneratedOutputManifest(root, inputs, SofaDirectory(project),
+        var key = root + "\n" + context.GetRawText() + "\n" + JsonSerializer.Serialize(tools);
+        if (!outputStores.TryGetValue(key, out var store)) outputStores[key] = store = new GeneratedOutputManifest(root, context,
             request => { using var snapshot = CaptureTools(tools); return RequestPythonAsync("outputs", request); },
             () => { using var snapshot = CaptureTools(tools); return new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", "output-worker"), project.Id, TimeSpan.FromHours(1)); });
         return store;
@@ -1345,7 +1347,7 @@ public partial class MainWindow : Window
         outputScans.Add(project.Id);
         try
         {
-            var store = OutputsFor(project);
+            var store = await OutputsForAsync(project);
             var stages = await Task.Run(store.Reconcile);
             if (project.SaveLocation == root) knownOutputs[project.Id] = stages;
         }
@@ -1483,9 +1485,8 @@ public partial class MainWindow : Window
     readonly Dictionary<Guid, Grid> folderRows = [];
     bool reconcilingProjectRows;
 
-    void RefreshProjectList(ArtifactInspection? inspection = null)
+    void RefreshProjectList()
     {
-        inspection ??= new ArtifactInspection();
         var projectScroll = FindDescendant<ScrollViewer>(projectList);
         var projectScrollOffset = projectScroll?.VerticalOffset ?? 0;
         var desired = new List<object>();
@@ -1521,15 +1522,15 @@ public partial class MainWindow : Window
                 projectScroll.ChangeView(null, Math.Min(projectScrollOffset, projectScroll.ScrollableHeight), null, true));
         foreach (var id in projectRows.Keys.Where(id => projects.All(p => p.Id != id)).ToArray()) projectRows.Remove(id);
         foreach (var id in folderRows.Keys.Where(id => registry.Folders.All(f => f.Id != id)).ToArray()) folderRows.Remove(id);
-        RefreshProjectRows(inspection);
+        RefreshProjectRows();
     }
 
-    void RefreshProjectRows(ArtifactInspection inspection)
+    void RefreshProjectRows()
     {
         foreach (var project in projects)
         {
             project.IsRunning = runs.ContainsKey(project.Id);
-            project.StatusText = NextStageSummary(project, inspection);
+            project.StatusText = runs.TryGetValue(project.Id, out var active) ? active.Stage.Title + ": Running" : CurrentStatus(project)?.Summary ?? "";
             if (!projectRows.TryGetValue(project.Id, out var ui)) continue;
             ui.Name.Text = project.Name; ui.Status.Text = project.StatusText;
             ui.Name.Foreground = primaryTextBrush; ui.Status.Foreground = mutedTextBrush;
@@ -1805,20 +1806,6 @@ public partial class MainWindow : Window
             AppendLog("Could not import project settings: " + error.Message);
             return;
         }
-        try
-        {
-            await Task.Run(() => {
-                using var fresh = FileFingerprints.Fresh();
-                InvalidateManualPositions(project);
-                var receipt = Path.Combine(project.SaveLocation, ".pinna2hrtf-preprocessing-inputs-v1.json");
-                if (PreprocessingFilesPresent(project) && !File.Exists(receipt) && StageReceiptIsCurrent("preprocessing", project))
-                    StageReceiptAsync("record-stage", "preprocessing", project).GetAwaiter().GetResult();
-            });
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            AppendLog("Could not validate existing preprocessing during import: " + error.Message, project.Id);
-        }
         if (ExistingProjectRoot(folder) is { } duplicate) { SelectProjectFromContext(duplicate); return; }
         if (shutdownCleanupDone || projectsBeingRemoved.Count != 0) return;
         projects.Add(project);
@@ -1844,10 +1831,12 @@ public partial class MainWindow : Window
         NormalizeInferenceModelPaths(project);
         project.Settings.Preprocessing.SourcePositionInputLeft = null;
         project.Settings.Preprocessing.SourcePositionInputRight = null;
+        if (root["preprocessing"]?["source_position_input_left"] is null && root["preprocessing"]?["source_position_input_right"] is null) return;
+        var status = new ProjectStatus(await RequestPythonAsync("project", StatusRequest(project)));
         foreach (var side in new[] { "left", "right" })
         {
             if (root["preprocessing"]?["source_position_input_" + side] is not System.Text.Json.Nodes.JsonArray a || a.Count != 3) continue;
-            var mesh = PreprocessingMesh(project, side);
+            var mesh = status.PreprocessingMesh(side);
             if (mesh == null) continue;
             var pos = new ManualMicrophonePosition { X = a[0]!.GetValue<double>(), Y = a[1]!.GetValue<double>(), Z = a[2]!.GetValue<double>(), MeshPath = mesh, MeshIdentity = MeshIdentity(mesh) };
             if (side == "left") project.Settings.Preprocessing.SourcePositionInputLeft = pos; else project.Settings.Preprocessing.SourcePositionInputRight = pos;
@@ -2049,11 +2038,10 @@ public partial class MainWindow : Window
             ResetViewer();
             return;
         }
-        var inspection = new ArtifactInspection();
         var selectedPath = viewerStates.TryGetValue(selectedProject.Id, out var state) ? state.SelectedArtifactPath : null;
         refreshingArtifacts = true;
         artifacts.Clear();
-        foreach (var artifact in ArtifactsFor(selectedProject, inspection).Where(x => x.Exists))
+        foreach (var artifact in ArtifactsFor(selectedProject).Where(x => x.Exists))
             artifacts.Add(artifact);
         artifactPicker.SelectedItem = artifacts.FirstOrDefault(x => SamePath(x.Path, selectedPath)) ?? artifacts.FirstOrDefault(x => !x.IsHeadPreview);
         refreshingArtifacts = false;
@@ -2061,85 +2049,27 @@ public partial class MainWindow : Window
             OpenArtifact(selected);
         else
             ResetViewer();
-        RefreshProjectList(inspection);
+        RefreshProjectList();
     }
 
-    List<Artifact> ArtifactsFor(ProjectRecord project, ArtifactInspection? inspection = null)
+    List<Artifact> ArtifactsFor(ProjectRecord project)
     {
-        inspection ??= new ArtifactInspection();
-        var list = new List<Artifact>();
-        var hrtf = SofaDirectory(project);
-        if (project.Settings.ScanPreparation.Enabled && !string.IsNullOrWhiteSpace(project.Settings.ScanPreparation.ScanPath))
-            list.Add(new Artifact("Full-head scan", project.Settings.ScanPreparation.ScanPath));
-        if (project.Settings.ScanPreparation.Enabled && ScanPreparationOutputsCurrent(project, inspection))
+        var list = CurrentStatus(project)?.Artifacts.ToList() ?? new List<Artifact>();
+        if (list.Count == 0)
         {
-            foreach (var (side, selected, reviewed) in new[]
-            {
-                ("left", project.Settings.ScanPreparation.PrepareLeft, project.Settings.ScanPreparation.ReviewedLeft),
-                ("right", project.Settings.ScanPreparation.PrepareRight, project.Settings.ScanPreparation.ReviewedRight)
-            })
-            {
-                if (!selected) continue;
-                var prepared = Path.Combine(project.SaveLocation, "Prepared", side == "left" ? "Left.stl" : "Right.stl");
-                var useReviewed = EarReviewIsCurrent(project, side, inspection) && !string.IsNullOrWhiteSpace(reviewed);
-                list.Add(new Artifact(useReviewed ? $"Reviewed {side} ear" : $"Prepared {side} ear", useReviewed ? reviewed! : prepared, side));
-            }
-        }
-        if (!project.Settings.ScanPreparation.Enabled)
-            foreach (var side in WorkflowSides(project))
-                if (EarReviewIsCurrent(project, side, inspection) && SourceEar(project, side, inspection) is string edited)
-                    list.Add(new Artifact($"Edited {side} ear", edited, side));
-        if (!string.IsNullOrWhiteSpace(project.LeftEar))
-        {
-            list.Add(new Artifact("Input left ear", project.LeftEar, "left"));
-            list.Add(new Artifact("Left simulation mesh", Path.Combine(project.SaveLocation, "Intermediates", "Left", "graded_head.ply"), "left"));
-        }
-        if (!string.IsNullOrWhiteSpace(project.RightEar))
-        {
-            list.Add(new Artifact("Input right ear", project.RightEar, "right"));
-            list.Add(new Artifact("Right simulation mesh", Path.Combine(project.SaveLocation, "Intermediates", "Right", "graded_head.ply"), "right"));
-        }
-        foreach (var side in new[] { "left", "right" })
-            if (PredictionMesh(project, side) is string prediction)
-                list.Add(new Artifact($"Predicted {side} ear", prediction, side));
-        if (Directory.Exists(hrtf))
-            foreach (var file in Directory.EnumerateFiles(hrtf)
-                .Where(x => new[] { ".jpg", ".jpeg", ".png" }.Contains(Path.GetExtension(x).ToLowerInvariant()))
-                .OrderBy(x => PlotOrder(x))
-                .ThenBy(x => x, StringComparer.OrdinalIgnoreCase))
-                list.Add(new Artifact(PlotTitle(file), file));
-        foreach (var side in new[] { "left", "right" })
-        {
-            if (project.Settings.ManualPPM.For(side) is { } fit && File.Exists(fit.Mesh)) list.Add(new Artifact($"Manual {side} PPM",fit.Mesh,side));
-            if (SourceEar(project,side,inspection) != null) list.Add(new Artifact($"{side} simulation mesh",Path.Combine(project.SaveLocation,"Intermediates",side=="left"?"Left":"Right","graded_head.ply"),side));
-            var solver=Path.Combine(project.SaveLocation,"Projects",side=="left"?"Left":"Right","NumCalc");
-            if(Directory.Exists(solver)) foreach(var source in Directory.GetDirectories(solver,"source_*").OrderBy(x=>x))
-                if(File.Exists(Path.Combine(source,"NC.inp"))&&Directory.Exists(Path.Combine(source,"be.out")))list.Add(new Artifact($"{side} pressure · Source {Path.GetFileName(source)[7..]}",Path.Combine(source,"NC.inp"),side));
+            var scan = project.Settings.ScanPreparation;
+            if (scan.Enabled && !string.IsNullOrWhiteSpace(scan.ScanPath)) list.Add(new Artifact("Full-head scan", scan.ScanPath));
+            if (!scan.Enabled && !string.IsNullOrWhiteSpace(project.LeftEar)) list.Add(new Artifact("Input left ear", project.LeftEar, "left"));
+            if (!scan.Enabled && !string.IsNullOrWhiteSpace(project.RightEar)) list.Add(new Artifact("Input right ear", project.RightEar, "right"));
         }
         list.Add(new Artifact("Head preview", HeadPreviewPath(project), IsHeadPreview: true));
         return list.DistinctBy(x => Path.GetFullPath(x.Path), StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    static int PlotOrder(string path)
-    {
-        var name = Path.GetFileNameWithoutExtension(path);
-        if (name.Contains("horizontal", StringComparison.OrdinalIgnoreCase)) return 0;
-        if (name.Contains("median", StringComparison.OrdinalIgnoreCase)) return 1;
-        return 2;
-    }
-
-    static string PlotTitle(string path)
-    {
-        var name = Path.GetFileNameWithoutExtension(path);
-        if (name.Contains("horizontal", StringComparison.OrdinalIgnoreCase)) return "Horizontal HRTF plot";
-        if (name.Contains("median", StringComparison.OrdinalIgnoreCase)) return "Median HRTF plot";
-        return name;
-    }
-
     void InspectWorkflowEar(string side)
     {
         if (selectedProject is not { } project || placementSide != null || scanAlignmentMode ||
-            SourceEar(project, side) is not string path) return;
+            CurrentStatus(project)?.SourceEar(side) is not string path) return;
         var artifact = artifacts.FirstOrDefault(item => SamePath(item.Path, path));
         if (artifact == null)
         {
@@ -2733,9 +2663,9 @@ public partial class MainWindow : Window
     {
         if (selectedProject is not { } project || ProjectBusy(project.Id) || queuedStages.ContainsKey(project.Id)) return;
         var revision = StatusRevision(project);
-        await RefreshStatusSnapshotAsync(project, true);
-        if (shutdownCleanupDone || selectedProject != project || StatusRevision(project) != revision) return;
-        var stages = AutomaticStages(project).Where(stage => !StageIsComplete(stage, project)).ToArray();
+        var status = await RefreshStatusSnapshotAsync(project, true);
+        if (status == null || shutdownCleanupDone || selectedProject != project || StatusRevision(project) != revision) return;
+        var stages = AutomaticStages(project).SkipWhile(status.Done).ToArray();
         if (stages.Length == 0) { AppendLog("All stages complete.", project.Id); return; }
         StartWorkflowSequence(project, stages);
     }
@@ -2801,7 +2731,7 @@ public partial class MainWindow : Window
             var folder = await RequestPythonAsync("project", new { action = "prepare-folder", path = project.SaveLocation });
             var createdRoot = folder.GetProperty("created").GetBoolean();
             if (createdRoot) { RecordCreatedFolder(project); Persist(); }
-            outputStore = OutputsFor(project);
+            outputStore = await OutputsForAsync(project);
             await Task.Run(() => outputStore.Begin(OutputStageFor(stage)));
             if (stage == Stage.Inference)
             {
@@ -2809,8 +2739,6 @@ public partial class MainWindow : Window
                 project.Settings.Preprocessing.SourcePositionInputRight = null;
                 Persist();
             }
-            if (stage == Stage.Preprocessing || stage == Stage.Inference)
-                runInputStamps[project.Id] = await Task.Run(() => stage == Stage.Preprocessing ? PreprocessingStamp(project) : InferenceStamp(project));
             var config = await PrepareConfigAsync(project);
             if (shutdownCleanupDone) { outputStore.ReleaseForRecovery(); return; }
             if (!SequenceIsCurrent()) return;
@@ -2819,7 +2747,7 @@ public partial class MainWindow : Window
                 ? CliProcess("-m", "HRTFCalculation", stage.Command, "--config", config, "--numcalc-mode", "local")
                 : CliProcess("-m", "HRTFCalculation", stage.Command, "--config", config);
             info.Environment["PINNA2HRTF_OUTPUT_TOKEN"] = outputStore.Token;
-            info.Environment["PINNA2HRTF_PROTECTED_INPUTS"] = JsonSerializer.Serialize(projects.SelectMany(p => ProtectedInputs(p, project.Id)));
+            info.Environment["PINNA2HRTF_PROTECTED_INPUTS"] = JsonSerializer.Serialize(outputStore.Inputs);
             var runId = Guid.NewGuid();
             var startedAt = DateTime.Now;
             var logPath = TechnicalLogPath(project, stage, runId, startedAt);
@@ -2880,15 +2808,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                if((stage==Stage.Preprocessing||stage==Stage.Inference)&&runInputStamps.TryGetValue(project.Id,out var originalStamp)&&originalStamp!=(stage==Stage.Preprocessing?PreprocessingStamp(project):InferenceStamp(project)))throw new IOException("Project inputs or settings changed while the stage was running; rerun it.");
-                if (stage == Stage.Postprocessing)
-                {
-                    await RequestPythonAsync("project", new { action = "validate_outputs", paths = Directory.GetFiles(SofaDirectory(project), "*.sofa", SearchOption.AllDirectories) });
-                }
-                await RefreshStatusSnapshotAsync(project, true);
-                if (!StageIsComplete(stage, project, new ArtifactInspection())) throw new IOException("Expected stage outputs are missing, stale or incomplete.");
-                if (stage == Stage.Postprocessing)
-                    await RequestPythonAsync("project", new { action = "validate_outputs", paths = Directory.GetFiles(SofaDirectory(project), "*.sofa") });
+                await VerifyStageOutputsAsync(project, stage);
             }
             catch (Exception error) { code = -1; AppendLog("Output validation failed: " + error.Message, project.Id); }
         }
@@ -2904,7 +2824,6 @@ public partial class MainWindow : Window
         }
         runs.Remove(project.Id);
         run.Reservation?.Dispose();
-        runInputStamps.Remove(project.Id);
         outputOperations.Remove(project.Id);
         var technicalOutput = technicalLogPaths.TryGetValue(project.Id, out var logPath) ? $" Technical output: {Path.GetFileName(logPath)}." : "";
         AppendLog(run.StopRequested ? stage.Title + " stopped. Completed work is kept for resuming." : code == 0 ? stage.Title + " finished." : stage.Title + " failed (status " + code + ")." + technicalOutput, project.Id);
@@ -3051,8 +2970,9 @@ public partial class MainWindow : Window
         var preserved = project.PreservedConfigJSON == null ? null : System.Text.Json.Nodes.JsonNode.Parse(project.PreservedConfigJSON);
         var document = ProjectDocument.Build(prepared, environment);
         var preprocessing = document["preprocessing"]!.AsObject();
+        var status = CurrentStatus(project) ?? await RefreshStatusSnapshotAsync(project, true);
         foreach (var side in new[] { "left", "right" })
-            if (preprocessing["source_position_input_" + side] is null || !ValidManualPosition(project, side)) preprocessing.Remove("source_position_input_" + side);
+            if (preprocessing["source_position_input_" + side] is null || !PositionMatchesMesh(ManualPosition(project, side), status?.PreprocessingMesh(side))) preprocessing.Remove("source_position_input_" + side);
         var request = new System.Text.Json.Nodes.JsonObject { ["action"] = "save", ["path"] = config, ["config"] = document, ["preserved"] = preserved, ["merge"] = true };
         if (project.SettingsRevision != null) request["revision"] = project.SettingsRevision;
         else if (!File.Exists(config)) request["revision"] = null;
@@ -3144,7 +3064,7 @@ public partial class MainWindow : Window
         GeneratedOutputManifest.ResetResult result;
         try
         {
-            var store=OutputsFor(project);result=await Task.Run(()=>store.Reset(boundary));
+            var store = await OutputsForAsync(project); result = await Task.Run(() => store.Reset(boundary));
         }
         catch { result = new GeneratedOutputManifest.ResetResult { Errors = 1 }; }
         finally { outputOperations.Remove(project.Id); }
@@ -3347,39 +3267,13 @@ public partial class MainWindow : Window
         return description.Length == 0 ? "" : "Inputs: " + description;
     }
 
-    sealed class ArtifactInspection
+    void RefreshNumCalcStatus() =>
+        numCalcStatusText.Text = selectedProject == null ? "No project selected" : CurrentStatus(selectedProject)?.NumCalc ?? "NumCalc: Checking results\u2026";
+    void RefreshPipelineStatus()
     {
-        public bool Background { get; init; }
-        public readonly Dictionary<(Guid, Stage), bool> Stages = [];
-        public readonly Dictionary<(string, int), bool> Steps = [];
-        public readonly Dictionary<string, HashSet<int>> DirectRunSteps = new(StringComparer.OrdinalIgnoreCase);
-        readonly Dictionary<string, JsonElement> documents = new(StringComparer.OrdinalIgnoreCase);
-        readonly Dictionary<string, string> digests = new(StringComparer.OrdinalIgnoreCase);
-
-        public JsonElement Document(string path)
-        {
-            if (!documents.TryGetValue(path, out var value))
-            {
-                using var document = JsonDocument.Parse(File.ReadAllText(path));
-                documents[path] = value = document.RootElement.Clone();
-            }
-            return value;
-        }
-
-        public string Digest(string path)
-        {
-            if (!digests.TryGetValue(path, out var value)) digests[path] = value = FileFingerprints.Hash(path);
-            return value;
-        }
-    }
-
-    void RefreshNumCalcStatus(ArtifactInspection? inspection = null) =>
-        numCalcStatusText.Text = selectedProject == null ? "No project selected" : NumCalcStatus(selectedProject, inspection);
-    void RefreshPipelineStatus(ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
         if (selectedProject != null) _ = ReconcileOutputsAsync(selectedProject);
-        if (selectedProject == null) { RefreshNumCalcStatus(inspection); RefreshWorkflow(inspection); return; }
+        if (selectedProject == null) { RefreshNumCalcStatus(); RefreshWorkflow(); return; }
+        var status = CurrentStatus(selectedProject);
         var stages = Stage.GetValues();
         for (var i = 0; i < stages.Length; i++)
         {
@@ -3387,258 +3281,41 @@ public partial class MainWindow : Window
             var skipped = stage == Stage.Inference && !selectedProject.Settings.Inference.UsePredictionsForPreprocessing;
             var running = runs.TryGetValue(selectedProject.Id, out var active) && active.Stage == stage;
             var failed = FailedStages(selectedProject.Id).Contains(stage);
-            var reason = StageUnavailableReason(stage, selectedProject, inspection);
-            var complete = StageIsComplete(stage, selectedProject, inspection);
+            var reason = StageUnavailableReason(stage, selectedProject);
+            var complete = status?.Done(stage) == true;
             stageStatus[i].Text = skipped ? "Skipped" : running ? "Running…" : failed ? "Failed" : complete ? "Done" : reason != null ? "Blocked" : "Ready";
             stageStatus[i].Foreground = new SolidColorBrush(skipped ? ColorHelper.FromArgb(255, 130, 130, 130) : running ? Colors.DarkOrange : failed ? Colors.Firebrick : complete ? Colors.ForestGreen : Colors.Gray);
             ToolTipService.SetToolTip(stageStatus[i], reason ?? $"{stage.Title} is ready.");
         }
         UpdatePlacementButtons();
-        RefreshProjectRows(inspection);
-        RefreshNumCalcStatus(inspection);
-        RefreshMacPresentation(inspection);
-        RefreshWorkflow(inspection);
+        RefreshProjectRows();
+        RefreshNumCalcStatus();
+        RefreshMacPresentation();
+        RefreshWorkflow();
         RefreshAcousticGridStatus();
     }
 
     bool InferenceIsAutomatic(ProjectRecord project) => project.Settings.Inference.UsePredictionsForPreprocessing && !project.Settings.ManualPPM.Enabled;
-    bool PreprocessingBlocked(ProjectRecord project, ArtifactInspection? inspection = null) => InferenceIsAutomatic(project) && !StageIsComplete(Stage.Inference, project, inspection);
-    bool StageCanRun(Stage stage, ProjectRecord? project, ArtifactInspection? inspection = null) => StageUnavailableReason(stage, project, inspection) == null;
+    bool StageCanRun(Stage stage, ProjectRecord? project) => StageUnavailableReason(stage, project) == null;
 
-    string? StageUnavailableReason(Stage stage, ProjectRecord? project, ArtifactInspection? inspection = null)
+    string? StageUnavailableReason(Stage stage, ProjectRecord? project)
     {
-        inspection ??= new ArtifactInspection();
         if (project == null) return "Select a project first.";
         if (scanAlignmentMode && alignmentSessionProject == project.Id) return "Save or cancel scan alignment before running a stage.";
         if (SettingDraftError(project) is string draftError) return draftError;
-        if (ProjectDocument.ValidationError(project, stage.Value, CurrentEarModel(project) ?? "") is string validation) return validation;
         if (projectOperations.Contains(project.Id) || OwnedProcess.HasProjectActivity(project.Id)) return "Wait for the project operation or editor to finish.";
         if (outputOperations.Contains(project.Id)) return "Wait for project outputs to finish updating.";
         if (runs.ContainsKey(project.Id)) return "Wait for the running stage to finish.";
         if (placementProjectId == project.Id) return "Finish microphone placement with Done or Cancel.";
-        if (SofaConflict(project) is string conflict) return conflict;
-        if (!inspection.Background && DispatcherQueue.HasThreadAccess)
-        {
-            _ = CachedStageComplete(stage, project);
-            return statusSnapshots.TryGetValue(project.Id, out var saved) && saved.Revision == StatusRevision(project)
-                ? saved.Reasons.GetValueOrDefault(stage) : "Checking project inputs…";
-        }
-        return StageAvailabilityReason(stage, project, inspection);
-    }
-    string? StageAvailabilityReason(Stage stage, ProjectRecord project, ArtifactInspection inspection)
-    {
-        if (string.IsNullOrWhiteSpace(project.SaveLocation)) return "Choose a save location first.";
-        if (stage == Stage.Postprocessing && project.Settings.Postprocessing?.SpatialUpsampling == true &&
-            (SourceEar(project, "left", inspection) == null || SourceEar(project, "right", inspection) == null))
-            return "Spatial upsampling requires both left and right ears. Disable it for a one-ear export.";
-        if (string.IsNullOrWhiteSpace(project.LeftEar) && string.IsNullOrWhiteSpace(project.RightEar) && !project.Settings.ScanPreparation.Enabled) return "Select at least one input ear.";
-        if (stage == Stage.ScanPreparation)
-        {
-            if (!project.Settings.ScanPreparation.Enabled) return "Enable optional scan preparation first.";
-            if (!File.Exists(project.Settings.ScanPreparation.ScanPath)) return "Choose an existing full-head scan.";
-            if (!project.Settings.ScanPreparation.PrepareLeft && !project.Settings.ScanPreparation.PrepareRight) return "Select an ear to prepare.";
-            return null;
-        }
-        if (!project.Settings.ScanPreparation.Enabled && ((!string.IsNullOrWhiteSpace(project.LeftEar) && !File.Exists(project.LeftEar)) || (!string.IsNullOrWhiteSpace(project.RightEar) && !File.Exists(project.RightEar)))) return "An input ear file is missing. Select it again.";
-        if (project.Settings.ScanPreparation.Enabled && !ScanPreparationOutputsCurrent(project, inspection)) return "Run Ear preparation & modelling first.";
-        if (project.Settings.ScanPreparation.Enabled && project.Settings.ScanPreparation.RequireManualReview && new[] { "left", "right" }.Any(side => SourceEar(project, side, inspection) != null && !EarReviewIsCurrent(project, side, inspection))) return "Review the prepared ears before continuing.";
-        foreach (var side in WorkflowSides(project)) {
-            var reviewed = project.Settings.ScanPreparation.EarEdit(side);
-            if (reviewed != null && !EarReviewIsCurrent(project, side, inspection)) return $"The {side} ear edit is outdated. Edit again or use the original in Ear preparation & modelling.";
-            if (project.Settings.ManualPPM.Enabled && !FitIsCurrent(project, side)) return $"Fit the {side} ear: manual mode requires a current saved fit for every included ear.";
-        }
-        if (stage == Stage.Inference)
-        {
-            if (!InferenceIsAutomatic(project)) return "Enable Use Mesh2PPM and select at least one input ear.";
-            return File.Exists(project.Settings.Inference.ModelConfig) && File.Exists(project.Settings.Inference.ModelCheckpoint) ? null : "The selected inference model is missing.";
-        }
-        if (stage == Stage.Preprocessing)
-        {
-            if (PreprocessingBlocked(project, inspection)) return "Run Ear preparation & modelling first.";
-            if (!File.Exists(environment.MeshGradingExecutable)) return "The mesh-grading executable is unavailable. Check Tools in App settings.";
-            var bin = Path.GetDirectoryName(environment.MeshGradingExecutable)!;
-            if (SamePath(environment.MeshGradingExecutable, DefaultEnvironment().MeshGradingExecutable) &&
-                MeshGradingLibraries.Any(name => !File.Exists(Path.Combine(bin, name))))
-                return "The mesh-grading runtime is incomplete. Check Tools in App settings.";
-            return HasMesh2Input(environment.EffectiveMesh2HrtfPath) ? null : "The Mesh2HRTF export tools are unavailable. Check Tools in App settings.";
-        }
-        if (stage == Stage.Numcalc) return !StageIsComplete(Stage.Preprocessing, project, inspection) ? "Run Simulation setup first." : File.Exists(environment.NumCalcExecutable) ? null : "The NumCalc executable is unavailable. Check Tools in App settings.";
-        if (stage == Stage.Postprocessing && !StageIsComplete(Stage.Preprocessing, project, inspection)) return "Run Simulation setup first.";
-        return stage == Stage.Postprocessing && StageIsComplete(Stage.Numcalc, project, inspection) ? null : "Run Calculation first.";
+        var snapshot = CurrentSnapshot(project);
+        if (snapshot?.Status is { } status) return status.BlockedReason(stage);
+        return snapshot?.Error is string error ? "Could not check inputs: " + error : "Checking project inputs\u2026";
     }
 
     Stage[] AutomaticStages(ProjectRecord project) => [
         .. (project.Settings.ScanPreparation.Enabled ? new[] { Stage.ScanPreparation } : Array.Empty<Stage>()),
         .. (InferenceIsAutomatic(project) ? new[] { Stage.Inference } : Array.Empty<Stage>()),
         Stage.Preprocessing, Stage.Numcalc, Stage.Postprocessing];
-    bool StageIsComplete(Stage stage, ProjectRecord project, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        if (!inspection.Background && DispatcherQueue.HasThreadAccess) return CachedStageComplete(stage, project);
-        var key = (project.Id, stage);
-        if (!inspection.Stages.TryGetValue(key, out var complete))
-            inspection.Stages[key] = complete = InspectStage(stage, project, inspection);
-        return complete;
-    }
-
-    bool InspectStage(Stage stage, ProjectRecord project, ArtifactInspection inspection)
-    {
-        var output = project.SaveLocation;
-        if (stage == Stage.Inference)
-        {
-            if (!project.Settings.Inference.UsePredictionsForPreprocessing) return true;
-            if (!InferenceIsAutomatic(project)) return false;
-            if (project.Settings.ScanPreparation.Enabled && !ScanReviewStageReceiptCurrent(project, "inference", inspection)) return false;
-            var leftDone = SourceEar(project,"left",inspection) == null || PredictionMesh(project, "left") != null;
-            var rightDone = SourceEar(project,"right",inspection) == null || PredictionMesh(project, "right") != null;
-            return leftDone && rightDone && StageReceiptIsCurrent("inference", project);
-        }
-        if (stage == Stage.ScanPreparation)
-        {
-            if (!project.Settings.ScanPreparation.Enabled || string.IsNullOrWhiteSpace(output)) return false;
-            var prepared = Path.Combine(output, "Prepared");
-            var leftReady = project.Settings.ScanPreparation.PrepareLeft && File.Exists(Path.Combine(prepared, "Left.stl"));
-            var rightReady = project.Settings.ScanPreparation.PrepareRight && File.Exists(Path.Combine(prepared, "Right.stl"));
-            return ScanPreparationOutputsCurrent(project, inspection) && (leftReady || rightReady);
-        }
-        if (string.IsNullOrWhiteSpace(output) || (string.IsNullOrWhiteSpace(project.LeftEar) && string.IsNullOrWhiteSpace(project.RightEar) && !project.Settings.ScanPreparation.Enabled)) return false;
-        if (stage == Stage.Preprocessing)
-        {
-            if(project.Settings.ScanPreparation.Enabled&&!ScanReviewStageReceiptCurrent(project,"preprocessing",inspection))return false;
-            return PreprocessingFilesPresent(project) && StageReceiptIsCurrent("preprocessing", project);
-
-        }
-        if (stage == Stage.Numcalc) return StageIsComplete(Stage.Preprocessing, project, inspection) && NumCalcIsComplete(project, inspection);
-        return stage == Stage.Postprocessing && StageIsComplete(Stage.Numcalc, project, inspection) && PostprocessingIsCurrent(project);
-    }
-
-    bool ScanPreparationOutputsCurrent(ProjectRecord project, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        try
-        {
-            var scan=project.Settings.ScanPreparation;
-            var report=inspection.Document(Path.Combine(project.SaveLocation,"Prepared","mesh_preparation.json"));
-            if(report.GetProperty("status").GetString()!="completed"||report.GetProperty("signature").GetProperty("source_sha256").GetString()!=inspection.Digest(scan.ScanPath))return false;
-            var recorded=System.Text.Json.Nodes.JsonNode.Parse(report.GetProperty("signature").GetProperty("settings").GetRawText())!.AsObject();
-            var expected=ProjectDocument.Build(project,environment)["scan_preparation"]!.AsObject();
-            foreach(var key in new[]{"require_manual_review","reviewed_left","reviewed_right","scan_path","original_scan_path","prepare_left","prepare_right"}) {recorded.Remove(key);expected.Remove(key);}
-            if(!expected.ContainsKey("crop_polygon_xz"))recorded.Remove("crop_polygon_xz");
-            if(!ProjectDocument.SameJson(recorded,expected))return false;
-            foreach(var side in new[]{"left","right"})
-                if(side=="left"?scan.PrepareLeft:scan.PrepareRight)
-                    if(report.GetProperty("ears").GetProperty(side).GetProperty("sha256").GetString()!=inspection.Digest(Path.Combine(project.SaveLocation,"Prepared",side=="left"?"Left.stl":"Right.stl")))return false;
-            return true;
-        }
-        catch{return false;}
-    }
-
-    string NextStageSummary(ProjectRecord project, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        if (runs.TryGetValue(project.Id, out var active)) return active.Stage.Title + ": Running";
-        var next = AutomaticStages(project).FirstOrDefault(x => !StageIsComplete(x, project, inspection));
-        return next == null ? "Complete" : next.Title + (StageCanRun(next, project, inspection) ? ": Ready" : ": Blocked");
-    }
-    string NumCalcStatus(ProjectRecord project, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        if (!inspection.Background && DispatcherQueue.HasThreadAccess)
-            return statusSnapshots.TryGetValue(project.Id, out var saved) && saved.Revision == StatusRevision(project) ? saved.NumCalc : "NumCalc: checking results…";
-        var sides = project.Settings.ScanPreparation.Enabled
-            ? new[] { project.Settings.ScanPreparation.PrepareLeft, project.Settings.ScanPreparation.PrepareRight }
-            : new[] { !string.IsNullOrWhiteSpace(project.LeftEar), !string.IsNullOrWhiteSpace(project.RightEar) };
-        return "NumCalc: " + string.Join(" · ", sides.Select((selected, i) => !selected ? "" : (i == 0 ? "Left" : "Right") + " " + NumCalcCompleted(project, i == 0 ? "Left" : "Right", inspection) + "/" + NumCalcTotal(project, i == 0 ? "Left" : "Right", inspection)).Where(x => x.Length > 0));
-    }
-    int NumCalcCompleted(ProjectRecord project, string side, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        var source = Path.Combine(project.SaveLocation, "Projects", side, "NumCalc", "source_1");
-        var output = Path.Combine(source, "be.out");
-        if (!Directory.Exists(output)) return 0;
-        return Directory.GetDirectories(output, "be.*")
-            .Select(path => int.TryParse(Path.GetFileName(path).AsSpan(3), out var step) && FrequencyStepComplete(source, step, inspection) ? 1 : 0)
-            .Sum();
-    }
-    int NumCalcTotal(ProjectRecord project, string side, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        try
-        {
-            var document = inspection.Document(Path.Combine(project.SaveLocation, "Projects", side, "parameters.json"));
-            return document.TryGetProperty("numFrequencies", out var value) ? value.GetInt32() : 0;
-        }
-        catch { return 0; }
-    }
-    bool NumCalcIsComplete(ProjectRecord project, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        if (string.IsNullOrWhiteSpace(project.SaveLocation)) return false;
-        var sides = project.Settings.ScanPreparation.Enabled
-            ? new[] { ("Left", project.Settings.ScanPreparation.PrepareLeft), ("Right", project.Settings.ScanPreparation.PrepareRight) }
-            : new[] { ("Left", !string.IsNullOrWhiteSpace(project.LeftEar)), ("Right", !string.IsNullOrWhiteSpace(project.RightEar)) };
-        var selected = sides.Where(x => x.Item2).ToArray();
-        if (selected.Length == 0) return false;
-        return selected.All(x => NumCalcSideIsComplete(project, x.Item1, inspection));
-    }
-
-    bool NumCalcSideIsComplete(ProjectRecord project, string side, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        var sideRoot = Path.Combine(project.SaveLocation, "Projects", side);
-        if (ContainsOutput2HRTF(Path.Combine(sideRoot, "Output2HRTF"))) return true;
-        var total = NumCalcTotal(project, side, inspection);
-        if (total <= 0) return false;
-        var sources = Directory.Exists(Path.Combine(sideRoot, "NumCalc"))
-            ? Directory.GetDirectories(Path.Combine(sideRoot, "NumCalc"), "source_*")
-            : Array.Empty<string>();
-        return sources.Length > 0 && sources.All(source => Enumerable.Range(1, total).All(step => FrequencyStepComplete(source, step, inspection)));
-    }
-
-    bool FrequencyStepComplete(string source, int step, ArtifactInspection? inspection = null)
-    {
-        inspection ??= new ArtifactInspection();
-        var key = (source, step);
-        if (!inspection.Steps.TryGetValue(key, out var complete))
-            inspection.Steps[key] = complete = InspectFrequencyStep(source, step, inspection);
-        return complete;
-    }
-
-    bool InspectFrequencyStep(string source, int step, ArtifactInspection inspection)
-    {
-        var output = Path.Combine(source, "be.out", $"be.{step}");
-        var required = new[] { "pBoundary", "pEvalGrid", "vBoundary", "vEvalGrid" };
-        var log = Path.Combine(source, $"NC{step}-{step}_log.txt");
-        try
-        {
-            if (!Directory.Exists(output) || required.Any(name => !File.Exists(Path.Combine(output, name)) || new FileInfo(Path.Combine(output, name)).Length == 0)) return false;
-            if (File.Exists(log) && File.ReadAllText(log).Contains("---------- NumCalc ended:", StringComparison.Ordinal)) return true;
-            if (!inspection.DirectRunSteps.TryGetValue(source, out var steps))
-            {
-                steps = [];
-                var directLog = Path.Combine(source, "NC.out");
-                if (File.Exists(directLog))
-                {
-                    var text = File.ReadAllText(directLog);
-                    if (Regex.IsMatch(text, @"(?m)^End time:\s*\S"))
-                    {
-                        var headers = Regex.Matches(text, @"(?m)^Step\s+(\d+),\s+Frequency\s*=");
-                        for (var index = 0; index < headers.Count; index++)
-                        {
-                            var start = headers[index].Index + headers[index].Length;
-                            var end = index + 1 < headers.Count ? headers[index + 1].Index : text.Length;
-                            if (text.IndexOf("Time Statistic For The Current Step", start, end - start, StringComparison.Ordinal) >= 0
-                                && int.TryParse(headers[index].Groups[1].Value, out var completedStep)) steps.Add(completedStep);
-                        }
-                    }
-                }
-                inspection.DirectRunSteps[source] = steps;
-            }
-            return steps.Contains(step);
-        }
-        catch { return false; }
-    }
-    bool ContainsOutput2HRTF(string folder) => Directory.Exists(folder) && Directory.GetFiles(folder, "*.sofa").Any();
     bool IsMesh(string path) => new[] { ".stl", ".ply" }.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
     HashSet<Stage> FailedStages(Guid id) { if (!failedStages.TryGetValue(id, out var set)) failedStages[id] = set = []; return set; }
 
@@ -3990,28 +3667,7 @@ public partial class MainWindow : Window
     }
     ProjectRecord Clone(ProjectRecord project) => JsonSerializer.Deserialize<ProjectRecord>(JsonSerializer.Serialize(project, jsonOptions), jsonOptions) ?? project;
 
-    string? PreprocessingMesh(ProjectRecord project, string side)
-    {
-        if (project.Settings.ManualPPM.Enabled)
-            return FitIsCurrent(project, side) ? project.Settings.ManualPPM.For(side)?.Mesh : null;
-        return InferenceIsAutomatic(project) ? PredictionMesh(project, side) : SourceEar(project, side);
-    }
-
-    string? PredictionMesh(ProjectRecord project, string side)
-    {
-        var raw = SourceEar(project, side);
-        if (string.IsNullOrWhiteSpace(raw) || string.IsNullOrWhiteSpace(project.SaveLocation)) return null;
-        var folder = Path.Combine(project.SaveLocation, side == "left" ? project.Settings.Inference.PredictionLeftFolder : project.Settings.Inference.PredictionRightFolder);
-        if (!Directory.Exists(folder)) return null;
-        var stem = Path.GetFileNameWithoutExtension(raw);
-        foreach (var name in new[] { $"Prediction_{stem}.stl", $"{stem}.stl" })
-        {
-            var path = Path.Combine(folder, name);
-            if (File.Exists(path)) return path;
-        }
-        var candidates = Directory.EnumerateFiles(folder).Where(x => Path.GetExtension(x).Equals(".stl", StringComparison.OrdinalIgnoreCase)).ToArray();
-        return candidates.Length == 1 && Path.GetFileName(candidates[0]).StartsWith("Prediction_", StringComparison.OrdinalIgnoreCase) ? candidates[0] : null;
-    }
+    string? PreprocessingMesh(ProjectRecord project, string side) => CurrentStatus(project)?.PreprocessingMesh(side);
 
     static bool SamePath(string? left, string? right) => !string.IsNullOrWhiteSpace(left) && !string.IsNullOrWhiteSpace(right) &&
         string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase);

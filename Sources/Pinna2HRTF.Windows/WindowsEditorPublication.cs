@@ -6,7 +6,7 @@ public partial class MainWindow
         Dictionary<string, DateTime>? timestamps = null, Dictionary<string, string>? expectedInputs = null)
     {
         EnsureProjectRoot(project);
-        _ = OutputsFor(project);
+        _ = await OutputsForAsync(project);
         var workspace = Directory.CreateTempSubdirectory("pinna-editor-");
         try
         {

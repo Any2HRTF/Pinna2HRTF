@@ -131,7 +131,7 @@ public partial class MainWindow
         if (SelectedTorsoMode != "acoustic" || selectedProject is not { } project || acousticStatusPending) return;
         JsonObject config;
         try { config = ProjectDocument.Build(project, currentEnvironment); } catch { return; }
-        var key = project.Id + "|" + config.ToJsonString() + "|" + StageIsComplete(Stage.Preprocessing, project);
+        var key = project.Id + "|" + config.ToJsonString() + "|" + (CurrentStatus(project)?.Done(Stage.Preprocessing) == true);
         if (key == acousticStatusKey) return;
         acousticStatusPending = true;
         try {

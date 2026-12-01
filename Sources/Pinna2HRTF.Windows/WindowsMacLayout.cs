@@ -129,7 +129,7 @@ public partial class MainWindow
         RefreshMacPresentation();
     }
 
-    void RefreshMacPresentation(ArtifactInspection? inspection = null)
+    void RefreshMacPresentation()
     {
         if (macProjectTitle != null) macProjectTitle.Text = selectedProject?.Name ?? "Pinna2HRTF";
         if (macLogToggle != null) macLogToggle.IsChecked = !logCollapsed;

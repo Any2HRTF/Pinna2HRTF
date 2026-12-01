@@ -322,17 +322,18 @@ public partial class MainWindow
         StartWorkflowSequence(project, stages);
     }
 
-    void RefreshWorkflowCommands(ArtifactInspection? inspection = null)
+    void RefreshWorkflowCommands()
     {
         var project = selectedProject;
+        var status = project == null ? null : CurrentStatus(project);
         var sequencePending = project != null && queuedStages.ContainsKey(project.Id);
         bool CanRunStep(int step) => !sequencePending && project != null && WorkflowStepStages(project, step).FirstOrDefault() is { } stage &&
-            StageCanRun(stage, project, inspection);
+            StageCanRun(stage, project);
         for (var step = 1; step < workflowRunItems.Length; step++)
             if (workflowRunItems[step] is { } item) item.IsEnabled = CanRunStep(step);
         if (workflowRerunItem != null) workflowRerunItem.IsEnabled = CanRunStep(workflowStep);
-        var next = project == null ? null : AutomaticStages(project).FirstOrDefault(stage => !StageIsComplete(stage, project, inspection));
-        foreach (var item in workflowRunAllItems) item.IsEnabled = !sequencePending && next != null && StageCanRun(next, project, inspection);
+        var next = project == null ? null : AutomaticStages(project).FirstOrDefault(stage => status?.Done(stage) != true);
+        foreach (var item in workflowRunAllItems) item.IsEnabled = !sequencePending && next != null && StageCanRun(next, project);
         foreach (var item in workflowResetItems) item.IsEnabled = !sequencePending && project != null && !ProjectBusy(project.Id);
         if (workflowStopItem != null) workflowStopItem.IsEnabled = project != null && (runs.ContainsKey(project.Id) || queuedStages.ContainsKey(project.Id));
     }
@@ -344,13 +345,7 @@ public partial class MainWindow
         if (logViewItem != null) logViewItem.IsChecked = !logCollapsed;
     }
 
-    string? EffectiveSofaPath()
-    {
-        if (selectedProject is not { } project || string.IsNullOrWhiteSpace(project.SaveLocation)) return null;
-        try { return SofaDirectory(project); }
-        catch (ArgumentException) { return null; }
-        catch (NotSupportedException) { return null; }
-    }
+    string? EffectiveSofaPath() => selectedProject is { } project ? CurrentStatus(project)?.OutputFolder : null;
 
     void SelectWorkflowStep(int step)
     {
@@ -367,21 +362,22 @@ public partial class MainWindow
         if (!p.Settings.ScanPreparation.Enabled && WorkflowSides(p).Any(side => !File.Exists(side == "left" ? p.LeftEar : p.RightEar))) return "Locate missing ear mesh";
         return null;
     }
-    WorkflowAction NextWorkflowAction(ArtifactInspection? inspection = null)
+    WorkflowAction NextWorkflowAction()
     {
         if (selectedProject is not { } p) return new("Create or select a project", 0, Enabled: false);
+        var status = CurrentStatus(p);
         if (runs.ContainsKey(p.Id) || queuedStages.ContainsKey(p.Id)) return new("Stop", workflowStep);
         if (placementSide != null) return new("Finish microphone placement", SimulationPage);
         if (scanAlignmentMode) return new("Save alignment", PreparationPage, Enabled: applyScanAlignmentButton.IsEnabled);
         if (WorkflowInputIssue(p) is string input) return new(input, string.IsNullOrWhiteSpace(p.SaveLocation) ? SetupPage : PreparationPage);
-        if (p.Settings.ScanPreparation.Enabled && !StageIsComplete(Stage.ScanPreparation, p, inspection)) return new("Run " + WorkflowStageTitle(Stage.ScanPreparation), PreparationPage, Stage.ScanPreparation);
-        if (WorkflowSides(p).Any(side => p.Settings.ScanPreparation.EarEdit(side) != null && !EarReviewIsCurrent(p, side, inspection))) return new("Review outdated ear edit", PreparationPage);
+        if (p.Settings.ScanPreparation.Enabled && status?.Done(Stage.ScanPreparation) != true) return new("Run " + WorkflowStageTitle(Stage.ScanPreparation), PreparationPage, Stage.ScanPreparation);
+        if (WorkflowSides(p).Any(side => p.Settings.ScanPreparation.EarEdit(side) != null && status?.EarEditCurrent(side) != true)) return new("Review outdated ear edit", PreparationPage);
         if (p.Settings.ScanPreparation.Enabled && p.Settings.ScanPreparation.RequireManualReview &&
-            WorkflowSides(p).FirstOrDefault(side => !EarReviewIsCurrent(p, side, inspection)) is string reviewSide)
+            WorkflowSides(p).FirstOrDefault(side => status?.EarEditCurrent(side) != true) is string reviewSide)
             return new($"Review {reviewSide} ear", PreparationPage);
         if (CurrentEarModel(p) == null) return new("Choose one ear modelling method", EarModelPage);
-        if (p.Settings.ManualPPM.Enabled && WorkflowSides(p).FirstOrDefault(side => !FitIsCurrent(p, side)) is string missing) return new($"Fit {missing} ear", EarModelPage, Fit: missing);
-        var next = AutomaticStages(p).FirstOrDefault(stage => !StageIsComplete(stage, p, inspection));
+        if (p.Settings.ManualPPM.Enabled && WorkflowSides(p).FirstOrDefault(side => status?.FitCurrent(side) != true) is string missing) return new($"Fit {missing} ear", EarModelPage, Fit: missing);
+        var next = AutomaticStages(p).FirstOrDefault(stage => status?.Done(stage) != true);
         if (next == null) return new("Open results", ResultsPage);
         return new("Run " + WorkflowStageTitle(next), StagePage(next), next);
     }
@@ -403,18 +399,20 @@ public partial class MainWindow
             return;
         }
         if (action.Step == ResultsPage && action.Stage == null && selectedProject is { } resultProject) {
-            var folder = SofaDirectory(resultProject);
+            var folder = CurrentStatus(resultProject)?.OutputFolder;
             if (Directory.Exists(folder)) OpenExternal(folder);
             return;
         }
         if (action.Fit != null) _ = TryOpenPPMFittingAsync(action.Fit);
         else if (action.Stage is { } stage && selectedProject is { } target) StartWorkflowSequence(target, [stage]);
     }
-    void RefreshWorkflow(ArtifactInspection? inspection = null)
+    void RefreshWorkflow()
     {
         updatingWorkflow = true;
         try {
             var p = selectedProject; var scan = p?.Settings.ScanPreparation.Enabled == true; var busy = p == null || ProjectBusy(p.Id);
+            var status = p == null ? null : CurrentStatus(p);
+            var scanPrepared = !scan || status?.Done(Stage.ScanPreparation) == true;
             workflowSource.SelectedIndex = scan ? 0 : 1;
             workflowMethod.SelectedIndex = (p == null ? null : CurrentEarModel(p)) switch {
                 "mesh2ppm" => 0, "manual" => 1, "none" => 2, _ => -1
@@ -428,31 +426,31 @@ public partial class MainWindow
             var sides = p == null ? [] : WorkflowSides(p).ToArray();
             foreach (var row in workflowEarRows) {
                 row.Row.Visibility = sides.Contains(row.Side) ? Visibility.Visible : Visibility.Collapsed;
-                var ready = p != null && (!scan || StageIsComplete(Stage.ScanPreparation, p, inspection)) && SourceEar(p, row.Side, inspection) != null;
+                var ready = p != null && scanPrepared && status?.SourceEar(row.Side) != null;
                 row.Inspect.IsEnabled = row.Edit.IsEnabled = ready && !busy;
                 var saved = p != null && p.Settings.ScanPreparation.EarEdit(row.Side) != null;
                 row.Original.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
-                row.Status.Text = saved ? EarReviewIsCurrent(p!, row.Side, inspection) ? "Saved edit in use" : "Saved edit outdated" : ready ? "Ready - editing optional" : "Prepare or choose an ear first";
-                row.Edit.IsEnabled = !busy && p != null && (!scan || StageIsComplete(Stage.ScanPreparation, p, inspection));
+                row.Status.Text = saved ? status?.EarEditCurrent(row.Side) == true ? "Saved edit in use" : "Saved edit outdated" : ready ? "Ready - editing optional" : "Prepare or choose an ear first";
+                row.Edit.IsEnabled = !busy && p != null && scanPrepared;
             }
             foreach (var row in workflowFitRows) {
                 row.Row.Visibility = sides.Contains(row.Side) ? Visibility.Visible : Visibility.Collapsed;
-                row.Status.Text = p != null && FitIsCurrent(p, row.Side) ? "Current fit saved" : "Current fit required";
-                row.Fit.IsEnabled = !busy && p != null && SourceEar(p, row.Side, inspection) != null;
+                row.Status.Text = status?.FitCurrent(row.Side) == true ? "Current fit saved" : "Current fit required";
+                row.Fit.IsEnabled = !busy && status?.Fittable(row.Side) == true;
             }
             workflowStates[SetupPage].Text = p != null && !string.IsNullOrWhiteSpace(p.SaveLocation) ? "Complete" : "Needs input";
             for (var i = 0; i < 5; i++) {
                 var stage = Stage.GetValues()[i];
                 if (i >= 2) workflowStates[StagePages[i]].Text = p == null ? "Needs input" : stageStatus[i].Text;
-                workflowReasons[i].Text = p == null ? "Select a project" : StageUnavailableReason(stage, p, inspection) ?? "";
+                workflowReasons[i].Text = p == null ? "Select a project" : StageUnavailableReason(stage, p) ?? "";
                 workflowReasons[i].Visibility = workflowReasons[i].Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             }
             var inputReady = p != null && WorkflowInputIssue(p) == null;
-            var prepared = inputReady && (!scan || StageIsComplete(Stage.ScanPreparation, p!, inspection));
+            var prepared = inputReady && scanPrepared;
             workflowStates[PreparationPage].Text = !inputReady ? "Needs input" : scan ? stageStatus[0].Text : "Complete";
             workflowStates[EarModelPage].Text = !prepared ? "Awaiting preparation" : workflowMethod.SelectedIndex switch {
                 -1 => "Choose method",
-                1 => sides.Length > 0 && sides.All(side => FitIsCurrent(p!, side)) ? "Complete" : "Needs fit",
+                1 => sides.Length > 0 && sides.All(side => status?.FitCurrent(side) == true) ? "Complete" : "Needs fit",
                 0 => stageStatus[1].Text,
                 _ => "Complete"
             };
@@ -467,8 +465,7 @@ public partial class MainWindow
                 var label = workflowStates[index].Text;
                 if (label == "Blocked") label = index == 0 ? "Needs input" : "Waiting";
                 if (label == "Done") label = "Complete";
-                if (p != null && index >= CalculationPage && label is "Waiting" or "Ready" && statusSnapshots.TryGetValue(p.Id, out var snapshot) &&
-                    snapshot.Revision == StatusRevision(p) && snapshot.Outdated.Contains(Stage.GetValues()[index - 3])) label = "Needs rerun";
+                if (index >= SimulationPage && label is "Waiting" or "Ready" && status?.PreprocessingNeedsRerun == true) label = "Needs rerun";
                 var symbol = label switch { "Complete" => "\u2713", "Failed" or "Needs rerun" => "!", "Not needed" or "Optional" => "\u2013",
                     "Ready" => "\u25B7", "Running\u2026" => "\u25B6", _ => "\u25CB" };
                 workflowStates[index].Text = $"{symbol}  {label}";
@@ -478,8 +475,8 @@ public partial class MainWindow
                 foreach (var key in new[] { "ListBoxItemBackgroundSelected", "ListBoxItemBackgroundSelectedPointerOver", "ListBoxItemBackgroundSelectedPressed" }) item.Resources[key] = selected;
                 AutomationProperties.SetName((ListBoxItem)workflowNavigation.Items[index], $"{WorkflowTitles[index]}, {label}");
             }
-            var next = NextWorkflowAction(inspection);
-            var reason = next.Stage != null && p != null ? StageUnavailableReason(next.Stage, p, inspection) : null;
+            var next = NextWorkflowAction();
+            var reason = next.Stage != null && p != null ? StageUnavailableReason(next.Stage, p) : null;
             var stoppable = p != null && (runs.ContainsKey(p.Id) || queuedStages.ContainsKey(p.Id));
             runAllButton.Content = reason == null ? next.Title : "Review " + WorkflowTitles[next.Step].ToLowerInvariant(); runAllButton.IsEnabled = next.Enabled && (!busy || stoppable || scanAlignmentMode);
             var retry = p != null && next.Stage != null && FailedStages(p.Id).Contains(next.Stage);
@@ -496,7 +493,7 @@ public partial class MainWindow
             if (retry && reason == null) pipelineHintText.Text = next.Stage!.Title + " failed. Review its inputs before retrying.";
             pipelineHintText.Visibility = Visibility.Visible;
             refreshSofaPath?.Invoke();
-            RefreshWorkflowCommands(inspection);
+            RefreshWorkflowCommands();
         } finally { updatingWorkflow = false; }
     }
 
