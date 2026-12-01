@@ -157,8 +157,8 @@ public partial class MainWindow
     void AcousticDefaultsPanel(StackPanel panel, AcousticTorsoPreferences settings)
     {
         NumberRow(panel, "Reflection gain", "acoustic_torso.gain", () => settings.Gain, value => settings.Gain = value);
-        SwitchRow(panel, "Apply torso shadow", settings.ApplyShadow, value => settings.ApplyShadow = value);
-        SwitchRow(panel, "Normalize reflection mix", settings.NormalizeReflectionMix, value => settings.NormalizeReflectionMix = value);
+        SwitchRow(panel, "Apply torso shadow", settings.ApplyShadow, value => settings.ApplyShadow = value, helpId: "acoustic_torso.apply_shadow");
+        SwitchRow(panel, "Normalize reflection mix", settings.NormalizeReflectionMix, value => settings.NormalizeReflectionMix = value, helpId: "acoustic_torso.normalize_reflection_mix");
         var distance = new StackPanel { Visibility = settings.DelayModel == "reijniers" ? Visibility.Visible : Visibility.Collapsed };
         NumberRow(distance, "Model source distance (m)", "acoustic_torso.model_source_distance_m", () => settings.ModelSourceDistanceM, value => settings.ModelSourceDistanceM = value);
         ChoiceRow(panel, "Delay model", ["Algazi", "Reijniers"], settings.DelayModel == "reijniers" ? 1 : 0, index => {
