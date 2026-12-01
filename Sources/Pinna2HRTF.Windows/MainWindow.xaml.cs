@@ -2867,8 +2867,8 @@ public partial class MainWindow : Window
             if (!SequenceIsCurrent()) return;
             var executable = BundledPythonExecutable() ?? Path.Combine(packageRoot, ".venv", "Scripts", "python.exe");
             var info = stage == Stage.Numcalc
-                ? GeometryProcess("-m", "HRTFCalculation", stage.Value, "--config", config, "--numcalc-mode", "local")
-                : GeometryProcess("-m", "HRTFCalculation", stage.Value, "--config", config);
+                ? GeometryProcess("-m", "HRTFCalculation", stage.Command, "--config", config, "--numcalc-mode", "local")
+                : GeometryProcess("-m", "HRTFCalculation", stage.Command, "--config", config);
             info.Environment["PINNA2HRTF_OUTPUT_TOKEN"] = outputStore.Token;
             info.Environment["PINNA2HRTF_PROTECTED_INPUTS"] = JsonSerializer.Serialize(projects.SelectMany(p => ProtectedInputs(p, project.Id)));
             var runId = Guid.NewGuid();
@@ -4258,13 +4258,14 @@ record Artifact(string Title, string Path, string? Side = null, bool IsHeadPrevi
     public bool IsText => new[] { ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".out" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
 }
 
-record Stage(string Value, string Title)
+// Value is the internal stage id (receipts, logs); Command is the CLI command named after the workflow step.
+record Stage(string Value, string Title, string Command)
 {
-    public static readonly Stage ScanPreparation = new("scan-preparation", "Scan Preparation");
-    public static readonly Stage Inference = new("inference", "Mesh2PPM Inference");
-    public static readonly Stage Preprocessing = new("preprocessing", "Preprocessing");
-    public static readonly Stage Numcalc = new("numcalc", "NumCalc");
-    public static readonly Stage Postprocessing = new("postprocessing", "Postprocess");
+    public static readonly Stage ScanPreparation = new("scan-preparation", "Scan Preparation", "preparation");
+    public static readonly Stage Inference = new("inference", "Mesh2PPM Inference", "ear-model");
+    public static readonly Stage Preprocessing = new("preprocessing", "Preprocessing", "simulation-setup");
+    public static readonly Stage Numcalc = new("numcalc", "NumCalc", "calculation");
+    public static readonly Stage Postprocessing = new("postprocessing", "Postprocess", "sofa-export");
     public static Stage[] GetValues() => [ScanPreparation, Inference, Preprocessing, Numcalc, Postprocessing];
 }
 

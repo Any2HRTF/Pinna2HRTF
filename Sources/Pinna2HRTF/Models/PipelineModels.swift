@@ -9,6 +9,17 @@ enum Stage: String, CaseIterable, Identifiable, Codable {
 
     var id: String { rawValue }
 
+    /// The CLI command for this stage, named after its workflow step.
+    var command: String {
+        switch self {
+        case .scanPreparation: "preparation"
+        case .inference: "ear-model"
+        case .preprocessing: "simulation-setup"
+        case .numcalc: "calculation"
+        case .postprocessing: "sofa-export"
+        }
+    }
+
     var title: String {
         switch self {
         case .scanPreparation: "Scan preparation"

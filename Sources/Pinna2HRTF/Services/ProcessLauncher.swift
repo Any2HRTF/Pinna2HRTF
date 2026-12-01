@@ -39,7 +39,7 @@ final class ProcessLauncher: @unchecked Sendable {
         let python = environment.pythonExecutable.map { URL(fileURLWithPath: $0) }
         switch command {
         case .pipelineStage(let stage, let config):
-            let stageArguments = [stage.rawValue, "--config", config.path] + (stage == .numcalc ? ["--numcalc-mode", "local"] : [])
+            let stageArguments = [stage.command, "--config", config.path] + (stage == .numcalc ? ["--numcalc-mode", "local"] : [])
             if let python { return (python, ["-m", "HRTFCalculation"] + stageArguments) }
             if Defaults.isPackagedApp {
                 return (runtimePythonURL, ["-m", "HRTFCalculation"] + stageArguments)

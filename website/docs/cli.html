@@ -56,20 +56,20 @@ bash Scripts/prepare_external_tools.sh</code></pre>
       <p>The setup scripts download and build native dependencies. macOS requires Xcode Command Line Tools. Linux requires a C/C++ toolchain, Make, and the system libraries needed by Blender <code>bpy</code>. The Windows script installs MSYS2 if it is not already available.</p>
       <p>For help, run <code>uv run Pinna2HRTF --help</code> or add <code>--help</code> to a subcommand.</p>
 
-      <h2 id="available-stages">Available stages</h2>
+      <h2 id="available-stages">Workflow steps</h2>
+      <p>The commands follow the workflow steps in the desktop apps. Head model and Torso model have no command of their own: their settings are applied by <code>simulation-setup</code>.</p>
       <div class="table-wrap">
       <table>
       <thead>
         <tr><th>Command</th><th>Purpose</th><th>Typical inputs / outputs</th></tr>
       </thead>
       <tbody>
-        <tr><td><code>scan-preparation</code></td><td>Extract and validate selected ears from a full-head scan.</td><td>Scan path and crop rotation; creates <code>Prepared/</code> ear meshes and report.</td></tr>
-        <tr><td><code>inference</code></td><td>Optionally run Mesh2PPM to predict ear geometry.</td><td>Ear STL meshes; writes predictions under <code>Intermediates/</code>.</td></tr>
-        <tr><td><code>preprocessing</code></td><td>Build the Mesh2HRTF simulation project.</td><td>One or two ear meshes; creates <code>Projects/</code>.</td></tr>
-        <tr><td><code>numcalc</code></td><td>Solve the acoustic simulation locally or through Slurm.</td><td>Prepared simulation project and NumCalc runtime.</td></tr>
-        <tr><td><code>sofa</code></td><td>Export HRTF and HRIR data from a Mesh2HRTF simulation project to SOFA files.</td><td>One or two completed simulation projects and an output directory.</td></tr>
-        <tr><td><code>postprocessing</code></td><td>Export SOFA files and optionally normalize, resample, or spatially upsample them.</td><td>YAML configuration and completed simulation projects; writes SOFA files to the output directory.</td></tr>
-        <tr><td><code>run-config</code></td><td>Run configured stages in sequence or create a YAML template.</td><td>Configuration file; stages selected with <code>--stage</code>.</td></tr>
+        <tr><td><code>preparation</code></td><td>Extract and validate selected ears from a full-head scan.</td><td>Scan path and crop rotation; creates <code>Prepared/</code> ear meshes and report.</td></tr>
+        <tr><td><code>ear-model</code></td><td>Optionally run Mesh2PPM to predict ear geometry.</td><td>Ear STL meshes; writes predictions under <code>Intermediates/</code>.</td></tr>
+        <tr><td><code>simulation-setup</code></td><td>Build the Mesh2HRTF simulation project, including the head and torso model.</td><td>One or two ear meshes; creates <code>Projects/</code>.</td></tr>
+        <tr><td><code>calculation</code></td><td>Solve the acoustic simulation with NumCalc, locally or through Slurm.</td><td>Prepared simulation project and NumCalc runtime.</td></tr>
+        <tr><td><code>sofa-export</code></td><td>Export SOFA files. With <code>--config</code> it also normalizes, resamples, or spatially upsamples them as configured; without it, it converts Mesh2HRTF project folders directly.</td><td>Completed simulation projects; writes SOFA files to the output directory.</td></tr>
+        <tr><td><code>run-config</code></td><td>Run configured steps in sequence or create a YAML template.</td><td>Configuration file; steps selected with <code>--stage</code>.</td></tr>
       </tbody>
       </table>
       </div>
@@ -82,10 +82,10 @@ bash Scripts/prepare_external_tools.sh</code></pre>
       <pre><code>uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all --dry-run</code></pre>
       <p>Then run all enabled stages, or run a single stage:</p>
       <pre><code>uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all
-uv run Pinna2HRTF preprocessing --config pinna2hrtf.yaml
-uv run Pinna2HRTF numcalc --config pinna2hrtf.yaml</code></pre>
-      <p>Run multiple selected stages by repeating <code>--stage</code>. An explicitly selected stage runs even when its YAML <code>enabled</code> value is false. Add <code>--dry-run</code> to inspect a config-based run without executing the stages or changing any file. YAML runs write left and right simulation projects under <code>Projects/Left</code> and <code>Projects/Right</code> in the output folder.</p>
-      <p>Config-based SOFA export checks the meshes, grid, and settings that preprocessing recorded, and stops if they no longer match. Older projects without this record still export, with a warning. Standalone <code>sofa</code> conversion uses the simulation project parameters and validates their HRIR frequency vector.</p>
+uv run Pinna2HRTF simulation-setup --config pinna2hrtf.yaml
+uv run Pinna2HRTF calculation --config pinna2hrtf.yaml</code></pre>
+      <p><code>--stage</code> takes <code>all</code> or a step command name, such as <code>--stage simulation-setup</code>. Run multiple selected steps by repeating <code>--stage</code>. An explicitly selected stage runs even when its YAML <code>enabled</code> value is false. Add <code>--dry-run</code> to inspect a config-based run without executing the stages or changing any file. YAML runs write left and right simulation projects under <code>Projects/Left</code> and <code>Projects/Right</code> in the output folder.</p>
+      <p>Config-based SOFA export checks the meshes, grid, and settings that preprocessing recorded, and stops if they no longer match. Older projects without this record still export, with a warning. Standalone <code>sofa-export</code> conversion uses the simulation project parameters and validates their HRIR frequency vector.</p>
       <p>Inference records the ear mesh, model, settings and prediction of each ear in <code>.pinna2hrtf-inference-receipt.json</code>. With <code>inference.use_predictions_for_preprocessing: true</code>, preprocessing stops with error <code>StageNotCurrent</code> before writing anything if a selected ear’s prediction no longer matches that record. Predictions from older versions have no such record and are not used. Run inference again, or set <code>use_predictions_for_preprocessing: false</code> to preprocess the original meshes.</p>
       <p>Preprocessing records its inputs and the generated <code>parameters.json</code>, <code>NumCalc/source_*/NC.inp</code>, <code>ObjectMeshes</code> and <code>EvaluationGrids</code> files of each ear in <code>.pinna2hrtf-preprocessing-inputs-v1.json</code> after the projects are in place. Preprocessing is reported as current only while those files are present and unchanged.</p>
 
@@ -110,9 +110,9 @@ acoustic_torso:
   model_source_distance_m: 100.0
   apply_shadow: true
   normalize_reflection_mix: true</code></pre>
-      <pre><code>Pinna2HRTF preprocessing --config project.yaml
-Pinna2HRTF numcalc --config project.yaml
-Pinna2HRTF sofa --config project.yaml</code></pre>
+      <pre><code>Pinna2HRTF simulation-setup --config project.yaml
+Pinna2HRTF calculation --config project.yaml
+Pinna2HRTF sofa-export --config project.yaml</code></pre>
       <p><code>Pinna2HRTF project acoustic-torso-status</code> accepts <code>{"config": {...}}</code> on stdin and returns read-only grid status: <code>enabled</code>, <code>prepared</code>, <code>message</code> and, when prepared, <code>requested_directions</code>, <code>helper_directions</code> and <code>simulation_directions</code>. Opening a native settings panel never extends a grid or starts a calculation.</p>
       <p>Simulation setup uses <code>paths.evaluation_grid</code> as the requested grid and creates an immutable prepared grid under <code>Intermediates/AcousticTorsoGrids/&lt;fingerprint&gt;</code>. This contains <code>Nodes.txt</code>, <code>Elements.txt</code>, the supplied <code>torso_grid_manifest.json</code>, a <code>requested</code> snapshot and <code>pinna_torso_grid.json</code> recording source, settings, algorithm and generated-file hashes. Matching grids are reused; modified prepared files are rejected. Generated grid files belong to Simulation setup and follow existing output ownership/reset protections.</p>
       <p>The imported grid algorithm covers Algazi apparent reflection directions for both ears, preserving the original node IDs. Its adaptive coverage target is bounded by <code>max_angular_gap_deg</code>; <code>symmetry</code> accepts <code>auto</code>, <code>require</code> or <code>off</code>. It requires a finite, single-radius spherical grid. Only original positions are acoustic output targets. Added positions are unprocessed donor HRIRs. Trimming matches coordinates even when SOFA rows are reordered, restores original node order, and subsets every variable containing the measurement dimension.</p>
@@ -143,11 +143,11 @@ Pinna2HRTF sofa --config project.yaml</code></pre>
 
       <h3>Slurm</h3>
       <p>Set <code>numcalc.mode: slurm</code> and configure the cluster partition, QoS, memory, time limit, and array concurrency in the YAML file. The Slurm worker verifies completion of each frequency step, skips complete steps, and reruns incomplete steps when resubmitted. Preserve the project folder and its generated-output records when resuming.</p>
-      <p>Each submission writes its own read-only worker script to <code>.pinna2hrtf/slurm</code> and records the job ID of each ear in <code>.pinna2hrtf/slurm-jobs.json</code>. While a recorded job is pending or running, <code>numcalc</code> submits only ears without an active job and fails when both are active. Local NumCalc, other stages and resets fail until the jobs finish. Postprocessing in the same run is skipped; run it after the jobs finish. If the second ear cannot be submitted, the first stays queued and recorded, and the command fails; run it again to submit the missing ear. When <code>squeue</code> and <code>sacct</code> cannot report a recorded job, the command fails rather than submit again. To cancel the recorded jobs:</p>
-      <pre><code>uv run Pinna2HRTF numcalc --config pinna2hrtf.yaml --cancel</code></pre>
+      <p>Each submission writes its own read-only worker script to <code>.pinna2hrtf/slurm</code> and records the job ID of each ear in <code>.pinna2hrtf/slurm-jobs.json</code>. While a recorded job is pending or running, <code>calculation</code> submits only ears without an active job and fails when both are active. Local NumCalc, other stages and resets fail until the jobs finish. Postprocessing in the same run is skipped; run it after the jobs finish. If the second ear cannot be submitted, the first stays queued and recorded, and the command fails; run it again to submit the missing ear. When <code>squeue</code> and <code>sacct</code> cannot report a recorded job, the command fails rather than submit again. To cancel the recorded jobs:</p>
+      <pre><code>uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --cancel</code></pre>
       <p>Cancelled jobs are released once they leave the queue. <code>Pinna2HRTF outputs</code> status lists the jobs that have not finished.</p>
       <p>To run a Slurm project once on the local machine without changing its YAML file, add <code>--numcalc-mode local</code>:</p>
-      <pre><code>uv run Pinna2HRTF numcalc --config pinna2hrtf.yaml --numcalc-mode local</code></pre>
+      <pre><code>uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --numcalc-mode local</code></pre>
       <p>The desktop apps always run NumCalc locally this way and keep the saved mode.</p>
 
       <h3>Microphone positions</h3>
@@ -166,11 +166,12 @@ Pinna2HRTF sofa --config project.yaml</code></pre>
   reviewed_left: null
   reviewed_right: null</code></pre>
 
-      <h2 id="run-individual-stages-without-yaml">Run individual stages without YAML</h2>
-      <p>Scan preparation and postprocessing need a YAML configuration. The other stages also accept standalone command-line options; <code>--help</code> lists them. For example:</p>
-      <pre><code>uv run Pinna2HRTF scan-preparation --help
-uv run Pinna2HRTF preprocessing --help
-uv run Pinna2HRTF numcalc --help</code></pre>
+      <h2 id="run-individual-stages-without-yaml">Run individual steps without YAML</h2>
+      <p>Preparation needs a YAML configuration. The other steps also accept standalone command-line options; <code>--help</code> lists them. For example:</p>
+      <pre><code>uv run Pinna2HRTF ear-model --help
+uv run Pinna2HRTF simulation-setup --help
+uv run Pinna2HRTF calculation --help
+uv run Pinna2HRTF sofa-export --help</code></pre>
       <p>Keep a separate output folder for each experiment and inspect the geometry and source placement after preprocessing before starting a long simulation.</p>
       <p>Standalone preprocessing with <code>--export-path</code> keeps one previous export per ear: a replaced project moves to <code>&lt;name&gt;-Left.previous</code> (or <code>-Right</code>). An older backup is deleted only after you confirm, and only when it holds unchanged generated files and solver output. Backups with your own or changed files are kept as <code>.previous-&lt;date&gt;</code>. Pass <code>--replace-previous-backup</code> to confirm in scripts.</p>
 

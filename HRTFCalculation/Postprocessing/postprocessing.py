@@ -37,17 +37,3 @@ def normalize_sofa_files(output_dir, level_offset_db):
             sofa.Data_Imag = np.asarray(sofa.Data_Imag) * gain
         sofa.GLOBAL_Comment = f"{getattr(sofa, 'GLOBAL_Comment', '')} Broadband level offset of {level_offset_db:g} dB applied during Pinna2HRTF postprocessing.".strip()
         sf.write_sofa(str(sofa_path), sofa)
-
-
-def cli():
-    """Postprocessing runs only from a pipeline YAML (RunConfig).
-
-    The former standalone mode for the research folder layout
-    ("Target Left"/"Prediction Left", deleting "Target HRTF"/"Prediction HRTF")
-    was removed; it had no remaining caller.
-    """
-    raise SystemExit("Use `Pinna2HRTF postprocessing --config <pipeline.yaml>` (or `Pinna2HRTF sofa --config ...`).")
-
-
-if __name__ == '__main__':
-    cli()

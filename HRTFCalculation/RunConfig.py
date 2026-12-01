@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from typing import Callable, Iterable
 
+from .CLI import STAGES
 from .Config import BUNDLED_EVALUATION_GRID_PATH, DEFAULT_EVALUATION_GRID, PipelineConfig, load_config, save_config, template_config
 from .FileIdentity import sha256
 from .LiveEvents import emit_live_event
@@ -401,7 +402,7 @@ SLURM_RECORD = Path(".pinna2hrtf") / "slurm-jobs.json"
 SLURM_WORKERS = Path(".pinna2hrtf") / "slurm"
 SLURM_ACTIVE_STATES = {"PENDING", "RUNNING", "REQUEUED", "REQUEUE_FED", "REQUEUE_HOLD", "RESIZING", "SUSPENDED",
                        "CONFIGURING", "COMPLETING", "SIGNALING", "STAGE_OUT", "STOPPED"}
-SLURM_CANCEL_HINT = "cancel them with Pinna2HRTF numcalc --config <settings> --cancel"
+SLURM_CANCEL_HINT = "cancel them with Pinna2HRTF calculation --config <settings> --cancel"
 
 
 def run_numcalc_slurm(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
@@ -945,12 +946,14 @@ def _export_postprocessing(config, output_dir, logger):
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=str, help="Path to a pipeline YAML config file.")
-    parser.add_argument("--stage", action="append", choices=["all", "scan-preparation", "inference", "preprocessing", "numcalc", "postprocessing"], help="Stage to run. Can be supplied multiple times.")
+    parser.add_argument("--stage", action="append", choices=["all", *STAGES], help="Workflow step to run. Can be supplied multiple times.")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--numcalc-mode", choices=["local", "slurm"], help="Run NumCalc in this mode for this run only; the saved setting is unchanged.")
     parser.add_argument("--write-template", type=str, help="Write a default config template and exit.")
     parser.add_argument("--cancel", action="store_true", help="Cancel this project's recorded Slurm NumCalc jobs instead of running a stage.")
-    return parser.parse_args()
+    args = parser.parse_args()
+    args.stage = [STAGES.get(stage, stage) for stage in args.stage or []] or None
+    return args
 
 
 def parse_numcalc_args() -> argparse.Namespace:
@@ -1048,7 +1051,7 @@ def cli() -> None:
     config = load_config(args.config)
     if args.cancel:
         if args.stage != ["numcalc"]:
-            raise SystemExit("--cancel applies only to the numcalc stage")
+            raise SystemExit("--cancel applies only to the calculation step")
         cancel_numcalc_slurm(config.resolved(), args.dry_run, log_default)
         return
     if args.numcalc_mode:
@@ -1056,14 +1059,6 @@ def cli() -> None:
     if not args.stage or {"all", "preprocessing"} & set(args.stage):
         ignore_stale_placements(config, log_default)
     run_from_config(config, stages=args.stage, dry_run=args.dry_run)
-
-
-def scan_preparation_cli():
-    parser = argparse.ArgumentParser(description="Crop and repair ears from a full-head scan using a project YAML.")
-    parser.add_argument("--config", required=True)
-    parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args()
-    run_scan_preparation(load_config(args.config), args.dry_run, log_default)
 
 
 if __name__ == "__main__":

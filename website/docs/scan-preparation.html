@@ -109,7 +109,7 @@
   reviewed_left: null
   reviewed_right: null</code></pre>
 
-      <pre><code>uv run Pinna2HRTF scan-preparation --config pinna2hrtf.yaml
+      <pre><code>uv run Pinna2HRTF preparation --config pinna2hrtf.yaml
 uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre>
       <p>The app and CLI reuse a valid preparation when its source and settings are unchanged. Changed scans or preparation settings require a new preparation. Saved ear edits are tied to the prepared mesh, so changing an edit invalidates later inference and simulation results. See the <a href="cli.html">CLI guide</a> for installation and the full pipeline configuration.</p>
 
