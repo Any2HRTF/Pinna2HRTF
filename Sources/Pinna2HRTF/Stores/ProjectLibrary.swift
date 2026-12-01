@@ -25,19 +25,8 @@ final class ProjectLibrary: ObservableObject {
     init() {
         rootURL = Defaults.runtimeRoot
         packageURL = Defaults.pipelineRoot
-        registryStore = ProjectRegistryStore(rootURL: rootURL, packageURL: packageURL)
-        if Defaults.isPackagedApp {
-            for obsolete in [Defaults.runtimeProjectURL, Defaults.appDataURL.appendingPathComponent("Cache/uv", isDirectory: true)] {
-                try? FileManager.default.removeItem(at: obsolete)
-            }
-        }
-        var defaultsMigrationError: String?
-        do { try AppPreferences.migrateHeadSettings() }
-        catch { defaultsMigrationError = "Could not migrate project defaults: \(error.localizedDescription)" }
-        var registry = Self.migrated(registryStore.load(), rootURL: rootURL, packageURL: packageURL)
-        if Defaults.isPackagedApp {
-            registry.environment = Defaults.environment(root: rootURL)
-        }
+        registryStore = ProjectRegistryStore(rootURL: rootURL)
+        var registry = Self.relocated(registryStore.load(), rootURL: rootURL, packageURL: packageURL)
         for index in registry.projects.indices {
             for (stage, outcome) in registry.projects[index].stageOutcomes ?? [:] where outcome == .running {
                 registry.projects[index].stageOutcomes?[stage] = .stopped
@@ -48,7 +37,7 @@ final class ProjectLibrary: ObservableObject {
         selectedProjectID = registry.selectedProjectID ?? registry.projects.first?.id
         environment = registry.environment
         registryStore.save(registry)
-        persistenceMessage = defaultsMigrationError ?? registryStore.lastError ?? registryStore.recoveryMessage
+        persistenceMessage = registryStore.lastError ?? registryStore.recoveryMessage
         registryRecoveryPresented = registryStore.savingBlocked
     }
 
@@ -349,79 +338,37 @@ final class ProjectLibrary: ObservableObject {
         return child == parent || child.hasPrefix(parent + "/")
     }
 
-    nonisolated static func migrateProjectDirectory(for project: ProjectRecord) {
-        let projectFolder = URL(fileURLWithPath: project.saveLocation, isDirectory: true)
-        let entries = try? FileManager.default.contentsOfDirectory(at: projectFolder, includingPropertiesForKeys: nil)
-        if entries?.contains(where: { $0.lastPathComponent == "intermediates" }) == true,
-           entries?.contains(where: { $0.lastPathComponent == "Intermediates" }) == false {
-            _ = try? ProjectConfigDocument.request("prepare-folder", ["path": projectFolder.path, "migrate": true])
-        }
-    }
-
-    static func migrated(_ registry: ProjectRegistry, rootURL: URL, packageURL: URL) -> ProjectRegistry {
+    static func relocated(_ registry: ProjectRegistry, rootURL: URL, packageURL: URL) -> ProjectRegistry {
         var next = registry
         let defaultEnvironment = Defaults.environment(root: rootURL)
         if Defaults.isPackagedApp { next.environment = defaultEnvironment }
-        let replacements: [(String, String)] = [
-            (packageURL.appendingPathComponent("External").path, rootURL.appendingPathComponent("External").path),
-            (packageURL.appendingPathComponent("Paper").path, rootURL.appendingPathComponent("Paper").path),
-            (packageURL.appendingPathComponent("Sources/HRTFCalculation").path, packageURL.appendingPathComponent("HRTFCalculation").path)
-        ]
-        next.environment.uvExecutable = migratedPath(next.environment.uvExecutable, replacements: replacements)
-        next.environment.numcalcExecutable = migratedPath(next.environment.numcalcExecutable, replacements: replacements)
-        next.environment.meshGradingExecutable = migratedPath(next.environment.meshGradingExecutable, replacements: replacements)
-        next.environment.externalDir = migratedPath(next.environment.externalDir, replacements: replacements)
-        if !FileManager.default.isExecutableFile(atPath: next.environment.uvExecutable) {
+        let fileManager = FileManager.default
+        if !fileManager.isExecutableFile(atPath: next.environment.uvExecutable) {
             next.environment.uvExecutable = defaultEnvironment.uvExecutable
         }
-        if !FileManager.default.isExecutableFile(atPath: next.environment.numcalcExecutable) {
+        if !fileManager.isExecutableFile(atPath: next.environment.numcalcExecutable) {
             next.environment.numcalcExecutable = defaultEnvironment.numcalcExecutable
         }
-        if !FileManager.default.isExecutableFile(atPath: next.environment.meshGradingExecutable) {
+        if !fileManager.isExecutableFile(atPath: next.environment.meshGradingExecutable) {
             next.environment.meshGradingExecutable = defaultEnvironment.meshGradingExecutable
         }
-        if !FileManager.default.fileExists(atPath: next.environment.externalDir) {
+        if !fileManager.fileExists(atPath: next.environment.externalDir) {
             next.environment.externalDir = defaultEnvironment.externalDir
         }
-        next.projects = next.projects.map { project in
-            var updated = project
-            updated.leftEar = migratedPath(updated.leftEar, replacements: replacements)
-            updated.rightEar = migratedPath(updated.rightEar, replacements: replacements)
-            updated.saveLocation = migratedPath(updated.saveLocation, replacements: replacements)
-            if updated.saveLocation.isEmpty {
-                let folderName = updated.name.replacingOccurrences(of: "/", with: "-")
-                updated.saveLocation = Defaults.appDataURL.appendingPathComponent("Projects/\(folderName)").path
+        guard Defaults.isPackagedApp else { return next }
+        let resources = packageURL.appendingPathComponent("HRTFCalculation/Inference/resources", isDirectory: true)
+        for index in next.projects.indices {
+            var inference = next.projects[index].settings.inference
+            let bundledConfig = resources.appendingPathComponent(URL(fileURLWithPath: inference.modelConfig).lastPathComponent)
+            let bundledCheckpoint = Defaults.bundledModelCheckpoint(inference.modelCheckpoint, resources: resources)
+            if inference.modelConfig.contains("HRTFCalculation/Inference/resources/"), fileManager.fileExists(atPath: bundledConfig.path) {
+                inference.modelConfig = bundledConfig.path
             }
-            updated.settings.inference.modelConfig = migratedPath(updated.settings.inference.modelConfig, replacements: replacements)
-            updated.settings.inference.modelCheckpoint = migratedPath(updated.settings.inference.modelCheckpoint, replacements: replacements)
-            if updated.settings.inference.targetLeftFolder == "Target STL Left" { updated.settings.inference.targetLeftFolder = "Input/Left" }
-            if updated.settings.inference.targetRightFolder == "Target STL Right" { updated.settings.inference.targetRightFolder = "Input/Right" }
-            if updated.settings.inference.predictionLeftFolder == "Prediction STL Left" { updated.settings.inference.predictionLeftFolder = "Intermediates/Prediction STL Left" }
-            if updated.settings.inference.predictionRightFolder == "Prediction STL Right" { updated.settings.inference.predictionRightFolder = "Intermediates/Prediction STL Right" }
-            if updated.settings.inference.predictionLeftFolder == "Intermediates/Prediction STL Left" { updated.settings.inference.predictionLeftFolder = "Intermediates/Left" }
-            if updated.settings.inference.predictionRightFolder == "Intermediates/Prediction STL Right" { updated.settings.inference.predictionRightFolder = "Intermediates/Right" }
-            updated.settings.preprocessing.frequencyStepCount = "\(max(Int(updated.settings.preprocessing.frequencyStepCount) ?? 129, 2))"
-            if Defaults.isPackagedApp {
-                let resources = packageURL.appendingPathComponent("HRTFCalculation/Inference/resources", isDirectory: true)
-                let bundledConfig = resources.appendingPathComponent(URL(fileURLWithPath: updated.settings.inference.modelConfig).lastPathComponent)
-                let bundledCheckpoint = Defaults.bundledModelCheckpoint(updated.settings.inference.modelCheckpoint, resources: resources)
-                if updated.settings.inference.modelConfig.contains("HRTFCalculation/Inference/resources/"), FileManager.default.fileExists(atPath: bundledConfig.path) {
-                    updated.settings.inference.modelConfig = bundledConfig.path
-                }
-                if updated.settings.inference.modelCheckpoint.contains("HRTFCalculation/Inference/resources/"), FileManager.default.fileExists(atPath: bundledCheckpoint.path) {
-                    updated.settings.inference.modelCheckpoint = bundledCheckpoint.path
-                }
+            if inference.modelCheckpoint.contains("HRTFCalculation/Inference/resources/"), fileManager.fileExists(atPath: bundledCheckpoint.path) {
+                inference.modelCheckpoint = bundledCheckpoint.path
             }
-            return updated
+            next.projects[index].settings.inference = inference
         }
         return next
-    }
-
-    nonisolated static func migratedPath(_ path: String, replacements: [(String, String)]) -> String {
-        for (old, new) in replacements where !old.isEmpty {
-            if path == old { return new }
-            if path.hasPrefix(old + "/") { return new + path.dropFirst(old.count) }
-        }
-        return path
     }
 }

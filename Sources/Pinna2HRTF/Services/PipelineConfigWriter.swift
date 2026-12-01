@@ -7,7 +7,6 @@ enum PipelineConfigWriter {
     }
 
     static func prepare(project: ProjectRecord, environment: EnvironmentConfig, stage: Stage? = nil) throws -> PreparedSettings {
-        try HeadGeometrySettings.validate(project.settings.preprocessing)
         if let issue = ProjectValidation.issues(for: project, stage: stage).first { throw ProjectValidation.Failure(message: issue.message) }
 
         let output = URL(fileURLWithPath: project.saveLocation)

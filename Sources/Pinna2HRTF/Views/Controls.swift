@@ -164,7 +164,7 @@ struct LabeledTextField: View {
                     .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
                     .padding(.vertical, 3)
                     .disabled(!fieldEnabled)
-                if fieldEnabled, let error = validationError ?? ProjectValidation.fieldMessage(helpID, text: text) {
+                if fieldEnabled, let error = validationError ?? SettingsCatalog.fieldMessage(helpID, text: text) {
                     FieldWarning(error)
                 }
             }

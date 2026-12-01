@@ -87,9 +87,6 @@ final class ProjectStatusController: ObservableObject {
         let solverQueue = solverRefreshQueue
         let workItem = DispatchWorkItem { [weak self] in
             guard !progress.isCancelled else { return }
-            if project.saveLocation.hasPrefix(Defaults.appDataURL.appendingPathComponent("Projects", isDirectory: true).path + "/") {
-                ProjectLibrary.migrateProjectDirectory(for: project)
-            }
             let inspection = ArtifactScanner.Inspection(isCancelled: { progress.isCancelled })
             let status = ProjectStatusSnapshot.load(project: project, environment: currentEnvironment, projects: currentProjects,
                                                     inspection: inspection, includeSolverResults: false)

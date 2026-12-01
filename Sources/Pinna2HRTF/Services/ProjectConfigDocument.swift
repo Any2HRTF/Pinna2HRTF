@@ -71,7 +71,7 @@ enum ProjectConfigDocument {
     }
 
     static func read(_ url: URL) throws -> Settings {
-        let data = try request("read", ["path": url.path, "with_revision": true])
+        let data = try request("read", ["path": url.path])
         guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let config = reply["config"] as? [String: Any], let revision = reply["revision"] as? String else {
             throw ProjectValidation.Failure(message: "Project settings must contain a mapping.")
@@ -186,7 +186,7 @@ enum ProjectConfigDocument {
         project.settings.preprocessing.evaluationGrid = text(paths, "evaluation_grid").map {
             $0 == Defaults.evaluationGrid ? $0 : relocated($0)
         }
-        project.settings.preprocessing.earDistance = text(pre, "ear_distance") ?? text(pre, "head_radius")
+        project.settings.preprocessing.earDistance = text(pre, "ear_distance")
         project.settings.acousticTorso = AcousticTorsoSettings(config: config["acoustic_torso"] as? [String: Any] ?? [:])
         project.settings.preprocessing.torsoMode = text(pre, "torso_mode") ?? SettingsCatalog.text("preprocessing.torso_mode")
         for field in PreprocessingSettings.geometryFields + PreprocessingSettings.attachmentFields + PreprocessingSettings.choiceFields {

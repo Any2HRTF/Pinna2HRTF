@@ -3,7 +3,6 @@ import Foundation
 final class ProjectRegistryStore: @unchecked Sendable {
     let url: URL
     let rootURL: URL
-    let packageURL: URL
     private let ioQueue = DispatchQueue(label: "Pinna2HRTF.ProjectRegistry", qos: .utility)
     private let stateLock = NSLock()
     private var _recoveryMessage: String?
@@ -25,42 +24,18 @@ final class ProjectRegistryStore: @unchecked Sendable {
     }
     var backupURL: URL { url.deletingPathExtension().appendingPathExtension("backup.json") }
 
-    init(rootURL: URL, packageURL: URL, url: URL = Defaults.appDataURL.appendingPathComponent("projects.json")) {
+    init(rootURL: URL, url: URL = Defaults.appDataURL.appendingPathComponent("projects.json")) {
         self.rootURL = rootURL
-        self.packageURL = packageURL
         self.url = url
     }
 
     private func decode(_ data: Data) -> ProjectRegistry? {
-        guard let object = try? JSONSerialization.jsonObject(with: data),
-              let head = try? HeadGeometrySettings.migrateHeadState(object),
-              let geometry = try? HeadGeometrySettings.migrateRegistry(head),
-              let migrated = Self.migrateLegacyMeshSettings(geometry),
-              let data = try? JSONSerialization.data(withJSONObject: migrated) else { return nil }
-        return try? JSONDecoder().decode(ProjectRegistry.self, from: data)
+        try? JSONDecoder().decode(ProjectRegistry.self, from: data)
     }
 
     func load() -> ProjectRegistry {
-        do { try HeadGeometrySettings.migrateHeadStateFile(url) }
-        catch {
-            savingBlocked = true
-            recoveryMessage = "Could not migrate head-shape settings. The project list is protected: \(error.localizedDescription)"
-            return ProjectRegistry(projects: [], selectedProjectID: nil, environment: Defaults.environment(root: rootURL))
-        }
         if let data = try? Data(contentsOf: url), let registry = decode(data) {
             lastGoodData = data
-            if let object = try? JSONSerialization.jsonObject(with: data),
-               let geometry = try? HeadGeometrySettings.migrateRegistry(object),
-               let before = try? JSONSerialization.data(withJSONObject: object, options: .sortedKeys),
-               let after = try? JSONSerialization.data(withJSONObject: geometry, options: .sortedKeys),
-               before != after {
-                do {
-                    try data.write(to: url.appendingPathExtension("pre-1.1.1-\(UUID().uuidString).bak"), options: .withoutOverwriting)
-                } catch {
-                    savingBlocked = true
-                    recoveryMessage = "Could not preserve the project list before migration: \(error.localizedDescription)"
-                }
-            }
             return registry
         }
         let originalExists = FileManager.default.fileExists(atPath: url.path)
@@ -99,29 +74,7 @@ final class ProjectRegistryStore: @unchecked Sendable {
         } catch {
             lastError = "Could not recover the project list: \(error.localizedDescription)"
             return false
-
         }
-    }
-
-    static func migrateLegacyMeshSettings(_ value: Any) -> Any? {
-        if var dictionary = value as? [String: Any] {
-            if dictionary["meshGammaLeft"] != nil || dictionary["meshGammaRight"] != nil {
-                if dictionary["meshGamma"] == nil { dictionary["meshGamma"] = "0.2" }
-                if dictionary["meshGammaOpposite"] == nil { dictionary["meshGammaOpposite"] = "0.1" }
-                dictionary.removeValue(forKey: "meshGammaLeft")
-                dictionary.removeValue(forKey: "meshGammaRight")
-            }
-            for key in dictionary.keys {
-                if let nested = dictionary[key], let migrated = migrateLegacyMeshSettings(nested) {
-                    dictionary[key] = migrated
-                }
-            }
-            return dictionary
-        }
-        if let array = value as? [Any] {
-            return array.compactMap(migrateLegacyMeshSettings)
-        }
-        return value
     }
 
     @discardableResult
@@ -169,7 +122,6 @@ final class ProjectRegistryStore: @unchecked Sendable {
             return false
         }
     }
-
 }
 
 extension JSONEncoder {

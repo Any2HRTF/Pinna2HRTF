@@ -322,7 +322,7 @@ struct PostprocessingSettings: Codable, Equatable {
     }
 
     var normalizedSamplingRate: Int {
-        if ProjectValidation.fieldMessage("postprocessing.sampling_rate", text: samplingRate) == nil, let rate = Int(samplingRate.trimmingCharacters(in: .whitespacesAndNewlines)) { return rate }
+        if SettingsCatalog.fieldMessage("postprocessing.sampling_rate", text: samplingRate) == nil, let rate = Int(samplingRate.trimmingCharacters(in: .whitespacesAndNewlines)) { return rate }
         return Int(SettingsCatalog.text("postprocessing.sampling_rate")) ?? 0
     }
 }

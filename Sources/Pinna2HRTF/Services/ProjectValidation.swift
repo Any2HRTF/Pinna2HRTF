@@ -1,10 +1,6 @@
 import Foundation
 
 enum ProjectValidation {
-    static func fieldMessage(_ id: String, text: String) -> String? {
-        SettingsCatalog.fieldMessage(id, text: text)
-    }
-
     static func formValues(for project: ProjectRecord) -> [String: String] {
         let pre = project.settings.preprocessing
         let post = project.settings.postprocessing ?? PostprocessingSettings()
@@ -55,9 +51,6 @@ enum ProjectValidation {
         return errors
     }
 
-    static func validate(_ project: ProjectRecord) throws {
-        if let issue = issues(for: project).first { throw Failure(message: issue.message) }
-    }
     struct Failure: LocalizedError {
         let message: String
         var errorDescription: String? { message }
