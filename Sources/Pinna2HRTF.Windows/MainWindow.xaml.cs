@@ -1759,7 +1759,7 @@ public partial class MainWindow : Window
         scanAlignmentMode = true;
         artifactPicker.IsEnabled = false;
         alignScanButton.IsEnabled = false;
-        scanAlignmentStatus.Text = "Click below the left eye, below the right eye, then the left and right ear-canal entrances";
+        UpdateAlignmentInstruction();
         UpdateAlignmentGuide();
         scanAlignmentBorder.Visibility = Visibility.Visible;
         SelectAlignmentArtifact(new Artifact("Full-head scan alignment", source));
@@ -1775,10 +1775,9 @@ public partial class MainWindow : Window
         alignmentTools = null;
         scanAlignmentMode = false;
         artifactPicker.IsEnabled = true;
-        ClearAlignmentPreview();
+        scanAlignmentBorder.Visibility = Visibility.Collapsed;
         meshViewport.ShowCoordinateSystem = false;
         ResetScanAlignmentPicks();
-        scanAlignmentBorder.Visibility = Visibility.Collapsed;
         alignmentLoadingRing.IsActive = false;
         alignmentLoadingRing.Visibility = Visibility.Collapsed;
         alignScanButton.IsEnabled = true;
@@ -2130,7 +2129,7 @@ public partial class MainWindow : Window
     void RefreshArtifacts()
     {
         RefreshGeometry();
-        if (placementSide != null) return;
+        if (placementSide != null || scanAlignmentMode) return;
         if (selectedProject == null)
         {
             artifacts.Clear();

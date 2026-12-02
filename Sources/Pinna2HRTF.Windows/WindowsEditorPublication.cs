@@ -25,9 +25,16 @@ public partial class MainWindow
         }
         finally
         {
-            workspace.Delete(true);
+            DeleteEditorWorkspace(workspace.FullName);
             FileFingerprints.Invalidate(files.Keys);
             statusSnapshots.Remove(project.Id);
         }
+    }
+
+    static void DeleteEditorWorkspace(string path)
+    {
+        try { Directory.Delete(path, true); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 }

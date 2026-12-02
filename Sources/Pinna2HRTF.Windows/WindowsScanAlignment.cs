@@ -65,6 +65,7 @@ public partial class MainWindow
         if (!scanAlignmentMode || session != alignmentGeneration || alignmentSaving) return false;
         EndScanAlignment();
         RefreshArtifacts();
+        RefreshPipelineStatus();
         return true;
     }
 
@@ -79,7 +80,7 @@ public partial class MainWindow
     {
         alignmentGeneration++;
         pendingAlignment = null; alignmentProjectId = null;
-        if (alignmentWorkspace != null && !activeAlignmentWorkspaces.Contains(alignmentWorkspace)) { try { Directory.Delete(alignmentWorkspace, true); } catch (IOException) { } }
+        if (alignmentWorkspace != null && !activeAlignmentWorkspaces.Contains(alignmentWorkspace)) DeleteEditorWorkspace(alignmentWorkspace);
         alignmentWorkspace = null; alignmentSource = null; alignmentSourceHash = null;
         applyScanAlignmentButton.IsEnabled = false;
         ClearAlignmentReference();
@@ -181,23 +182,27 @@ public partial class MainWindow
         var project=selectedProject;
         if(!scanAlignmentMode||project==null||alignmentSessionProject!=project.Id||alignmentDiscardPromptOpen||runs.ContainsKey(project.Id)||outputOperations.Contains(project.Id))return;
         if (alignmentPreviewing || alignmentSaving || (previewOnly ? pendingAlignment != null : pendingAlignment == null)) return;
-        using var reservation = projectOperations.TryReserve(project.Id);
+        var reservation = projectOperations.TryReserve(project.Id);
         if (reservation == null) return;
         var session = alignmentGeneration;
         var originalRoot = project.SaveLocation;
         var workspace = alignmentWorkspace;
         var originalSource = alignmentSource;
         var originalHash = alignmentSourceHash;
-        if (workspace != null) activeAlignmentWorkspaces.Add(workspace);
-        applyScanAlignmentButton.IsEnabled=false;
-        alignmentSaving = pendingAlignment != null;
-        alignmentPreviewing = previewOnly;
-        UpdateAlignmentGuide();
-        RefreshWorkflow();
+        string? savedDestination = null;
         try
         {
+            if (workspace != null) activeAlignmentWorkspaces.Add(workspace);
+            applyScanAlignmentButton.IsEnabled = false;
+            alignmentSaving = pendingAlignment != null;
+            alignmentPreviewing = previewOnly;
+            UpdateAlignmentGuide();
+            RefreshWorkflow();
             if(pendingAlignment is { } aligned)
             {
+                scanAlignmentStatus.Text = "Saving alignment…";
+                alignmentLoadingRing.IsActive = true;
+                alignmentLoadingRing.Visibility = Visibility.Visible;
                 if(alignmentProjectId!=project.Id||alignmentWorkspace==null||alignmentSource==null)throw new IOException("The project changed; restart alignment.");
                 var destination=Path.Combine(originalRoot,"MeshEdits","AlignedScan.ply");
                 var operation=new Dictionary<string,object>{["action"]="align",["points"]=scanAlignmentLandmarks.Select(p=>new[]{(double)p.X,p.Y,p.Z}).ToArray(),
@@ -211,26 +216,27 @@ public partial class MainWindow
                 var scan=project.Settings.ScanPreparation;scan.OriginalScanPath=originalSource!;scan.ScanPath=destination;scan.RotationDegrees="0";scan.Enabled=true;scan.ReviewedLeft=null;scan.ReviewedRight=null;
                 project.Settings.Preprocessing.SourcePositionInputLeft=null;project.Settings.Preprocessing.SourcePositionInputRight=null;
                 Persist();
-                alignmentSaving = false;
-                if (selectedProject == project && session == alignmentGeneration) { EndScanAlignment(); LoadSelectedProject(); RememberSelectedArtifact(destination); RefreshArtifacts(); }
-                RefreshPipelineStatus();return;
+                savedDestination = destination;
             }
-            if(scanAlignmentLandmarks.Count!=4)return;
-            ClearAlignmentPreview();alignmentProjectId=project.Id;
-            alignmentSource=alignmentSessionSource;
-            if (alignmentSource == null || !File.Exists(alignmentSource)) throw new IOException("The original scan is missing. Reopen alignment to locate it.");
-            alignmentWorkspace=Path.Combine(Path.GetTempPath(),"pinna-align-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(alignmentWorkspace);
-            workspace = alignmentWorkspace; activeAlignmentWorkspaces.Add(workspace); session = alignmentGeneration;
-            var preview=Path.Combine(alignmentWorkspace,"aligned.ply");var frame=Path.Combine(alignmentWorkspace,"frame");
-            scanAlignmentStatus.Text = "Preparing alignment preview…";
-            alignmentLoadingRing.IsActive = true;
-            alignmentLoadingRing.Visibility = Visibility.Visible;
-            var result=await RunMeshEditorPythonAsync(new(){["action"]="align",["source"]=alignmentSource,["original_source"]=alignmentSource,["output"]=preview,["frame"]=frame,["points"]=scanAlignmentLandmarks.Select(p=>new[]{(double)p.X,p.Y,p.Z}).ToArray()});
-            if(session != alignmentGeneration || selectedProject!=project || shutdownCleanupDone)return;
-            alignmentSourceHash=result.GetProperty("source_sha256").GetString();
-            pendingAlignment=result;
-            SelectAlignmentArtifact(new Artifact("Alignment preview — unsaved",preview));
-            if (!alignmentLoadingRing.IsActive) UpdateAlignmentInstruction();
+            else
+            {
+                if(scanAlignmentLandmarks.Count!=4)return;
+                ClearAlignmentPreview();alignmentProjectId=project.Id;
+                alignmentSource=alignmentSessionSource;
+                if (alignmentSource == null || !File.Exists(alignmentSource)) throw new IOException("The original scan is missing. Reopen alignment to locate it.");
+                alignmentWorkspace=Path.Combine(Path.GetTempPath(),"pinna-align-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(alignmentWorkspace);
+                workspace = alignmentWorkspace; activeAlignmentWorkspaces.Add(workspace); session = alignmentGeneration;
+                var preview=Path.Combine(alignmentWorkspace,"aligned.ply");var frame=Path.Combine(alignmentWorkspace,"frame");
+                scanAlignmentStatus.Text = "Preparing alignment preview…";
+                alignmentLoadingRing.IsActive = true;
+                alignmentLoadingRing.Visibility = Visibility.Visible;
+                var result=await RunMeshEditorPythonAsync(new(){["action"]="align",["source"]=alignmentSource,["original_source"]=alignmentSource,["output"]=preview,["frame"]=frame,["points"]=scanAlignmentLandmarks.Select(p=>new[]{(double)p.X,p.Y,p.Z}).ToArray()});
+                if(session != alignmentGeneration || selectedProject!=project || shutdownCleanupDone)return;
+                alignmentSourceHash=result.GetProperty("source_sha256").GetString();
+                pendingAlignment=result;
+                SelectAlignmentArtifact(new Artifact("Alignment preview — unsaved",preview));
+                if (!alignmentLoadingRing.IsActive) UpdateAlignmentInstruction();
+            }
         }
         catch(Exception error){AppendLog("Scan alignment: " + error.Message, project.Id); if(selectedProject==project && session==alignmentGeneration)scanAlignmentStatus.Text=error.Message;}
         finally
@@ -242,12 +248,24 @@ public partial class MainWindow
             }
             alignmentSaving = false;
             alignmentPreviewing = false;
+            reservation.Dispose();
             if (workspace != null)
             {
                 activeAlignmentWorkspaces.Remove(workspace);
-                if (alignmentWorkspace != workspace) { try { Directory.Delete(workspace, true); } catch(IOException) {} }
+                if (alignmentWorkspace != workspace) DeleteEditorWorkspace(workspace);
             }
-            if (scanAlignmentMode) UpdateAlignmentSaveEnabled();
+            if (savedDestination == null && scanAlignmentMode) UpdateAlignmentSaveEnabled();
         }
+        if (savedDestination == null) return;
+        if (selectedProject == project && alignmentSessionProject == project.Id && session == alignmentGeneration)
+        {
+            EndScanAlignment();
+            SelectWorkflowStep(PreparationPage);
+            RememberSelectedArtifact(savedDestination);
+            LoadSelectedProject();
+            RefreshArtifacts();
+            AppendLog("Head alignment saved.", project.Id);
+        }
+        RefreshPipelineStatus();
     }
 }
