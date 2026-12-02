@@ -811,21 +811,40 @@ public partial class MainWindow : Window
         Grid.SetColumn(scanAlignmentStatus, 1);
         alignmentMessage.Children.Add(scanAlignmentStatus);
         alignmentPanel.Children.Add(alignmentMessage);
-        alignmentPanel.Children.Add(alignmentGuide);
-        var alignmentControls = new StackPanel { Spacing = 6 };
-        var alignmentActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var alignmentBody = new Grid { RowSpacing = 8, ColumnSpacing = 16 };
+        alignmentBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        alignmentBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        alignmentBody.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        alignmentBody.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        alignmentBody.Children.Add(alignmentGuide);
+        Grid.SetColumnSpan(alignmentGuide, 2);
+
+        var alignmentControls = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        var alignmentActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
         alignmentActions.Children.Add(restartAlignment);
-        alignmentActions.Children.Add(applyScanAlignmentButton);
         alignmentActions.Children.Add(cancelAlignment);
+        alignmentActions.Children.Add(applyScanAlignmentButton);
+        if (Application.Current.Resources.TryGetValue("AccentButtonStyle", out var alignmentSaveStyle))
+            applyScanAlignmentButton.Style = (Style)alignmentSaveStyle;
+        coordinateToggle.HorizontalAlignment = HorizontalAlignment.Right;
         coordinateToggle.Click += (_, _) => UpdateAlignmentAxes();
         alignmentControls.Children.Add(coordinateToggle);
         alignmentControls.Children.Add(alignmentActions);
-        alignmentPanel.Children.Add(alignmentControls);
-        alignmentPanel.SizeChanged += (_, e) =>
+        Grid.SetRow(alignmentControls, 1);
+        Grid.SetColumnSpan(alignmentControls, 2);
+        alignmentBody.Children.Add(alignmentControls);
+        alignmentBody.SizeChanged += (_, e) =>
         {
-            alignmentControls.Orientation = e.NewSize.Width >= 560 ? Orientation.Horizontal : Orientation.Vertical;
+            var sideBySide = e.NewSize.Width >= 680;
+            alignmentBody.RowSpacing = sideBySide ? 0 : 8;
+            alignmentBody.ColumnSpacing = sideBySide ? 16 : 0;
+            Grid.SetColumnSpan(alignmentGuide, sideBySide ? 1 : 2);
+            Grid.SetRow(alignmentControls, sideBySide ? 0 : 1);
+            Grid.SetColumn(alignmentControls, sideBySide ? 1 : 0);
+            Grid.SetColumnSpan(alignmentControls, sideBySide ? 1 : 2);
             alignmentActions.Orientation = e.NewSize.Width >= 340 ? Orientation.Horizontal : Orientation.Vertical;
         };
+        alignmentPanel.Children.Add(alignmentBody);
         scanAlignmentBorder.Child = alignmentPanel;
         viewerGrid.Children.Add(scanAlignmentBorder);
         previewGrid.Children.Add(meshViewerBackground);
@@ -1783,7 +1802,7 @@ public partial class MainWindow : Window
         ("left_ear_canal_entrance", "Left ear canal", "Click the entrance to the left ear canal.", new(0.2f, 0.45f, 1f, 1f)),
         ("right_ear_canal_entrance", "Right ear canal", "Click the entrance to the right ear canal.", new(0.2f, 0.9f, 0.35f, 1f))
     ];
-    readonly StackPanel alignmentGuide = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    readonly Grid alignmentGuide = new() { ColumnSpacing = 6, MaxWidth = 390, HorizontalAlignment = HorizontalAlignment.Left };
     int alignmentLandmarkSlot;
 
     void UpdateAlignmentInstruction()
@@ -1800,15 +1819,27 @@ public partial class MainWindow : Window
             {
                 var (id, title, instruction, _) = AlignmentLandmarks[index];
                 var slot = index;
-                var item = new StackPanel { Spacing = 2, Width = 70 };
+                var item = new Grid { RowSpacing = 3 };
+                item.RowDefinitions.Add(new RowDefinition { Height = new GridLength(70) });
+                item.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var path = Path.Combine(packageRoot, "AlignmentLandmarks", id + ".png");
-                if (File.Exists(path)) item.Children.Add(new Image { Source = new BitmapImage(new Uri(path)), Width = 70, Height = 70, Stretch = Stretch.Uniform });
-                item.Children.Add(new TextBlock { Text = title, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
-                var button = new Button { Content = item, Padding = new Thickness(3), VerticalAlignment = VerticalAlignment.Stretch };
+                if (File.Exists(path))
+                    item.Children.Add(new Image { Source = new BitmapImage(new Uri(path)), MaxWidth = 70, MaxHeight = 70, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top });
+                var caption = new TextBlock { Text = title, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+                Grid.SetRow(caption, 1);
+                item.Children.Add(caption);
+                var button = new Button
+                {
+                    Content = item, Padding = new Thickness(3), BorderThickness = new Thickness(2),
+                    HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
+                };
                 AutomationProperties.SetHelpText(button, instruction);
                 ToolTipService.SetToolTip(button, instruction);
                 AutomationProperties.SetName(button, title);
                 button.Click += (_, _) => SelectAlignmentLandmark(slot);
+                alignmentGuide.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                Grid.SetColumn(button, index);
                 alignmentGuide.Children.Add(button);
             }
         for (var index = 0; index < alignmentGuide.Children.Count; index++)
@@ -1817,7 +1848,6 @@ public partial class MainWindow : Window
             var current = pendingAlignment == null && index == alignmentLandmarkSlot;
             button.IsEnabled = index <= scanAlignmentLandmarks.Count && !alignmentSaving && !alignmentPreviewing && !alignmentLoadingRing.IsActive;
             button.Opacity = current || index < scanAlignmentLandmarks.Count ? 1 : 0.5;
-            button.BorderThickness = new Thickness(current ? 2 : 1);
             button.ClearValue(Control.BorderBrushProperty);
             if (current)
             {
