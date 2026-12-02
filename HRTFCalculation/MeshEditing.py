@@ -14,6 +14,7 @@ from .FileIdentity import cached_sha256, sha256 as digest, file_identity as iden
 from .Geometry import boundary_graph, load_mesh
 from .LiveEvents import emit_live_event
 import json
+import shutil
 from pathlib import Path
 import uuid
 
@@ -127,11 +128,16 @@ def execute(request):
         source = Path(request['original_source'])
         if digest(source) != request['original_sha256']:
             raise ValueError('The source mesh changed while editing. Reopen the editor before saving.')
-        mesh = load(request['source'], merge=True)
-        mesh.fix_normals()
-        if mesh.volume < 0:
-            mesh.invert()
-        checks = validate_ear(mesh) if request['kind'] == 'ear' else topology(mesh)
+        kind = request['kind']
+        preview = request.get('alignment_preview') if kind == 'alignment' else None
+        if preview is None:
+            mesh = load(request['source'], merge=True)
+            mesh.fix_normals()
+            if mesh.volume < 0:
+                mesh.invert()
+            checks = validate_ear(mesh) if kind == 'ear' else topology(mesh)
+        else:
+            checks = dict(vertices=preview['vertex_count'], faces=preview['face_count'], finite=True)
         report = dict(source_path=str(source.resolve()), source_sha256=request['original_sha256'], source_identity=identity(source),
                       kind=request['kind'], operations=request.get('operations', []), metrics=checks)
         if request['kind'] == 'ear':
@@ -148,14 +154,22 @@ def execute(request):
         destination.parent.mkdir(parents=True, exist_ok=True)
         temporary = destination.with_name(f'.{destination.stem}-{uuid.uuid4().hex}{destination.suffix}')
         try:
-            mesh.export(temporary)
-            exported = load(temporary, merge=True)
-            if request['kind'] == 'ear':
-                validate_ear(exported)
+            if preview is None:
+                mesh.export(temporary)
+                if kind == 'ear':
+                    validate_ear(load(temporary, merge=True))
+                output_digest = digest(temporary)
+            else:
+                if Path(request['source']).suffix.lower() != '.ply' or destination.suffix.lower() != '.ply':
+                    raise ValueError('An alignment preview must be saved as a PLY mesh.')
+                shutil.copyfile(request['source'], temporary)
+                output_digest = digest(temporary)
+                if output_digest != preview['sha256']:
+                    raise ValueError('The alignment preview changed while editing. Preview the alignment again before saving.')
             temporary.replace(destination)
         finally:
             temporary.unlink(missing_ok=True)
-        report['output_sha256'] = digest(destination)
+        report['output_sha256'] = output_digest
         report['output_identity'] = identity(destination)
         report['edit_generation'] = uuid.uuid4().hex
         note = destination.with_suffix('.json')
@@ -175,10 +189,12 @@ def execute(request):
     else:
         raise ValueError(f'Unknown mesh edit: {action}')
     mesh.export(request['output'])
-    result = frame(mesh, request['frame'])
+    result = frame(mesh, request['frame']) if action != 'align' or request.get('frame') else {}
     if action == 'align':
         result['transform'] = matrix.tolist()
         result['aligned_points'] = trimesh.transform_points(np.asarray(request['points'], dtype=float), matrix).tolist()
+        if Path(request['output']).suffix.lower() == '.ply':
+            result['alignment_preview'] = dict(sha256=digest(request['output']), vertex_count=len(mesh.vertices), face_count=len(mesh.faces))
         if request.get('original_source'):
             result['source_sha256'] = digest(request['original_source'])
         result['alignment_method'] = 'frankfurt_plane'

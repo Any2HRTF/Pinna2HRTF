@@ -2201,6 +2201,7 @@ public partial class MainWindow : Window
 
     void OpenArtifact(Artifact artifact)
     {
+        if (IsRetainedAlignmentMesh(artifact)) return;
         if (artifact.IsHeadPreview) { RequestHeadPreview(true); return; }
         ShowPreviewLoading(null);
         if (artifact.IsPressure)
@@ -2335,6 +2336,7 @@ public partial class MainWindow : Window
 
     void ResetViewer()
     {
+        retainedAlignmentMesh = null;
         ShowPreviewLoading(null);
         meshLoadCancellation?.Cancel();
         meshLoadGeneration++;

@@ -38,6 +38,7 @@ final class MeshEditorModel: EditorDocument {
     private var currentVersion = 0
     private var versionCounter = 0
     private var originalSHA256 = ""
+    private var alignmentPreview: [String: Any]?
     private(set) var vertices: [Float] = []
     private(set) var faces: [UInt32] = []
     private var vertexData = Data(), normalData = Data()
@@ -154,7 +155,11 @@ final class MeshEditorModel: EditorDocument {
             registerVersionChange(restoring: currentVersion, actionName: actionName)
             currentVersion += 1
             selectedFaces.removeAll()
-            if action == "align" { refreshMarkers(); resetCamera() }
+            if action == "align" {
+                alignmentPreview = result["alignment_preview"] as? [String: Any]
+                refreshMarkers()
+                resetCamera()
+            }
             if action == "cut" { tool = .selection; planeOffset = 0 }
             refreshOverlays()
             revision += 1
@@ -199,6 +204,7 @@ final class MeshEditorModel: EditorDocument {
                 "source": versions[currentVersion].path, "original_source": request.originalSource.path,
                 "original_sha256": originalSHA256, "destination": request.destination.path,
                 "operations": Array(operations.prefix(currentVersion))]
+            if request.isAlignment, let alignmentPreview { command["alignment_preview"] = alignmentPreview }
             if let side = request.side { command["side"] = side.rawValue }
             if let report = request.preparedReport, let generation = request.preparedGeneration, request.side != nil {
                 command["prepared_report"] = report.path

@@ -176,6 +176,38 @@ public partial class MainWindow
         RefreshWorkflow();
     }
 
+    (string Path, long Size, DateTime Modified)? retainedAlignmentMesh;
+
+    void KeepSavedAlignmentVisible(string destination)
+    {
+        if (!ShowingAlignedMesh || currentMesh is not { } preview) return;
+        try
+        {
+            var file = new FileInfo(destination);
+            retainedAlignmentMesh = (destination, file.Length, file.LastWriteTimeUtc);
+            currentMesh = new MeshData(destination, preview.Geometry, preview.Center, preview.Scale, preview.MaximumDimension);
+            selectedArtifactPath = destination;
+            selectedArtifactSide = null;
+            selectedArtifactText.Text = file.Name;
+            SaveMeshCamera();
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    bool IsRetainedAlignmentMesh(Artifact artifact)
+    {
+        if (retainedAlignmentMesh is not { } saved || !SamePath(artifact.Path, saved.Path)
+            || !SamePath(currentMesh?.Path, saved.Path) || !SamePath(selectedArtifactPath, saved.Path)) return false;
+        try
+        {
+            var file = new FileInfo(saved.Path);
+            return file.Length == saved.Size && file.LastWriteTimeUtc == saved.Modified;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
     async Task PreviewOrSaveAlignmentAsync(bool previewOnly = false)
     {
         using var tools = CaptureTools(alignmentTools);
@@ -209,9 +241,10 @@ public partial class MainWindow
                     ["transform"]=aligned.GetProperty("transform"),["alignment_method"]=aligned.GetProperty("alignment_method"),["landmark_labels"]=aligned.GetProperty("landmark_labels"),["aligned_points"]=aligned.GetProperty("aligned_points")};
                 var staged = Path.Combine(workspace!, "saved-alignment.ply");
                 await RunMeshEditorPythonAsync(new(){["action"]="save",["kind"]="alignment",["source"]=Path.Combine(workspace!,"aligned.ply"),
-                    ["original_source"]=originalSource!,["original_sha256"]=originalHash!,["destination"]=staged,["operations"]=new[]{operation}});
+                    ["original_source"]=originalSource!,["original_sha256"]=originalHash!,["destination"]=staged,
+                    ["alignment_preview"]=aligned.GetProperty("alignment_preview"),["operations"]=new[]{operation}}, editorLifetime.Token);
                 if (shutdownCleanupDone || !projects.Contains(project) || project.SaveLocation != originalRoot) return;
-                await PublishEditorFilesAsync(project, new() { [destination] = File.ReadAllBytes(staged), [Path.ChangeExtension(destination, "json")] = File.ReadAllBytes(Path.ChangeExtension(staged, "json")) }, editorLifetime.Token,
+                await PublishEditorPathsAsync(project, new() { [destination] = staged, [Path.ChangeExtension(destination, "json")] = Path.ChangeExtension(staged, "json") }, editorLifetime.Token,
                     new() { [destination] = File.GetLastWriteTimeUtc(staged) }, new() { [originalSource!] = originalHash! });
                 var scan=project.Settings.ScanPreparation;scan.OriginalScanPath=originalSource!;scan.ScanPath=destination;scan.RotationDegrees="0";scan.Enabled=true;scan.ReviewedLeft=null;scan.ReviewedRight=null;
                 project.Settings.Preprocessing.SourcePositionInputLeft=null;project.Settings.Preprocessing.SourcePositionInputRight=null;
@@ -226,11 +259,11 @@ public partial class MainWindow
                 if (alignmentSource == null || !File.Exists(alignmentSource)) throw new IOException("The original scan is missing. Reopen alignment to locate it.");
                 alignmentWorkspace=Path.Combine(Path.GetTempPath(),"pinna-align-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(alignmentWorkspace);
                 workspace = alignmentWorkspace; activeAlignmentWorkspaces.Add(workspace); session = alignmentGeneration;
-                var preview=Path.Combine(alignmentWorkspace,"aligned.ply");var frame=Path.Combine(alignmentWorkspace,"frame");
+                var preview=Path.Combine(alignmentWorkspace,"aligned.ply");
                 scanAlignmentStatus.Text = "Preparing alignment preview…";
                 alignmentLoadingRing.IsActive = true;
                 alignmentLoadingRing.Visibility = Visibility.Visible;
-                var result=await RunMeshEditorPythonAsync(new(){["action"]="align",["source"]=alignmentSource,["original_source"]=alignmentSource,["output"]=preview,["frame"]=frame,["points"]=scanAlignmentLandmarks.Select(p=>new[]{(double)p.X,p.Y,p.Z}).ToArray()});
+                var result=await RunMeshEditorPythonAsync(new(){["action"]="align",["source"]=alignmentSource,["original_source"]=alignmentSource,["output"]=preview,["points"]=scanAlignmentLandmarks.Select(p=>new[]{(double)p.X,p.Y,p.Z}).ToArray()});
                 if(session != alignmentGeneration || selectedProject!=project || shutdownCleanupDone)return;
                 alignmentSourceHash=result.GetProperty("source_sha256").GetString();
                 pendingAlignment=result;
@@ -259,6 +292,7 @@ public partial class MainWindow
         if (savedDestination == null) return;
         if (selectedProject == project && alignmentSessionProject == project.Id && session == alignmentGeneration)
         {
+            KeepSavedAlignmentVisible(savedDestination);
             EndScanAlignment();
             SelectWorkflowStep(PreparationPage);
             RememberSelectedArtifact(savedDestination);
