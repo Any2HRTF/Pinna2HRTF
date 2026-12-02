@@ -469,7 +469,7 @@
   {
     "id": "torso.mode",
     "title": "Torso modelling",
-    "description": "Off omits the torso. Geometric adds a neck and upper torso to the simulation mesh; Acoustic keeps that mesh torso-free and adds modelled reflection and shadow to the HRIRs, using the nearest simulated direction for reflection lookup. Geometric torso dimensions do not change the acoustic model.",
+    "description": "Off omits the torso. Geometric adds a neck and upper torso to the simulation mesh; Acoustic keeps that mesh torso-free and adds modelled reflection and shadow to the HRTFs during SOFA export. The HRIRs are then derived from the corrected HRTFs. Geometric torso dimensions do not change the acoustic model.",
     "publications": []
   },
   {

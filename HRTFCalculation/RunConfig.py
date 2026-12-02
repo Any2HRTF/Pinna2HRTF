@@ -580,14 +580,14 @@ def slurm_worker_text(config: PipelineConfig) -> str:
     ])
 
 
-def collect_sofa_files(projects: list[Path], output_dir: Path) -> None:
+def collect_sofa_files(projects: list[Path], output_dir: Path, pattern: str = "*.sofa") -> None:
     if not projects:
         raise ValueError("No projects were provided for SOFA export")
     if len(projects) == 2:
         from mesh2hrtf.Output2HRTF.merge_sofa_files import _merge_sofa_files
         import numpy as np
         import sofar
-        ears = [{source.name: source for source in (project / "Output2HRTF").glob("*.sofa")} for project in projects]
+        ears = [{source.name: source for source in (project / "Output2HRTF").glob(pattern)} for project in projects]
         if not ears[0] or set(ears[0]) != set(ears[1]):
             raise ValueError("Left and right projects must contain matching, non-empty SOFA file sets")
         for name in sorted(ears[0]):
@@ -604,7 +604,7 @@ def collect_sofa_files(projects: list[Path], output_dir: Path) -> None:
             if not target.is_file():
                 raise ValueError(f"SOFA merge did not produce {target}")
     elif len(projects) == 1:
-        files = sorted((projects[0] / "Output2HRTF").glob("*.sofa"))
+        files = sorted((projects[0] / "Output2HRTF").glob(pattern))
         if not files:
             raise ValueError(f"No SOFA files found for {projects[0]}")
         for source in files:
@@ -619,6 +619,10 @@ def inspect_sofa_files(output_dir: Path) -> None:
     import mesh2hrtf as m2h
     for plane in ["horizontal", "median"]:
         m2h.inspect_sofa_files(str(output_dir), pattern="HRIR", plot="3D", plane=plane)
+
+
+SOLVER_HRTF_ARCHIVE = Path("Intermediates/Output2HRTF")
+SOLVER_HRTF_STAGING = ".solver-hrtfs"
 
 
 def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
@@ -640,6 +644,10 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     if config.preprocessing.torso_mode == "acoustic":
         protected.append(evaluation_grid_path(config).resolve())
     protected += [Path(p).resolve() for p in json.loads(os.environ.get("PINNA2HRTF_PROTECTED_INPUTS", "[]")) if p]
+    archive = root / SOLVER_HRTF_ARCHIVE
+    if any(p == archive or archive.is_relative_to(p) or p.is_relative_to(archive) for p in protected
+           if p != root / "Intermediates"):
+        raise ValueError("The solver HRTF archive overlaps a protected input.")
     if destination == destination.parent or destination == root or destination in root.parents or any(p == destination or p in destination.parents or destination in p.parents for p in protected):
         raise ValueError("Choose a separate SOFA output subfolder without inputs or project work.")
     if config.preprocessing.torso_mode == "acoustic":
@@ -652,16 +660,17 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     staging = Path(tempfile.mkdtemp(prefix=".pinna-export-", dir=destination.parent))
     published = False
     acoustic = config.preprocessing.torso_mode == "acoustic"
-    retire_previous = acoustic or any(destination.glob("HRIR_*_acTorso.sofa"))
+    retire_previous = acoustic or any(destination.glob("HRIR_*.sofa"))
     try:
         _export_postprocessing(config, staging, logger)
         if config.preprocessing.torso_mode == "acoustic":
             validate_preprocessing_inputs(config)
         from .Outputs import output_manifest_lock
         with output_manifest_lock(root) as can_record:
-            published_files = _publish_export(staging, destination, config.postprocessing.overwrite, root, retire_previous=retire_previous)
-            if can_record and destination.is_relative_to(root):
-                _record_published_outputs(root, published_files, logger)
+            published_files = _publish_export(staging, destination, config.postprocessing.overwrite, root, retire_previous=retire_previous,
+                                              solver_archive=archive)
+            if can_record:
+                _record_published_outputs(root, [path for path in published_files if path.is_relative_to(root)], logger)
             else:
                 logger("The active stage records the published files at completion.")
         published = True
@@ -697,7 +706,7 @@ def _record_published_outputs(project_root: Path, files: list[Path], logger: Log
     logger(f"Recorded {len(files)} published files in {project_root / MANIFEST_RELATIVE}")
 
 
-def _publish_export(staging, destination, overwrite, project_root=None, retire_previous=False) -> list[Path]:
+def _publish_export(staging, destination, overwrite, project_root=None, retire_previous=False, solver_archive=None) -> list[Path]:
     destination.mkdir(parents=True, exist_ok=True)
     backups = staging / ".backups"
     backups.mkdir()
@@ -710,10 +719,25 @@ def _publish_export(staging, destination, overwrite, project_root=None, retire_p
     if ledger and ledger.resolve() != ledger:
         raise ValueError("Linked SOFA ownership file")
     external_files = json.loads(ledger.read_text(encoding="utf-8-sig")) if ledger and ledger.exists() else {}
-    owned_files = read_output_manifest(project_root)["Files"] if project_root and not external else {}
+    owned_files = read_output_manifest(project_root)["Files"] if project_root else {}
+    archive_staging = staging / SOLVER_HRTF_STAGING
+
+    def put_archive(source, target, replace):
+        with tempfile.NamedTemporaryFile(prefix=".pinna-raw-", suffix=".tmp", dir=target.parent, delete=False) as handle:
+            local = Path(handle.name)
+        try:
+            shutil.copy2(source, local)
+            if replace:
+                local.replace(target)
+            else:
+                publish_copy(local, target)
+        finally:
+            local.unlink(missing_ok=True)
+
     try:
         if retire_previous:
-            planned = {path.relative_to(staging) for path in staging.rglob("*") if path.is_file()}
+            planned = {path.relative_to(staging) for path in staging.rglob("*")
+                       if path.is_file() and not path.is_relative_to(archive_staging)}
             candidates = set(destination.rglob("*.sofa"))
             for key, info in (external_files if external else owned_files).items():
                 target = Path(key) if external else project_root / key
@@ -736,18 +760,25 @@ def _publish_export(staging, destination, overwrite, project_root=None, retire_p
             if not source.is_file() or backups in source.parents:
                 continue
             relative = source.relative_to(staging)
-            if external and classify("HRTF/" + relative.as_posix()) != "Postprocessing":
+            archiving = solver_archive is not None and source.is_relative_to(archive_staging)
+            target_external = external and not archiving
+            if target_external and classify("HRTF/" + relative.as_posix()) != "Postprocessing":
                 continue
-            target = destination / relative
+            target = solver_archive / source.relative_to(archive_staging) if archiving else destination / relative
             if target.is_symlink() or any(p.is_symlink() for p in target.parents):
                 raise ValueError("Linked export paths are not supported.")
             target.parent.mkdir(parents=True, exist_ok=True)
             backup = backups / relative
             if not overwrite:
-                publish_copy(source, target)
+                if archiving:
+                    if target.is_file() and sha256(source) == sha256(target):
+                        continue
+                    put_archive(source, target, False)
+                else:
+                    publish_copy(source, target)
                 installed.append((target, backup))
             elif target.exists():
-                if external:
+                if target_external:
                     if sha256(target).upper() != external_files.get(str(target), "").upper():
                         raise ValueError(f"Keeping modified or untracked output: {target}")
                 elif project_root is not None:
@@ -759,18 +790,24 @@ def _publish_export(staging, destination, overwrite, project_root=None, retire_p
                 shutil.copy2(target, backup)
             if overwrite:
                 installed.append((target, backup))
-                source.replace(target)
-            if external:
+                if archiving:
+                    put_archive(source, target, True)
+                else:
+                    source.replace(target)
+            if target_external:
                 external_files[str(target)] = sha256(target)
         if ledger:
-            if not any(target.suffix.lower() == ".sofa" for target, _ in installed):
+            if not any(target.is_relative_to(destination) and target.suffix.lower() == ".sofa" for target, _ in installed):
                 raise ValueError("Postprocessing produced no SOFA files")
             ledger.parent.mkdir(parents=True, exist_ok=True)
             write_json(ledger, external_files)
     except BaseException:
         for target, backup in reversed(installed + retired):
             if backup.exists():
-                backup.replace(target)
+                if solver_archive is not None and target.is_relative_to(solver_archive):
+                    put_archive(backup, target, True)
+                else:
+                    backup.replace(target)
             else:
                 target.unlink(missing_ok=True)
         raise
@@ -805,32 +842,33 @@ def _export_postprocessing(config, output_dir, logger):
         if config.preprocessing.torso_mode == "geometric":
             from .AcousticTorso import mark_geometric_exports
             mark_geometric_exports(project / "Output2HRTF")
-    acoustic = config.preprocessing.torso_mode == "acoustic"
-    if config.postprocessing.resample_hrirs and not acoustic:
-        from .Postprocessing.postprocessing import resample_hrir_files
-        for project in projects:
-            emit_live_event(f"Resampling {project.name} HRIRs")
-            resample_hrir_files(project / "Output2HRTF", config.postprocessing.sampling_rate)
-    if config.postprocessing.normalize and not acoustic:
-        from .Postprocessing.postprocessing import normalize_sofa_files
-        for project in projects:
-            emit_live_event(f"Normalizing {project.name} SOFA files")
-            normalize_sofa_files(project / "Output2HRTF", config.postprocessing.level_offset_db)
     for project in projects:
         claim_generated_outputs(project, snapshots[project])
     if len(projects) == 2:
-        emit_live_event("Combining left and right results")
-    collect_sofa_files(projects, output_dir)
-    if acoustic:
-        from .AcousticTorso import process_exports
-        emit_live_event("Applying acoustic torso reflections and shadow, then restoring the output grid")
-        process_exports(config, output_dir, logger)
-        if config.postprocessing.resample_hrirs:
-            from .Postprocessing.postprocessing import resample_hrir_files
-            resample_hrir_files(output_dir, config.postprocessing.sampling_rate)
-        if config.postprocessing.normalize:
-            from .Postprocessing.postprocessing import normalize_sofa_files
-            normalize_sofa_files(output_dir, config.postprocessing.level_offset_db)
+        emit_live_event("Combining left and right transfer functions")
+    raw = output_dir / SOLVER_HRTF_STAGING
+    raw.mkdir()
+    collect_sofa_files(projects, raw, pattern="HRTF_*.sofa")
+
+    from .Postprocessing.postprocessing import write_hrir_from_hrtf
+    mode = config.preprocessing.torso_mode
+    if mode == "acoustic":
+        from .AcousticTorso import correct_export, validate_grid
+        grid = validate_grid(config)
+        emit_live_event("Applying acoustic torso to the HRTFs and restoring the output grid")
+    rate = config.postprocessing.sampling_rate if config.postprocessing.resample_hrirs else None
+    for source in sorted(raw.glob("HRTF_*.sofa")):
+        if mode == "acoustic":
+            hrtf, acoustic_dc = correct_export(config, source, output_dir, grid, logger)
+        else:
+            hrtf = output_dir / source.name
+            shutil.copy2(source, hrtf)
+            acoustic_dc = None
+        if config.preprocessing.compute_hrirs:
+            write_hrir_from_hrtf(hrtf, config.preprocessing.speed_of_sound, rate, acoustic_dc, mode)
+    if config.postprocessing.normalize:
+        from .Postprocessing.postprocessing import normalize_sofa_files
+        normalize_sofa_files(output_dir, config.postprocessing.level_offset_db)
     if config.postprocessing.spatial_upsampling:
         from .Postprocessing.spatial_upsampling import upsample_hrtf_files
         emit_live_event("Spatially upsampling HRTFs with LocaDyn")

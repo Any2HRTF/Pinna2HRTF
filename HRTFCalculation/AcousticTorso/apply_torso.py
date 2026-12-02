@@ -8,7 +8,7 @@ import tempfile
 
 import numpy as np
 from scipy.fft import irfft, next_fast_len, rfft, rfftfreq
-from scipy.signal import lfilter
+from scipy.signal import freqz, lfilter
 from scipy.spatial import cKDTree
 
 from ..FileIdentity import sha256
@@ -96,6 +96,33 @@ def _receiver_ears(variable: object, receiver_count: int) -> list[str]:
     if np.any(np.abs(positions[:, 1]) < 1e-6) or (receiver_count == 2 and positions[0, 1] * positions[1, 1] >= 0):
         raise ValueError("Cannot identify one left and one right receiver from their SOFA y coordinates")
     return ["left" if y > 0 else "right" for y in positions[:, 1]]
+
+
+def _grid_targets(positions, unit, augmented_grid):
+    grid_dir = Path(augmented_grid).expanduser().resolve(strict=True)
+    manifest = json.loads((grid_dir / "torso_grid_manifest.json").read_text(
+        encoding="utf-8"))
+    if manifest.get("format") != "acoustic-torso-grid-v3":
+        raise ValueError("Unsupported augmented grid manifest")
+    if sha256(grid_dir / "Nodes.txt") != manifest["augmented_nodes_sha256"]:
+        raise ValueError("Augmented grid no longer matches its manifest")
+    if np.max(np.abs(positions[:, 2] - manifest["radius_m"])) > 0.001:
+        raise ValueError("SOFA radius differs from augmented grid")
+    original = np.asarray(manifest["original_unit_xyz_sofa"], dtype=float)
+    added = np.asarray(manifest["added_unit_xyz_sofa"], dtype=float).reshape(-1, 3)
+    expected = np.vstack((original, added))
+    if len(expected) != len(positions):
+        raise ValueError("SOFA M count differs from augmented grid")
+    chord, order = cKDTree(unit).query(expected)
+    errors = np.rad2deg(2 * np.arcsin(np.clip(chord / 2, 0, 1)))
+    if np.max(errors) > 0.05 or len(np.unique(order)) != len(positions):
+        raise ValueError("SOFA directions do not match augmented grid")
+    target_indices = order[:len(original)]
+    if manifest.get("min_source_elevation_deg") is not None:
+        raise ValueError("This torso grid uses a retired elevation cutoff. Run Simulation setup again for all elevations.")
+    manifest_gap = manifest.get("target_angular_gap_deg",
+                                manifest["max_angular_gap_deg"])
+    return target_indices, manifest_gap
 
 
 def _fractional_shift(hrir: np.ndarray, shift_samples: float,
@@ -244,34 +271,11 @@ def add_torso_reflection_to_sofa(
         unit = _unit_directions(positions[:, 0], positions[:, 1])
         target_indices = np.arange(m_count)
         if augmented_grid is not None:
-            grid_dir = Path(augmented_grid).expanduser().resolve(strict=True)
-            manifest = json.loads((grid_dir / "torso_grid_manifest.json").read_text(
-                encoding="utf-8"))
-            if manifest.get("format") != "acoustic-torso-grid-v3":
-                raise ValueError("Unsupported augmented grid manifest")
-            if sha256(grid_dir / "Nodes.txt") != manifest["augmented_nodes_sha256"]:
-                raise ValueError("Augmented grid no longer matches its manifest")
-            if np.max(np.abs(positions[:, 2] - manifest["radius_m"])) > 0.001:
-                raise ValueError("SOFA radius differs from augmented grid")
-            original = np.asarray(manifest["original_unit_xyz_sofa"], dtype=float)
-            added = np.asarray(manifest["added_unit_xyz_sofa"], dtype=float).reshape(-1, 3)
-            expected = np.vstack((original, added))
-            if len(expected) != m_count:
-                raise ValueError("SOFA M count differs from augmented grid")
-            chord, order = cKDTree(unit).query(expected)
-            errors = np.rad2deg(2 * np.arcsin(np.clip(chord / 2, 0, 1)))
-            if np.max(errors) > 0.05 or len(np.unique(order)) != m_count:
-                raise ValueError("SOFA directions do not match augmented grid")
-            target_indices = order[:len(original)]
-            if manifest.get("min_source_elevation_deg") is not None:
-                raise ValueError("This torso grid uses a retired elevation cutoff. Run Simulation setup again for all elevations.")
-            manifest_gap = manifest.get("target_angular_gap_deg",
-                                        manifest["max_angular_gap_deg"])
+            target_indices, manifest_gap = _grid_targets(positions, unit, augmented_grid)
             if max_angular_distance_deg is None:
                 max_angular_distance_deg = manifest_gap
             elif max_angular_distance_deg > manifest_gap + 1e-7:
-                raise ValueError("Lookup limit exceeds the grid manifest's "
-                                 "adaptive angular target")
+                raise ValueError("Lookup limit exceeds the grid manifest's adaptive angular target")
         if max_angular_distance_deg is None:
             max_angular_distance_deg = 12.0
         tree = cKDTree(unit)
@@ -379,3 +383,79 @@ def add_torso_reflection_to_sofa(
         finally:
             temp_path.unlink(missing_ok=True)
     return output_path
+
+
+def correct_hrtf(source_path, target_path, settings, augmented_grid):
+    from netCDF4 import Dataset
+    from .sofa_subset import _copy_subset
+
+    with Dataset(source_path) as source:
+        if source.getncattr("DataType") != "TF":
+            raise ValueError("Acoustic torso export requires complex HRTFs.")
+        if "Pinna2HRTF_TorsoModel" in source.ncattrs():
+            raise ValueError("The HRTF already contains a torso model.")
+        tf = np.asarray(source["Data.Real"][:]) + 1j * np.asarray(source["Data.Imag"][:])
+        frequencies = np.asarray(source["N"][:], dtype=float)
+        if (tf.ndim != 3 or tf.shape[-1] != frequencies.size or frequencies.size < 2
+                or not np.isfinite(tf).all() or not np.isfinite(frequencies).all()
+                or frequencies[0] <= 0 or np.any(np.diff(frequencies) <= 0)):
+            raise ValueError("Expected finite complex HRTFs on an increasing positive frequency grid.")
+        position_var = source["SourcePosition"]
+        positions = np.asarray(position_var[:], dtype=float)
+        units = _text(position_var.getncattr("Units")).lower()
+        if (_text(position_var.getncattr("Type")).lower() != "spherical"
+                or "degree" not in units or not any(unit in units for unit in ("metre", "meter"))
+                or positions.shape != (tf.shape[0], 3) or not np.isfinite(positions).all()):
+            raise ValueError("Expected spherical source positions in degrees and metres.")
+        _constant_three_vector(source["ListenerPosition"], "ListenerPosition", np.array([0., 0., 0.]))
+        if "ListenerView" in source.variables:
+            _constant_three_vector(source["ListenerView"], "ListenerView", np.array([1., 0., 0.]))
+        if "ListenerUp" in source.variables:
+            _constant_three_vector(source["ListenerUp"], "ListenerUp", np.array([0., 0., 1.]))
+        ears = _receiver_ears(source["ReceiverPosition"], tf.shape[1])
+        directions = _unit_directions(positions[:, 0], positions[:, 1])
+        targets, limit = _grid_targets(positions, directions, augmented_grid)
+        tree = cKDTree(directions)
+        corrected = tf.copy()
+        dc = np.ones(tf.shape[:2])
+        native_rate = round(2 * frequencies[-1])
+        reflections = shadows = 0
+
+        for measurement in targets:
+            azimuth, elevation = -positions[measurement, 0], positions[measurement, 1]
+            for receiver, ear in enumerate(ears):
+                estimate = estimate_torso_reflection(azimuth, elevation, ear=ear,
+                    delay_model=settings.delay_model, source_distance_m=settings.model_source_distance_m)
+                if not estimate.has_reflection:
+                    if settings.apply_shadow:
+                        coefficients = torso_shadow_filter_coefficients(azimuth, elevation, ear, native_rate)
+                        if coefficients is not None:
+                            _, response = freqz(*coefficients, worN=frequencies, fs=native_rate)
+                            corrected[measurement, receiver] *= response.conj()
+                            shadows += 1
+                    continue
+                if settings.gain == 0:
+                    continue
+                if not np.isfinite(estimate.delay_s) or estimate.delay_s <= 0:
+                    raise ValueError("Torso model returned a non-finite or nonpositive reflection delay.")
+                x, y, z = estimate.direction_xyz
+                query = np.array([y, -x, z])
+                chord, donor = tree.query(query / np.linalg.norm(query))
+                gap = np.rad2deg(2 * np.arcsin(np.clip(chord / 2, 0, 1)))
+                if gap > limit + 1e-7:
+                    raise ValueError(f"No reflected-direction HRTF within {limit:g}° for source {measurement} ({ear}).")
+                phase = np.exp(2j * np.pi * frequencies * estimate.delay_s)
+                total = tf[measurement, receiver] + settings.gain * tf[donor, receiver] * phase
+                scale = 1 + settings.gain
+                corrected[measurement, receiver] = total / scale if settings.normalize_reflection_mix else total
+                dc[measurement, receiver] = 1 if settings.normalize_reflection_mix else scale
+                reflections += 1
+
+        history = (f"Applied acoustic torso in the frequency domain: {settings.delay_model} delay, "
+                   f"gain {settings.gain:g}, normalized reflection mix {settings.normalize_reflection_mix}, "
+                   f"{reflections} reflected and {shadows} shadow-filtered source/ear pairs. "
+                   "Preserved donor phase and retained requested grid directions in manifest order.")
+        _copy_subset(source, target_path, targets, history,
+                     data={"Data.Real": corrected.real, "Data.Imag": corrected.imag},
+                     attributes={"Pinna2HRTF_TorsoModel": "acoustic"})
+    return dc[targets]

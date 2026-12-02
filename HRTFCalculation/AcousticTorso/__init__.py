@@ -115,40 +115,14 @@ def export_identity(config):
             "algorithm": algorithm_identity(("__init__.py", "apply_torso.py", "sofa_subset.py", "torso_reflection_model.py", "grid_workflow.py"))}
 
 
-def process_exports(config, output_dir, logger=print):
-    from netCDF4 import Dataset
-    from .apply_torso import add_torso_reflection_to_sofa
-    from .grid_workflow import trim_to_original_grid
-    grid = validate_grid(config)
-    settings = config.acoustic_torso
-    raw = sorted(Path(output_dir).glob("*.sofa"))
-    fir = []
-    for path in raw:
-        with Dataset(path) as sofa:
-            kind = sofa.getncattr("DataType")
-            if kind == "FIR":
-                fir.append(path)
-            elif kind != "TF":
-                raise ValueError(f"Unsupported acoustic torso export data type: {kind}")
-    if not fir:
-        raise ValueError("Acoustic torso modelling requires HRIR output. Enable preprocessing.compute_hrirs.")
-    for path in fir:
-        logger(f"Applying acoustic torso reflection and shadow to {path.name}")
-        corrected = add_torso_reflection_to_sofa(path, g_t=settings.gain,
-            delay_model=settings.delay_model, model_source_distance_m=settings.model_source_distance_m,
-            apply_shadow=settings.apply_shadow, normalize_reflection_mix=settings.normalize_reflection_mix,
-            augmented_grid=grid)
-        trimmed = trim_to_original_grid(corrected, grid)
-        target = path.with_name(path.stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa")
-        if target == corrected:
-            trimmed.replace(target)
-        else:
-            if target.exists():
-                raise FileExistsError(target)
-            trimmed.rename(target)
-            corrected.unlink()
-    for path in raw:
-        path.unlink()
+def correct_export(config, source, destination, grid, logger=print):
+    from .apply_torso import correct_hrtf
+
+    target = destination / (source.stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa")
+    if target.exists():
+        raise FileExistsError(target)
+    logger(f"Applying acoustic torso reflection and shadow to {source.name}")
+    return target, correct_hrtf(source, target, config.acoustic_torso, grid)
 
 
 def mark_geometric_exports(folder):

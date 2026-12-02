@@ -17,6 +17,7 @@ PROJECT_WORK_FOLDERS = {".pinna2hrtf", "input", "prepared", "meshedits", "manual
 STAGES = ("Scan-Preparation", "Inference", "Preprocessing", "Numcalc", "Postprocessing")
 FILES = (
     ("Preprocessing", re.compile(r"^Intermediates/AcousticTorsoGrids/[0-9a-f]{64}/((requested/)?(Nodes|Elements)\.txt|torso_grid_manifest\.json|pinna_torso_grid\.json)$", re.IGNORECASE)),
+    ("Postprocessing", re.compile(r"^Intermediates/Output2HRTF/HRTF_[^/]+\.sofa$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^HRTF/Upsampled/HRIR_[^/]+/(hrtf_Nd=[0-5](_dense)?\.sofa|upsampling_report\.(txt|mat)|upsampling\.json)$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^HRTF/\.pinna2hrtf-upsampling-[a-z0-9_]{8}/(plan\.json|Upsampled/HRIR_[^/]+/(hrtf_Nd=[0-5](_dense)?\.sofa|upsampling_report\.(txt|mat)|upsampling\.json))$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Manual PPM/((Left|Right)\.(stl|json|blend[0-9]*)|PPM\.blend[0-9]*|Templates/[0-9a-f-]{36}-PPM\.blend[0-9]*)$", re.IGNORECASE)),
@@ -39,6 +40,7 @@ FILES = (
 )
 
 DIRECTORIES = (
+    ("Postprocessing", re.compile(r"^Intermediates/Output2HRTF$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Intermediates/AcousticTorsoGrids(/[0-9a-f]{64}(/requested)?)?$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Manual PPM(/Templates)?$", re.IGNORECASE)),
     ("Scan-Preparation", re.compile(r"^MeshEdits$", re.IGNORECASE)),

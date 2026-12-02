@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .FileIdentity import cached_sha256 as sha256, json_digest, write_json
 from .SolverProjectFiles import preprocessing_outputs
-from .RunConfig import PREPROCESSING_INPUT_RECEIPT, input_paths, predicted_stl, preprocessing_input_signature, validate_preprocessing_inputs
+from .RunConfig import PREPROCESSING_INPUT_RECEIPT, SOLVER_HRTF_ARCHIVE, input_paths, predicted_stl, preprocessing_input_signature, validate_preprocessing_inputs
 
 CHECK_ERRORS = (ValueError, OSError, KeyError, TypeError, AttributeError, IndexError)
 
@@ -67,7 +67,11 @@ def signature(config, stage):
         exports.extend(sorted((destination / "Upsampled").glob("HRIR_*/upsampling.json")))
     settings.pop("enabled")
     settings.pop("overwrite")
+    raw = sorted((root / SOLVER_HRTF_ARCHIVE).glob("HRTF_*.sofa"))
+    if not raw:
+        raise ValueError("Missing intermediate solver HRTFs")
     result = {"settings": settings, "preprocessing": preprocessing_input_signature(config),
+              "solver_hrtfs": {path.name: sha256(path) for path in raw},
               "exports": {p.relative_to(destination).as_posix(): sha256(p) for p in exports}, "ears": {}}
     if config.preprocessing.torso_mode == "acoustic":
         from .AcousticTorso import export_identity

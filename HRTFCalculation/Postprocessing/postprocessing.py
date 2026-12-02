@@ -25,6 +25,31 @@ def resample_hrir_files(output_dir, sampling_rate=48000):
         sf.write_sofa(str(hrir_path), resampled)
 
 
+def write_hrir_from_hrtf(hrtf_path, speed_of_sound, resample_rate=None, acoustic_dc=None, torso_mode="off"):
+    sofa = sf.read_sofa(str(hrtf_path))
+    native_rate = round(2 * np.asarray(sofa.N).reshape(-1)[-1])
+    shift = int(np.round(0.30 * native_rate / float(speed_of_sound)))
+    hrir = m2h.compute_hrirs(sofa, shift)
+    if acoustic_dc is not None:
+        ir = np.asarray(hrir.Data_IR)
+        hrir.Data_IR = ir + (acoustic_dc[..., None] - 1) / ir.shape[-1]
+    hrir.GLOBAL_History = (f"{sofa.GLOBAL_History}\nConverted from {hrtf_path.name} using Mesh2HRTF; "
+                           f"causal shift {shift} samples at {native_rate} Hz.").strip()
+    if resample_rate is not None and resample_rate != native_rate:
+        hrir = m2h.resample_sofa_file(hrir, resample_rate)
+    rate = int(np.asarray(hrir.Data_SamplingRate).reshape(-1)[0])
+    stem = hrtf_path.stem.removeprefix("HRTF_")
+    destination = hrtf_path.with_name(f"HRIR_{stem}_{rate}Hz.sofa")
+    if destination.exists():
+        raise FileExistsError(destination)
+    sf.write_sofa(str(destination), hrir)
+    if torso_mode != "off":
+        from netCDF4 import Dataset
+        with Dataset(destination, "a") as out:
+            out.setncattr("Pinna2HRTF_TorsoModel", torso_mode)
+    return destination
+
+
 def normalize_sofa_files(output_dir, level_offset_db):
     gain = 10 ** (level_offset_db / 20)
     for sofa_path in sorted(Path(output_dir).glob("*.sofa")):

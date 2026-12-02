@@ -7,11 +7,13 @@ def _text(value):
 
 
 def _copy_subset(source: object, destination: Path, original_indices: np.ndarray,
-                 history_line: str) -> None:
+                 history_line: str, *, data=None, attributes=None) -> None:
     from netCDF4 import Dataset
 
     with Dataset(destination, "w", format=source.data_model) as dest:
         dest.setncatts({name: source.getncattr(name) for name in source.ncattrs()})
+        if attributes:
+            dest.setncatts(attributes)
         previous = _text(source.getncattr("History")) if "History" in source.ncattrs() else ""
         dest.setncattr("History", (previous + "\n" + history_line).strip())
         if "DateModified" in source.ncattrs():
@@ -34,7 +36,7 @@ def _copy_subset(source: object, destination: Path, original_indices: np.ndarray
                                          variable.dimensions, **kwargs)
             copied.setncatts({attr: variable.getncattr(attr)
                               for attr in variable.ncattrs() if attr != "_FillValue"})
-            values = variable[...]
+            values = data[name] if data is not None and name in data else variable[...]
             for axis, dimension in enumerate(variable.dimensions):
                 if dimension == "M":
                     values = np.take(values, original_indices, axis=axis)
