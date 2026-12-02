@@ -68,7 +68,7 @@ public partial class MainWindow
             var info = new { culture = CultureInfo.CurrentCulture.Name, uiCulture = CultureInfo.CurrentUICulture.Name,
                 os = Environment.OSVersion.VersionString, runtime = RuntimeInformation.FrameworkDescription,
                 app = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion,
-                packageRoot, profile = appData, layout = "Mac-imitation" };
+                packageRoot, profile = appData, layout = "Windows" };
             File.WriteAllText(Path.Combine(appData, "runtime-info.json"), JsonSerializer.Serialize(info, new JsonSerializerOptions { WriteIndented = true }));
         }
         catch { }

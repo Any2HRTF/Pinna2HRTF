@@ -392,14 +392,14 @@ public partial class MainWindow : Window
         Grid.SetColumn(center, 2);
         contentGrid.Children.Add(center);
         var settingsSplitter = BuildSplitter(true, SettingsSplitterDragged);
-        macSettingsDivider = settingsSplitter;
+        workflowPaneSplitter = settingsSplitter;
         Grid.SetColumn(settingsSplitter, 3);
         contentGrid.Children.Add(settingsSplitter);
         var settings = BuildSettingsPane();
         Grid.SetColumn(settings, 4);
         contentGrid.Children.Add(settings);
         SetProjectsCollapsed(projectsCollapsed, false);
-        ApplyMacWorkspace();
+        BuildWorkspaceChrome();
     }
 
     Grid BuildSplitter(bool vertical, DragDeltaEventHandler handler)
@@ -481,7 +481,7 @@ public partial class MainWindow : Window
 
     void SetProjectsCollapsed(bool collapsed, bool persist)
     {
-        if (macSidebarReady) { SetMacSidebar(collapsed); if (persist) SaveUiState(); return; }
+        if (projectSidebarReady) { SetProjectSidebar(collapsed); if (persist) SaveUiState(); return; }
         projectsCollapsed = collapsed;
         SyncPaneMenu();
         if (projectsHeader != null) projectsHeader.ColumnSpacing = collapsed ? 0 : 8;
@@ -559,7 +559,7 @@ public partial class MainWindow : Window
         projectsViewItem = new ToggleMenuFlyoutItem { Text = "Show Projects pane" };
         projectsViewItem.Click += (_, _) => SetProjectsCollapsed(!projectsViewItem.IsChecked, true);
         workflowViewItem = new ToggleMenuFlyoutItem { Text = "Show Workflow pane" };
-        workflowViewItem.Click += (_, _) => { if (workflowViewItem.IsChecked != macInspectorVisible) ToggleMacInspector(); };
+        workflowViewItem.Click += (_, _) => { if (workflowViewItem.IsChecked != workflowPaneVisible) ToggleWorkflowPane(); };
         logViewItem = new ToggleMenuFlyoutItem { Text = "Show Live Log pane" };
         logViewItem.Click += (_, _) => SetLogCollapsed(!logViewItem.IsChecked, true);
         view.Items.Add(projectsViewItem);
@@ -923,7 +923,7 @@ public partial class MainWindow : Window
             ((FontIcon)((StackPanel)logToggle.Content).Children[0]).Glyph = collapsed ? "\uE76C" : "\uE70D";
             AutomationProperties.SetName(logToggle, collapsed ? "Expand Live Log" : "Collapse Live Log");
         }
-        RefreshMacPresentation();
+        RefreshWorkspaceChrome();
         if (!collapsed) RestoreLogScroll(0, true);
         if (persist) SaveUiState();
     }
@@ -1193,7 +1193,7 @@ public partial class MainWindow : Window
     void RenameProjectFromContext(ProjectRecord project)
     {
         SelectProjectFromContext(project);
-        if (!macInspectorVisible) ToggleMacInspector();
+        if (!workflowPaneVisible) ToggleWorkflowPane();
         SelectWorkflowStep(0);
         DispatcherQueue.TryEnqueue(() => { projectNameBox.StartBringIntoView(); projectNameBox.Focus(FocusState.Keyboard); projectNameBox.SelectAll(); });
     }
@@ -3391,7 +3391,7 @@ public partial class MainWindow : Window
         UpdatePlacementButtons();
         RefreshProjectRows();
         RefreshNumCalcStatus();
-        RefreshMacPresentation();
+        RefreshWorkspaceChrome();
         RefreshWorkflow();
         RefreshAcousticGridStatus();
     }

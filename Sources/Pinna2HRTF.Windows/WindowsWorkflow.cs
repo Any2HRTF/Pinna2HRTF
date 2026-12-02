@@ -318,7 +318,7 @@ public partial class MainWindow
         var stages = WorkflowStepStages(project, step);
         if (stages.Length == 0 || queuedStages.ContainsKey(project.Id) || !StageCanRun(stages[0], project)) return;
         SelectWorkflowStep(step);
-        if (!macInspectorVisible) ToggleMacInspector();
+        if (!workflowPaneVisible) ToggleWorkflowPane();
         StartWorkflowSequence(project, stages);
     }
 
@@ -341,7 +341,7 @@ public partial class MainWindow
     void SyncPaneMenu()
     {
         if (projectsViewItem != null) projectsViewItem.IsChecked = !projectsCollapsed;
-        if (workflowViewItem != null) workflowViewItem.IsChecked = macInspectorVisible;
+        if (workflowViewItem != null) workflowViewItem.IsChecked = workflowPaneVisible;
         if (logViewItem != null) logViewItem.IsChecked = !logCollapsed;
     }
 
@@ -385,7 +385,7 @@ public partial class MainWindow
     {
         if (selectedProject is { } p && (runs.ContainsKey(p.Id) || queuedStages.ContainsKey(p.Id))) { StopProject(p); return; }
         var action = NextWorkflowAction(); SelectWorkflowStep(action.Step);
-        if (!macInspectorVisible) ToggleMacInspector();
+        if (!workflowPaneVisible) ToggleWorkflowPane();
         if (!action.Enabled) return;
         if (scanAlignmentMode) { _ = ApplyScanAlignmentAsync(); return; }
         if ((action.Step == SetupPage || action.Step == PreparationPage && action.Stage == null && selectedProject is { } pending && WorkflowInputIssue(pending) != null) && selectedProject is { } project) {
@@ -486,7 +486,7 @@ public partial class MainWindow
             if (workflowLevelOffset != null) workflowLevelOffset.Visibility = normalizeHrtfsBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (workflowSamplingRate != null) workflowSamplingRate.Visibility = resampleHrirsBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             workflowSpatial.Visibility = spatialUpsamplingBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            workflowCompact.Visibility = macInspectorVisible ? Visibility.Collapsed : Visibility.Visible;
+            workflowCompact.Visibility = workflowPaneVisible ? Visibility.Collapsed : Visibility.Visible;
             workflowProgress.Visibility = p != null && runs.ContainsKey(p.Id) ? Visibility.Visible : Visibility.Collapsed;
             pipelineHintText.Text = reason ?? (p == null ? "Select a project" : next.Fit != null ? "Manual fit required" : next.Stage != null ? "Ready" : stoppable ? "Running" : "Next action");
             if (retry && reason == null) pipelineHintText.Text = next.Stage!.Title + " failed. Review its inputs before retrying.";

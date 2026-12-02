@@ -2,7 +2,6 @@ param(
     [string]$OutputDirectory,
     [string]$RuntimePackage,
     [string]$ExternalRoot,
-    [switch]$MacImitation,
     [switch]$SkipPythonEnvironment,
     [switch]$AllowMissingExternalTools
 )
@@ -46,7 +45,7 @@ $distExternal = Join-Path $dist "External"; $distBin = Join-Path $distExternal "
 $savedBuildEnvironment = @{}
 foreach ($name in @('UV_CACHE_DIR','UV_PYTHON_INSTALL_DIR','UV_VENV_RELOCATABLE','GIT_CONFIG_COUNT','GIT_CONFIG_KEY_0','GIT_CONFIG_VALUE_0')) { $savedBuildEnvironment[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 try {
-& $dotnetPath publish (Join-Path $windowsProject "Pinna2HRTF.Windows.csproj") -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false "-p:MacImitation=$($MacImitation.IsPresent.ToString().ToLowerInvariant())" -p:NuGetAudit=false
+& $dotnetPath publish (Join-Path $windowsProject "Pinna2HRTF.Windows.csproj") -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:NuGetAudit=false
 if ($LASTEXITCODE -ne 0) {
     throw "dotnet publish failed with exit code $LASTEXITCODE"
 }
