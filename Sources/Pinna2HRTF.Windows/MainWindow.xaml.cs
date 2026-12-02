@@ -261,7 +261,7 @@ public partial class MainWindow : Window
         var hwnd = WindowNative.GetWindowHandle(this);
         var id = Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(id);
-        appWindow.Title = "Pinna2HRTF 2.0 beta";
+        appWindow.Title = "Pinna2HRTF 2.0 beta 2";
         try
         {
             var icon = Path.Combine(AppContext.BaseDirectory, "app_icon.ico");
