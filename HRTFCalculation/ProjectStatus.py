@@ -506,26 +506,70 @@ class ProjectStatus:
                     return f"NumCalc exited, but {side}-ear frequency results are incomplete. Previous SOFA files do not validate the new run."
         if stage != "postprocessing":
             return None
-        names = [{path.name for path in (self.side_folder(side) / "Output2HRTF").iterdir() if path.suffix.lower() == ".sofa"} for side in self.pipeline_sides]
-        if not names or not names[0] or any(other != names[0] for other in names):
-            return "Postprocessing is missing matching SOFA results for the selected ears."
-        expected = [name[:-5] + "_merged.sofa" for name in names[0]] if len(names) == 2 else names[0]
-        if not all(file_has_data(self.output_folder / name) and is_sofa_container(self.output_folder / name) for name in expected):
-            return "Postprocessing did not produce all expected HRTF and HRIR files."
-        validate_sofa([path for path in listing(self.output_folder) if path.suffix.lower() == ".sofa"])
+        return self.verify_sofa_exports()
+
+    def verify_sofa_exports(self):
+        import numpy as np
+        from .AcousticTorso import corrected_hrtf_name, validate_grid
+        from .Postprocessing.postprocessing import hrir_export_name, native_hrir_rate
+        from .RunConfig import SOLVER_HRTF_ARCHIVE, solver_sofa_files
+
+        projects = [self.side_folder(side) for side in self.pipeline_sides]
+        try:
+            solver_files = list(solver_sofa_files(projects, pattern="HRTF_*.sofa"))
+        except ValueError as error:
+            return str(error)
+        grid = validate_grid(self.config) if self.config.preprocessing.torso_mode == "acoustic" else None
+        export_settings = self.config.postprocessing
+        checked = set()
+
+        for name, _ in solver_files:
+            archived = self.output / SOLVER_HRTF_ARCHIVE / name
+            if not is_sofa_container(archived):
+                return f"Missing the full-grid solver HRTF archive: {name}"
+            hrtf_name = corrected_hrtf_name(self.config, name, grid) if grid is not None else name
+            hrtf = self.output_folder / hrtf_name
+            if not is_sofa_container(hrtf):
+                return f"Missing the final HRTF: {hrtf_name}"
+            transfer = read_valid_sofa(hrtf)
+            checked.add(hrtf)
+            if transfer.GLOBAL_DataType != "TF":
+                return f"Expected a complex transfer function in {hrtf_name}."
+            if not self.config.preprocessing.compute_hrirs:
+                continue
+            rate = export_settings.sampling_rate if export_settings.resample_hrirs else native_hrir_rate(transfer)
+            hrir_name = hrir_export_name(hrtf, rate)
+            hrir = self.output_folder / hrir_name
+            if not is_sofa_container(hrir):
+                return f"Missing the final HRIR: {hrir_name}"
+            impulse = read_valid_sofa(hrir)
+            checked.add(hrir)
+            transfer_receivers = np.asarray(transfer.ReceiverPosition).reshape(-1, 3)
+            impulse_receivers = np.asarray(impulse.ReceiverPosition).reshape(-1, 3)
+            if (impulse.GLOBAL_DataType != "FIR" or not np.all(np.asarray(impulse.Data_SamplingRate) == rate)
+                    or not np.array_equal(transfer.SourcePosition, impulse.SourcePosition)
+                    or not np.array_equal(transfer_receivers, impulse_receivers)):
+                return f"HRIR rate or positions do not match the HRTF export: {hrir_name}"
+        validate_sofa([path for path in listing(self.output_folder) if path.suffix.lower() == ".sofa" and path not in checked])
         return None
 
 
-def validate_sofa(paths):
+def read_valid_sofa(path):
     from .SofaIO import install_windows_paths
     install_windows_paths()
     import numpy as np
     import sofar
+
+    sofa = sofar.read_sofa(str(path), verify=True, verbose=False)
+    arrays = [np.asarray(getattr(sofa, key)) for key in ("Data_IR", "Data_Real", "Data_Imag") if hasattr(sofa, key)]
+    if not arrays or any(not array.size or not np.all(np.isfinite(array)) for array in arrays):
+        raise ValueError("SOFA contains missing or nonfinite data: " + str(path))
+    return sofa
+
+
+def validate_sofa(paths):
     for path in paths:
-        sofa = sofar.read_sofa(str(path), verify=True, verbose=False)
-        arrays = [np.asarray(getattr(sofa, key)) for key in ("Data_IR", "Data_Real", "Data_Imag") if hasattr(sofa, key)]
-        if not arrays or any(not array.size or not np.all(np.isfinite(array)) for array in arrays):
-            raise ValueError("SOFA contains missing or nonfinite data: " + str(path))
+        read_valid_sofa(path)
 
 
 def status(command):

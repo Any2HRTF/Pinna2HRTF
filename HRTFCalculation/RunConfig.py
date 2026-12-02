@@ -580,18 +580,25 @@ def slurm_worker_text(config: PipelineConfig) -> str:
     ])
 
 
+def solver_sofa_files(projects: list[Path], pattern: str = "*.sofa"):
+    if len(projects) not in (1, 2):
+        raise ValueError("SOFA export requires one or two projects")
+    by_project = [{source.name: source for source in (project / "Output2HRTF").glob(pattern) if source.is_file()}
+                  for project in projects]
+    if not by_project[0] or any(entries.keys() != by_project[0].keys() for entries in by_project[1:]):
+        raise ValueError("The included ears must have matching, non-empty SOFA file sets.")
+    for name in sorted(by_project[0]):
+        combined = Path(name).stem + "_merged.sofa" if len(projects) == 2 else name
+        yield combined, tuple(entries[name] for entries in by_project)
+
+
 def collect_sofa_files(projects: list[Path], output_dir: Path, pattern: str = "*.sofa") -> None:
-    if not projects:
-        raise ValueError("No projects were provided for SOFA export")
+    files = list(solver_sofa_files(projects, pattern))
     if len(projects) == 2:
         from mesh2hrtf.Output2HRTF.merge_sofa_files import _merge_sofa_files
         import numpy as np
         import sofar
-        ears = [{source.name: source for source in (project / "Output2HRTF").glob(pattern)} for project in projects]
-        if not ears[0] or set(ears[0]) != set(ears[1]):
-            raise ValueError("Left and right projects must contain matching, non-empty SOFA file sets")
-        for name in sorted(ears[0]):
-            left_path, right_path = (ear[name] for ear in ears)
+        for name, (left_path, right_path) in files:
             left, right = (sofar.read_sofa(str(path)) for path in (left_path, right_path))
             left_positions, right_positions = (np.asarray(sofa.SourcePosition) for sofa in (left, right))
             if (left.SourcePosition_Type != right.SourcePosition_Type
@@ -599,18 +606,13 @@ def collect_sofa_files(projects: list[Path], output_dir: Path, pattern: str = "*
                     or left_positions.shape != right_positions.shape
                     or not np.allclose(left_positions, right_positions, atol=1e-8, rtol=0)):
                 raise ValueError(f"Left and right SOFA source positions or their order differ for {name}. Use the same evaluation grid for both ears.")
-            target = output_dir / (Path(name).stem + "_merged.sofa")
+            target = output_dir / name
             _merge_sofa_files((str(left_path), str(right_path)), str(target))
             if not target.is_file():
                 raise ValueError(f"SOFA merge did not produce {target}")
-    elif len(projects) == 1:
-        files = sorted((projects[0] / "Output2HRTF").glob(pattern))
-        if not files:
-            raise ValueError(f"No SOFA files found for {projects[0]}")
-        for source in files:
-            shutil.copy2(source, output_dir / source.name)
     else:
-        raise ValueError("SOFA export requires one or two projects")
+        for name, (source,) in files:
+            shutil.copy2(source, output_dir / name)
 
 
 def inspect_sofa_files(output_dir: Path) -> None:

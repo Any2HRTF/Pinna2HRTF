@@ -115,10 +115,14 @@ def export_identity(config):
             "algorithm": algorithm_identity(("__init__.py", "apply_torso.py", "sofa_subset.py", "torso_reflection_model.py", "grid_workflow.py"))}
 
 
+def corrected_hrtf_name(config, name, grid):
+    return Path(name).stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa"
+
+
 def correct_export(config, source, destination, grid, logger=print):
     from .apply_torso import correct_hrtf
 
-    target = destination / (source.stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa")
+    target = destination / corrected_hrtf_name(config, source.name, grid)
     if target.exists():
         raise FileExistsError(target)
     logger(f"Applying acoustic torso reflection and shadow to {source.name}")

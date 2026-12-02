@@ -25,9 +25,18 @@ def resample_hrir_files(output_dir, sampling_rate=48000):
         sf.write_sofa(str(hrir_path), resampled)
 
 
+def native_hrir_rate(sofa):
+    return round(2 * np.asarray(sofa.N).reshape(-1)[-1])
+
+
+def hrir_export_name(hrtf_path, rate):
+    stem = Path(hrtf_path).stem.removeprefix("HRTF_")
+    return f"HRIR_{stem}_{rate}Hz.sofa"
+
+
 def write_hrir_from_hrtf(hrtf_path, speed_of_sound, resample_rate=None, acoustic_dc=None, torso_mode="off"):
     sofa = sf.read_sofa(str(hrtf_path))
-    native_rate = round(2 * np.asarray(sofa.N).reshape(-1)[-1])
+    native_rate = native_hrir_rate(sofa)
     shift = int(np.round(0.30 * native_rate / float(speed_of_sound)))
     hrir = m2h.compute_hrirs(sofa, shift)
     if acoustic_dc is not None:
@@ -38,8 +47,7 @@ def write_hrir_from_hrtf(hrtf_path, speed_of_sound, resample_rate=None, acoustic
     if resample_rate is not None and resample_rate != native_rate:
         hrir = m2h.resample_sofa_file(hrir, resample_rate)
     rate = int(np.asarray(hrir.Data_SamplingRate).reshape(-1)[0])
-    stem = hrtf_path.stem.removeprefix("HRTF_")
-    destination = hrtf_path.with_name(f"HRIR_{stem}_{rate}Hz.sofa")
+    destination = hrtf_path.with_name(hrir_export_name(hrtf_path, rate))
     if destination.exists():
         raise FileExistsError(destination)
     sf.write_sofa(str(destination), hrir)
