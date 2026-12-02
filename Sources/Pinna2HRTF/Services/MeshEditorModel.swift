@@ -20,8 +20,8 @@ final class MeshEditorModel: EditorDocument {
     @Published var error: String?
     @Published var selectedFaces = Set<Int>()
     @Published var throughSelection = false
-    @Published var landmarks: [SCNVector3] = []
-    @Published var landmarkSlot = 0
+    @Published private(set) var landmarks: [SCNVector3] = []
+    @Published private(set) var landmarkSlot = 0
     @Published var showCoordinateSystem = true { didSet { coordinateNode?.isHidden = !showCoordinateSystem } }
     @Published var planeNormalX = 0.0
     @Published var planeNormalY = 1.0
@@ -43,6 +43,7 @@ final class MeshEditorModel: EditorDocument {
     private var vertexData = Data(), normalData = Data()
     private var boundsMin = SIMD3<Float>(repeating: -1), boundsMax = SIMD3<Float>(repeating: 1)
     private var coordinateNode: SCNNode?
+    private var alignmentPlaneNode: SCNNode?
     private var meshNode: SCNNode?
     private var meshEdgesNode: SCNNode?
     private var selectionNode: SCNNode?
@@ -146,14 +147,14 @@ final class MeshEditorModel: EditorDocument {
             versions = Array(versions.prefix(currentVersion + 1)) + [next]
             var operation = arguments
             operation["action"] = action
-            for key in ["transform", "alignment_method", "landmark_labels"] {
+            for key in ["transform", "alignment_method", "landmark_labels", "aligned_points"] {
                 if let value = result[key] { operation[key] = value }
             }
             operations = Array(operations.prefix(currentVersion)) + [operation]
             registerVersionChange(restoring: currentVersion, actionName: actionName)
             currentVersion += 1
             selectedFaces.removeAll()
-            if action == "align" { landmarks.removeAll(); refreshMarkers(); tool = .landmarks; resetCamera() }
+            if action == "align" { refreshMarkers(); resetCamera() }
             if action == "cut" { tool = .selection; planeOffset = 0 }
             refreshOverlays()
             revision += 1
@@ -180,7 +181,6 @@ final class MeshEditorModel: EditorDocument {
             try install(result)
             currentVersion = index
             selectedFaces.removeAll()
-            landmarks.removeAll()
             refreshMarkers()
             tool = request.isAlignment ? .landmarks : .selection
             refreshOverlays()
@@ -298,7 +298,26 @@ final class MeshEditorModel: EditorDocument {
     }
     var pointOfView: SCNNode? { cameraNode }
 
-    static let landmarkNames = ["Below left eye", "Below right eye", "Left ear-canal entrance", "Right ear-canal entrance"]
+    static let landmarkNames = ["Left orbital rim", "Right orbital rim", "Left ear canal", "Right ear canal"]
+    static let landmarkInstructions = [
+        "Click the lowest point on the lower orbital rim (the bone just below the left eye).",
+        "Click the lowest point on the lower orbital rim (the bone just below the right eye).",
+        "Click the entrance to the left ear canal.",
+        "Click the entrance to the right ear canal."
+    ]
+
+    func selectLandmark(_ index: Int) async {
+        guard !busy, !versions.isEmpty, Self.landmarkNames.indices.contains(index), index <= landmarks.count else { return }
+        if hasAlignment {
+            await showVersion(0)
+            guard !hasAlignment else { return }
+            undoManager.removeAllActions()
+            resetCamera()
+        }
+        landmarkSlot = index
+        error = nil
+    }
+
     static let landmarkColors: [NSColor] = [.systemRed, .systemOrange, .systemBlue, .systemGreen]
     static let landmarkImages: [NSImage?] = ["left_orbitale", "right_orbitale", "left_ear_canal_entrance", "right_ear_canal_entrance"].map {
         NSImage(contentsOf: Defaults.pipelineRoot.appendingPathComponent("AlignmentLandmarks/\($0).png"))
@@ -308,12 +327,12 @@ final class MeshEditorModel: EditorDocument {
         guard !busy, !hasAlignment, !versions.isEmpty, tool == .landmarks else { return }
         if landmarkSlot < landmarks.count { landmarks[landmarkSlot] = point }
         else { landmarks.append(point) }
-        landmarkSlot = min(landmarks.count, Self.landmarkNames.count - 1)
+        if landmarks.count < Self.landmarkNames.count { landmarkSlot = landmarks.count }
         refreshMarkers()
         if landmarks.count == Self.landmarkNames.count {
             let points = landmarks.map { [Double($0.x), Double($0.y), Double($0.z)] }
             Task {
-                guard !hasAlignment else { return }
+                guard !hasAlignment, landmarks.map({ [Double($0.x), Double($0.y), Double($0.z)] }) == points else { return }
                 await edit("align", actionName: "Alignment", arguments: ["points": points])
             }
         }
@@ -332,7 +351,27 @@ final class MeshEditorModel: EditorDocument {
     private func refreshMarkers() {
         markerNodes.forEach { $0.removeFromParentNode() }; markerNodes.removeAll()
         let colors = Self.landmarkColors
-        for (index, point) in landmarks.enumerated() {
+        alignmentPlaneNode?.removeFromParentNode()
+        alignmentPlaneNode = nil
+        var points = landmarks
+        if hasAlignment, let aligned = operations[currentVersion - 1]["aligned_points"] as? [[Double]] {
+            points = aligned.map { SCNVector3(Float($0[0]), Float($0[1]), Float($0[2])) }
+            let size = CGFloat(span * 1.3)
+            let plane = SCNPlane(width: size, height: size)
+            let material = SCNMaterial()
+            material.diffuse.contents = NSColor.lightGray.withAlphaComponent(0.17)
+            material.lightingModel = .constant
+            material.isDoubleSided = true
+            material.writesToDepthBuffer = false
+            plane.materials = [material]
+            let node = SCNNode(geometry: plane)
+            node.categoryBitMask = 16
+            node.castsShadow = false
+            node.renderingOrder = 10
+            coordinateNode?.addChildNode(node)
+            alignmentPlaneNode = node
+        }
+        for (index, point) in points.enumerated() {
             let sphere = SCNSphere(radius: CGFloat(span * 0.006))
             sphere.firstMaterial?.diffuse.contents = colors[index]
             sphere.firstMaterial?.lightingModel = .constant

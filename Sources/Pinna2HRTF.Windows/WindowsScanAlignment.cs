@@ -1,3 +1,4 @@
+using HelixToolkit;
 using HelixToolkit.Maths;
 using HelixToolkit.SharpDX;
 using HelixToolkit.WinUI.SharpDX;
@@ -24,9 +25,10 @@ public partial class MainWindow
     bool alignmentPreviewing;
     bool alignmentDiscardPromptOpen;
     readonly HashSet<string> activeAlignmentWorkspaces = [];
-    readonly CheckBox coordinateToggle = new() { Content = "Show coordinate system", IsChecked = true };
+    readonly CheckBox coordinateToggle = new() { Content = "Show axes and plane", IsChecked = true };
     readonly ProgressRing alignmentLoadingRing = new() { Width = 20, Height = 20, IsActive = false, Visibility = Visibility.Collapsed };
     readonly List<LineGeometryModel3D> alignmentAxes = [];
+    MeshGeometryModel3D? alignmentPlane;
 
     static bool IsGeneratedAlignment(ProjectRecord project, string path) =>
         (!string.IsNullOrWhiteSpace(project.SaveLocation) && SamePath(path, Path.Combine(project.SaveLocation, "MeshEdits", "AlignedScan.ply")))
@@ -68,10 +70,8 @@ public partial class MainWindow
 
     void UpdateAlignmentSaveEnabled()
     {
-        if (pendingAlignment != null)
-            scanAlignmentStatus.Text = "Inspect alignment: X forward, Y left, Z up. Save or cancel.";
-        applyScanAlignmentButton.IsEnabled = pendingAlignment != null && !alignmentSaving && !alignmentPreviewing
-            && alignmentWorkspace != null && SamePath(currentMesh?.Path, Path.Combine(alignmentWorkspace, "aligned.ply"));
+        UpdateAlignmentGuide();
+        applyScanAlignmentButton.IsEnabled = ShowingAlignedMesh && !alignmentSaving && !alignmentPreviewing;
         RefreshWorkflow();
     }
 
@@ -82,12 +82,52 @@ public partial class MainWindow
         if (alignmentWorkspace != null && !activeAlignmentWorkspaces.Contains(alignmentWorkspace)) { try { Directory.Delete(alignmentWorkspace, true); } catch (IOException) { } }
         alignmentWorkspace = null; alignmentSource = null; alignmentSourceHash = null;
         applyScanAlignmentButton.IsEnabled = false;
-        foreach(var axis in alignmentAxes) meshViewport.Items.Remove(axis); alignmentAxes.Clear();
+        ClearAlignmentReference();
+    }
+
+    void ClearAlignmentReference()
+    {
+        foreach (var axis in alignmentAxes) meshViewport.Items.Remove(axis);
+        alignmentAxes.Clear();
+        if (alignmentPlane != null) meshViewport.Items.Remove(alignmentPlane);
+        alignmentPlane = null;
+    }
+
+    bool ShowingAlignedMesh => pendingAlignment != null && alignmentWorkspace != null
+        && currentMesh != null && SamePath(currentMesh.Path, Path.Combine(alignmentWorkspace, "aligned.ply"));
+
+    void RefreshAlignmentMarkers()
+    {
+        foreach (var marker in scanAlignmentMarkerVisuals)
+        {
+            meshViewport.Items.Remove(marker);
+            meshVisuals.Remove(marker);
+        }
+        scanAlignmentMarkerVisuals.Clear();
+        if (!scanAlignmentMode || currentMesh == null) return;
+        var points = scanAlignmentLandmarks.ToArray();
+        if (ShowingAlignedMesh)
+            points = pendingAlignment!.Value.GetProperty("aligned_points").EnumerateArray()
+                .Select(p => new Vector3(p[0].GetSingle(), p[1].GetSingle(), p[2].GetSingle())).ToArray();
+        else if (!SamePath(currentMesh.Path, alignmentSessionSource)) return;
+        for (var index = 0; index < points.Length; index++)
+        {
+            var color = AlignmentLandmarks[index].Color;
+            var marker = new MeshGeometryModel3D
+            {
+                Geometry = MeshLoader.CreateSphere(currentMesh.ToDisplay(points[index]), currentMesh.MaximumDimension * 0.006),
+                Material = new PhongMaterial { DiffuseColor = color, EmissiveColor = color },
+                IsHitTestVisible = false
+            };
+            meshViewport.Items.Add(marker);
+            meshVisuals.Add(marker);
+            scanAlignmentMarkerVisuals.Add(marker);
+        }
     }
 
     void UpdateAlignmentAxes()
     {
-        foreach(var axis in alignmentAxes)meshViewport.Items.Remove(axis);alignmentAxes.Clear();
+        ClearAlignmentReference();
         meshViewport.ShowCoordinateSystem = scanAlignmentMode && coordinateToggle.IsChecked == true;
         if (!scanAlignmentMode || coordinateToggle.IsChecked != true || currentMesh == null) return;
         var start=currentMesh.ToDisplay(Vector3.Zero);var length=(float)(750*currentMesh.Scale);
@@ -97,6 +137,29 @@ public partial class MainWindow
             var line=new LineGeometryModel3D{Geometry=builder.ToLineGeometry3D(),Color=color,Thickness=3,IsHitTestVisible=false};
             alignmentAxes.Add(line);meshViewport.Items.Add(line);
         }
+        if (!ShowingAlignedMesh) return;
+        var half = (float)(currentMesh.MaximumDimension * 0.65);
+        var x = Vector3.UnitX * half;
+        var y = Vector3.UnitY * half;
+        var geometry = new MeshGeometry3D
+        {
+            Positions = new Vector3Collection { start - x - y, start + x - y, start + x + y, start - x + y },
+            Indices = new IntCollection { 0, 1, 2, 0, 2, 3 }
+        };
+        MeshLoader.CalculateNormals(geometry);
+        alignmentPlane = new MeshGeometryModel3D
+        {
+            Geometry = geometry,
+            Material = new PhongMaterial
+            {
+                DiffuseColor = new Color4(0.82f, 0.82f, 0.82f, 0.17f),
+                EmissiveColor = new Color4(0.48f, 0.48f, 0.48f, 1f)
+            },
+            CullMode = SharpDX.Direct3D11.CullMode.None,
+            IsTransparent = true,
+            IsHitTestVisible = false
+        };
+        meshViewport.Items.Add(alignmentPlane);
     }
 
     void RestartAlignmentPicks()
@@ -129,6 +192,7 @@ public partial class MainWindow
         applyScanAlignmentButton.IsEnabled=false;
         alignmentSaving = pendingAlignment != null;
         alignmentPreviewing = previewOnly;
+        UpdateAlignmentGuide();
         RefreshWorkflow();
         try
         {
@@ -137,7 +201,7 @@ public partial class MainWindow
                 if(alignmentProjectId!=project.Id||alignmentWorkspace==null||alignmentSource==null)throw new IOException("The project changed; restart alignment.");
                 var destination=Path.Combine(originalRoot,"MeshEdits","AlignedScan.ply");
                 var operation=new Dictionary<string,object>{["action"]="align",["points"]=scanAlignmentLandmarks.Select(p=>new[]{(double)p.X,p.Y,p.Z}).ToArray(),
-                    ["transform"]=aligned.GetProperty("transform"),["alignment_method"]=aligned.GetProperty("alignment_method"),["landmark_labels"]=new[]{"nose_tip","left_ear_canal_entrance","right_ear_canal_entrance"}};
+                    ["transform"]=aligned.GetProperty("transform"),["alignment_method"]=aligned.GetProperty("alignment_method"),["landmark_labels"]=aligned.GetProperty("landmark_labels"),["aligned_points"]=aligned.GetProperty("aligned_points")};
                 var staged = Path.Combine(workspace!, "saved-alignment.ply");
                 await RunMeshEditorPythonAsync(new(){["action"]="save",["kind"]="alignment",["source"]=Path.Combine(workspace!,"aligned.ply"),
                     ["original_source"]=originalSource!,["original_sha256"]=originalHash!,["destination"]=staged,["operations"]=new[]{operation}});
@@ -166,12 +230,16 @@ public partial class MainWindow
             alignmentSourceHash=result.GetProperty("source_sha256").GetString();
             pendingAlignment=result;
             SelectAlignmentArtifact(new Artifact("Alignment preview — unsaved",preview));
-            scanAlignmentStatus.Text = "Inspect alignment: X forward, Y left, Z up. Save or cancel.";
+            if (!alignmentLoadingRing.IsActive) UpdateAlignmentInstruction();
         }
         catch(Exception error){AppendLog("Scan alignment: " + error.Message, project.Id); if(selectedProject==project && session==alignmentGeneration)scanAlignmentStatus.Text=error.Message;}
         finally
         {
-            if (session == alignmentGeneration) { alignmentLoadingRing.IsActive = false; alignmentLoadingRing.Visibility = Visibility.Collapsed; }
+            if (session == alignmentGeneration && (pendingAlignment == null || ShowingAlignedMesh))
+            {
+                alignmentLoadingRing.IsActive = false;
+                alignmentLoadingRing.Visibility = Visibility.Collapsed;
+            }
             alignmentSaving = false;
             alignmentPreviewing = false;
             if (workspace != null)
@@ -179,7 +247,7 @@ public partial class MainWindow
                 activeAlignmentWorkspaces.Remove(workspace);
                 if (alignmentWorkspace != workspace) { try { Directory.Delete(workspace, true); } catch(IOException) {} }
             }
-            if(selectedProject==project && session==alignmentGeneration && scanAlignmentMode)UpdateAlignmentSaveEnabled();
+            if (scanAlignmentMode) UpdateAlignmentSaveEnabled();
         }
     }
 }

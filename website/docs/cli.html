@@ -156,6 +156,8 @@ Pinna2HRTF sofa-export --config project.yaml</code></pre>
   reviewed_left: null
   reviewed_right: null</code></pre>
 
+      <p>For head alignment, <code>Pinna2HRTF mesh</code> accepts a JSON request on stdin with <code>action: "align"</code>, the input <code>source</code>, an <code>output</code> mesh path, a <code>frame</code> directory, and four XYZ <code>points</code> in source mesh coordinates. Give the left and right lower orbital rims, then the left and right ear-canal entrances. The reply includes <code>transform</code>, <code>landmark_labels</code>, and <code>aligned_points</code> in the same order, in the aligned mesh coordinates.</p>
+
       <h2 id="run-individual-stages-without-yaml">Run individual steps without YAML</h2>
       <p>Preparation needs a YAML configuration. The other steps also accept standalone command-line options; <code>--help</code> lists them. For example:</p>
       <pre><code>uv run Pinna2HRTF ear-model --help

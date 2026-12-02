@@ -32,7 +32,7 @@ ALIGNMENT_LANDMARKS = ['left_orbitale', 'right_orbitale', 'left_ear_canal_entran
 def frankfurt_transform(points):
     points = np.asarray(points, dtype=float)
     if points.shape != (4, 3) or not np.isfinite(points).all():
-        raise ValueError('Pick the points below the left and right eye, then the left and right ear-canal entrances.')
+        raise ValueError('Pick the lowest points of the left and right lower orbital rims, then the left and right ear-canal entrances.')
     left_eye, right_eye, left, right = points
     origin = (left + right) / 2
     lateral = left - right
@@ -40,7 +40,7 @@ def frankfurt_transform(points):
         raise ValueError('The two ear-canal entrance landmarks must be distinct.')
     lateral /= np.linalg.norm(lateral)
     if np.dot(left_eye - right_eye, lateral) <= 0:
-        raise ValueError('The eye points look swapped. Pick below the left eye first, then below the right eye.')
+        raise ValueError('The orbital rim points look swapped. Pick the left side first, then the right.')
     anterior = (left_eye + right_eye) / 2 - origin
     anterior -= np.dot(anterior, lateral) * lateral
     if np.linalg.norm(anterior) < 1e-6:
@@ -178,6 +178,7 @@ def execute(request):
     result = frame(mesh, request['frame'])
     if action == 'align':
         result['transform'] = matrix.tolist()
+        result['aligned_points'] = trimesh.transform_points(np.asarray(request['points'], dtype=float), matrix).tolist()
         if request.get('original_source'):
             result['source_sha256'] = digest(request['original_source'])
         result['alignment_method'] = 'frankfurt_plane'

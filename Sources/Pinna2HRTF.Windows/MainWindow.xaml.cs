@@ -797,7 +797,6 @@ public partial class MainWindow : Window
         var alignmentPanel = new StackPanel { Spacing = 6 };
         scanAlignmentStatus = new TextBlock
         {
-            Text = "Click below the left eye, below the right eye, then the left and right ear-canal entrances",
             TextWrapping = TextWrapping.Wrap
         };
         applyScanAlignmentButton.Click += async (_, _) => await ApplyScanAlignmentAsync();
@@ -1770,33 +1769,83 @@ public partial class MainWindow : Window
     {
         if (alignmentSaving) return;
         ClearAlignmentPreview();
-        if (meshViewport.Items != null)
-            foreach (var marker in scanAlignmentMarkerVisuals) meshViewport.Items.Remove(marker);
-        foreach (var marker in scanAlignmentMarkerVisuals) meshVisuals.Remove(marker);
-        scanAlignmentMarkerVisuals.Clear();
         scanAlignmentLandmarks.Clear();
-        applyScanAlignmentButton.IsEnabled = false;
-        scanAlignmentStatus.Text = "Click below the left eye, below the right eye, then the left and right ear-canal entrances";
+        alignmentLandmarkSlot = 0;
+        RefreshAlignmentMarkers();
+        UpdateAlignmentInstruction();
         UpdateAlignmentGuide();
     }
 
-    static readonly (string Id, string Title)[] AlignmentLandmarks =
-        [("left_orbitale", "Below left eye"), ("right_orbitale", "Below right eye"), ("left_ear_canal_entrance", "Left ear canal"), ("right_ear_canal_entrance", "Right ear canal")];
-    readonly StackPanel alignmentGuide = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    static readonly (string Id, string Title, string Instruction, Color4 Color)[] AlignmentLandmarks =
+    [
+        ("left_orbitale", "Left orbital rim", "Click the lowest point on the lower orbital rim (the bone just below the left eye).", new(1f, 0.2f, 0.2f, 1f)),
+        ("right_orbitale", "Right orbital rim", "Click the lowest point on the lower orbital rim (the bone just below the right eye).", new(1f, 0.6f, 0.1f, 1f)),
+        ("left_ear_canal_entrance", "Left ear canal", "Click the entrance to the left ear canal.", new(0.2f, 0.45f, 1f, 1f)),
+        ("right_ear_canal_entrance", "Right ear canal", "Click the entrance to the right ear canal.", new(0.2f, 0.9f, 0.35f, 1f))
+    ];
+    readonly StackPanel alignmentGuide = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    int alignmentLandmarkSlot;
+
+    void UpdateAlignmentInstruction()
+    {
+        scanAlignmentStatus.Text = pendingAlignment != null
+            ? "Inspect the alignment. Select a landmark picture to adjust its pick."
+            : AlignmentLandmarks[alignmentLandmarkSlot].Instruction;
+    }
 
     void UpdateAlignmentGuide()
     {
         if (alignmentGuide.Children.Count == 0)
-            foreach (var (id, title) in AlignmentLandmarks)
+            for (var index = 0; index < AlignmentLandmarks.Length; index++)
             {
-                var item = new StackPanel { Spacing = 2, Width = 72 };
+                var (id, title, instruction, _) = AlignmentLandmarks[index];
+                var slot = index;
+                var item = new StackPanel { Spacing = 2, Width = 70 };
                 var path = Path.Combine(packageRoot, "AlignmentLandmarks", id + ".png");
-                if (File.Exists(path)) item.Children.Add(new Image { Source = new BitmapImage(new Uri(path)), Width = 72, Height = 72, Stretch = Stretch.Uniform });
+                if (File.Exists(path)) item.Children.Add(new Image { Source = new BitmapImage(new Uri(path)), Width = 70, Height = 70, Stretch = Stretch.Uniform });
                 item.Children.Add(new TextBlock { Text = title, FontSize = 11, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap });
-                alignmentGuide.Children.Add(item);
+                var button = new Button { Content = item, Padding = new Thickness(3), VerticalAlignment = VerticalAlignment.Stretch };
+                AutomationProperties.SetHelpText(button, instruction);
+                ToolTipService.SetToolTip(button, instruction);
+                AutomationProperties.SetName(button, title);
+                button.Click += (_, _) => SelectAlignmentLandmark(slot);
+                alignmentGuide.Children.Add(button);
             }
         for (var index = 0; index < alignmentGuide.Children.Count; index++)
-            alignmentGuide.Children[index].Opacity = scanAlignmentLandmarks.Count >= AlignmentLandmarks.Length || index == scanAlignmentLandmarks.Count ? 1 : 0.4;
+        {
+            var button = (Button)alignmentGuide.Children[index];
+            var current = pendingAlignment == null && index == alignmentLandmarkSlot;
+            button.IsEnabled = index <= scanAlignmentLandmarks.Count && !alignmentSaving && !alignmentPreviewing && !alignmentLoadingRing.IsActive;
+            button.Opacity = current || index < scanAlignmentLandmarks.Count ? 1 : 0.5;
+            button.BorderThickness = new Thickness(current ? 2 : 1);
+            button.ClearValue(Control.BorderBrushProperty);
+            if (current)
+            {
+                var color = AlignmentLandmarks[index].Color;
+                button.BorderBrush = new SolidColorBrush(ColorHelper.FromArgb(255, (byte)(color.Red * 255), (byte)(color.Green * 255), (byte)(color.Blue * 255)));
+            }
+        }
+    }
+
+    void SelectAlignmentLandmark(int slot)
+    {
+        if (!scanAlignmentMode || alignmentSaving || alignmentPreviewing || alignmentLoadingRing.IsActive
+            || alignmentDiscardPromptOpen || slot > scanAlignmentLandmarks.Count || alignmentSessionSource is not string source) return;
+        alignmentLandmarkSlot = slot;
+        if (pendingAlignment != null)
+        {
+            var preview = Path.Combine(alignmentWorkspace!, "aligned.ply");
+            ClearAlignmentPreview();
+            SelectAlignmentArtifact(new Artifact("Full-head scan alignment", source));
+            if (artifacts.FirstOrDefault(item => SamePath(item.Path, preview)) is { } discarded) artifacts.Remove(discarded);
+        }
+        if (!alignmentLoadingRing.IsActive)
+        {
+            RefreshAlignmentMarkers();
+            UpdateAlignmentInstruction();
+        }
+        UpdateAlignmentGuide();
+        UpdateAlignmentSaveEnabled();
     }
 
     Task ApplyScanAlignmentAsync() => PreviewOrSaveAlignmentAsync();
@@ -2166,7 +2215,8 @@ public partial class MainWindow : Window
         {
             alignmentLoadingRing.IsActive = true;
             alignmentLoadingRing.Visibility = Visibility.Visible;
-            scanAlignmentStatus.Text = "Loading head scan…";
+            scanAlignmentStatus.Text = pendingAlignment == null ? "Loading head scan…" : "Loading alignment preview…";
+            UpdateAlignmentGuide();
         }
         else { RemoveMeshVisuals(); ShowPreviewLoading("Loading mesh…"); }
         try
@@ -2189,6 +2239,7 @@ public partial class MainWindow : Window
             meshViewport.Items.Add(meshVisual);
             meshVisuals.Add(meshVisual);
             AddMicrophoneMarker(artifact.Path);
+            RefreshAlignmentMarkers();
             var hasSavedCamera = HasSavedMeshCamera();
             ResetMeshCamera();
             if (!hasSavedCamera)
@@ -2202,7 +2253,7 @@ public partial class MainWindow : Window
             resetViewButtonHost.Visibility = Visibility.Visible;
             meshViewport.Visibility = Visibility.Visible;
             UpdatePlacementButtons();
-            if (scanAlignmentMode) scanAlignmentStatus.Text = pendingAlignment == null ? "Click below the left eye, below the right eye, then the left and right ear-canal entrances" : "Inspect alignment: X forward, Y left, Z up. Save or cancel.";
+            if (scanAlignmentMode) UpdateAlignmentInstruction();
         }
         catch (OperationCanceledException) { }
         catch (Exception error)
@@ -2290,6 +2341,7 @@ public partial class MainWindow : Window
             if (microphoneVisual != null) meshViewport.Items.Remove(microphoneVisual);
         }
         meshVisuals.Clear();
+        scanAlignmentMarkerVisuals.Clear();
         meshVisual = null;
         microphoneVisual = null;
     }
@@ -2348,31 +2400,25 @@ public partial class MainWindow : Window
             else
                 AppendLog("Could not hit the active mesh at the selected position. Try clicking directly on the mesh surface.", selectedProject?.Id);
         }
-        else if (primaryClick && scanAlignmentMode && !alignmentPreviewing && !alignmentLoadingRing.IsActive && mode == MeshPointerMode.Rotate && wasClick && currentMesh != null && meshVisual != null)
+        else if (primaryClick && scanAlignmentMode && !alignmentPreviewing && !alignmentLoadingRing.IsActive
+            && !alignmentDiscardPromptOpen && pendingAlignment == null && mode == MeshPointerMode.Rotate && wasClick
+            && currentMesh != null && SamePath(currentMesh.Path, alignmentSessionSource) && meshVisual != null)
         {
             var hit = meshViewport.FindHits(point.Position).FirstOrDefault(x => ReferenceEquals(x.ModelHit, meshVisual));
-            if (hit != null && scanAlignmentLandmarks.Count < 4)
+            if (hit != null)
             {
                 var landmark = currentMesh.ToRaw(hit.PointHit);
-                scanAlignmentLandmarks.Add(landmark);
-                var markerColors = new[] { new Color4(1f, 0.2f, 0.2f, 1f), new Color4(1f, 0.6f, 0.1f, 1f), new Color4(0.2f, 0.45f, 1f, 1f), new Color4(0.2f, 0.9f, 0.35f, 1f) };
-                var marker = new MeshGeometryModel3D
-                {
-                    Geometry = MeshLoader.CreateSphere(currentMesh.ToDisplay(landmark), currentMesh.MaximumDimension * 0.006),
-                    Material = new PhongMaterial { DiffuseColor = markerColors[scanAlignmentLandmarks.Count - 1], EmissiveColor = markerColors[scanAlignmentLandmarks.Count - 1] },
-                    IsHitTestVisible = false
-                };
-                meshViewport.Items.Add(marker);
-                meshVisuals.Add(marker);
-                scanAlignmentMarkerVisuals.Add(marker);
-                var names = new[] { "below the left eye", "below the right eye", "left ear-canal entrance", "right ear-canal entrance" };
-                scanAlignmentStatus.Text = scanAlignmentLandmarks.Count == 4
-                    ? "Four landmarks picked. Apply the alignment or cancel."
-                    : $"Picked {scanAlignmentLandmarks.Count}/4. Next: {names[scanAlignmentLandmarks.Count]}";
+                var slot = alignmentLandmarkSlot;
+                if (slot < scanAlignmentLandmarks.Count) scanAlignmentLandmarks[slot] = landmark;
+                else scanAlignmentLandmarks.Add(landmark);
+                if (scanAlignmentLandmarks.Count < AlignmentLandmarks.Length)
+                    alignmentLandmarkSlot = scanAlignmentLandmarks.Count;
+                RefreshAlignmentMarkers();
+                UpdateAlignmentInstruction();
                 UpdateAlignmentGuide();
-                if (scanAlignmentLandmarks.Count == 4) _ = PreviewOrSaveAlignmentAsync(previewOnly: true);
+                if (scanAlignmentLandmarks.Count == AlignmentLandmarks.Length) _ = PreviewOrSaveAlignmentAsync(previewOnly: true);
             }
-            else if (hit == null)
+            else
                 AppendLog("Click directly on the scan surface to place each landmark.", selectedProject?.Id);
         }
     }
@@ -2633,8 +2679,13 @@ public partial class MainWindow : Window
     {
         if (meshViewport.Items == null) return;
         foreach (var axis in alignmentAxes) meshViewport.Items.Remove(axis);
+        if (alignmentPlane != null) meshViewport.Items.Remove(alignmentPlane);
         try { meshViewport.Camera?.ZoomExtents(meshViewport, isStl ? 0 : 80); }
-        finally { foreach (var axis in alignmentAxes) meshViewport.Items.Add(axis); }
+        finally
+        {
+            foreach (var axis in alignmentAxes) meshViewport.Items.Add(axis);
+            if (alignmentPlane != null) meshViewport.Items.Add(alignmentPlane);
+        }
     }
 
     void ResetViewClicked(object sender, RoutedEventArgs e)

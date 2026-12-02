@@ -81,11 +81,15 @@ struct MeshEditorView: View {
 
     private var alignmentSection: some View {
         Section("Landmarks") {
+            Text(model.hasAlignment
+                ? "Inspect the alignment. Select a landmark picture to adjust its pick."
+                : MeshEditorModel.landmarkInstructions[model.landmarkSlot])
+                .foregroundStyle(.secondary)
             ForEach(Array(MeshEditorModel.landmarkNames.enumerated()), id: \.offset) { index, name in
                 let placed = model.hasAlignment || index < model.landmarks.count
                 let current = !model.hasAlignment && model.landmarkSlot == index
                 Button {
-                    model.landmarkSlot = min(index, model.landmarks.count)
+                    Task { await model.selectLandmark(index) }
                 } label: {
                     HStack {
                         Image(systemName: placed ? "checkmark.circle.fill" : (current ? "smallcircle.filled.circle" : "circle"))
@@ -93,21 +97,23 @@ struct MeshEditorView: View {
                         if let image = MeshEditorModel.landmarkImages[index] {
                             Image(nsImage: image)
                                 .resizable()
-                                .frame(width: 56, height: 56)
+                                .scaledToFit()
+                                .frame(width: 62, height: 62)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .accessibilityHidden(true)
                         }
                         Text(name)
                         Spacer()
-                        Text(placed ? "Placed" : (current ? "Next" : ""))
+                        Text(current ? (placed ? "Adjusting" : "Next") : (placed ? "Placed" : ""))
                             .foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(index > model.landmarks.count || model.hasAlignment)
+                .help(MeshEditorModel.landmarkInstructions[index])
+                .disabled(index > model.landmarks.count)
             }
-            Toggle("Show axes", isOn: $model.showCoordinateSystem)
+            Toggle("Show axes and plane", isOn: $model.showCoordinateSystem)
                 .help("Origin at the midpoint between the ear canals; X forward, Y left, Z up")
             Button("Restart Picks") { Task { await model.restartLandmarks() } }
                 .disabled(model.landmarks.isEmpty && !model.hasAlignment)
