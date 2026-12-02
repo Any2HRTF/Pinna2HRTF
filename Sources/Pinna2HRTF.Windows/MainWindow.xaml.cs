@@ -1392,7 +1392,8 @@ public partial class MainWindow : Window
         var desired = CurrentSettingValue(id);
         if (desired == StoredSettingValue(project, id)) return;
         if (ProjectBusy(project.Id)) { LoadSelectedProject(); return; }
-        var resetStage = SettingResetStage(id);
+        var resetStage = id == "torso.mode" && desired != "geometric" && StoredSettingValue(project, id) != "geometric"
+            ? Stage.Postprocessing : SettingResetStage(id);
         if (resetStage != null)
         {
             try { await ReconcileOutputsAsync(project, true); }

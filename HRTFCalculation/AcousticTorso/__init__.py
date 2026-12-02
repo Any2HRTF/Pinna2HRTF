@@ -59,6 +59,27 @@ def validate_grid(config):
     return grid
 
 
+def grid_covers_reflections(config):
+    import numpy as np
+    from .grid_workflow import _angular_gaps, _query_directions, _reference_coverage, _unit
+
+    nodes = np.loadtxt(evaluation_grid_path(config) / "Nodes.txt", skiprows=1, ndmin=2)
+    if nodes.ndim != 2 or nodes.shape[1] != 4 or len(nodes) == 0 or not np.isfinite(nodes).all():
+        raise ValueError("Invalid evaluation grid nodes")
+    xyz = nodes[:, 1:]
+    radii = np.linalg.norm(xyz, axis=1)
+    if np.any(radii <= 0) or not np.allclose(radii, radii[0], rtol=0, atol=1e-6):
+        raise ValueError("Evaluation grid must have one spherical radius")
+    directions = _unit(xyz)
+    target = _reference_coverage(directions, config.acoustic_torso.max_angular_gap_deg)["target_gap_deg"]
+    return bool(np.all(_angular_gaps(_query_directions(directions), directions) <= target + 1e-9))
+
+
+def uses_requested_grid(config, grid):
+    requested = evaluation_grid_path(config)
+    return all(digest(grid / name) == digest(requested / name) for name in ("Nodes.txt", "Elements.txt"))
+
+
 def prepare_grid(config, logger=print):
     from .grid_workflow import extend_grid
     spec = setup_spec(config)
@@ -119,10 +140,13 @@ def process_exports(config, output_dir, logger=print):
             augmented_grid=grid)
         trimmed = trim_to_original_grid(corrected, grid)
         target = path.with_name(path.stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa")
-        if target.exists():
-            raise FileExistsError(target)
-        trimmed.rename(target)
-        corrected.unlink()
+        if target == corrected:
+            trimmed.replace(target)
+        else:
+            if target.exists():
+                raise FileExistsError(target)
+            trimmed.rename(target)
+            corrected.unlink()
     for path in raw:
         path.unlink()
 
@@ -139,8 +163,9 @@ def grid_status(command):
     config = PipelineConfig.model_validate(command["config"])
     if config.preprocessing.torso_mode != "acoustic":
         return {"enabled": False, "prepared": False, "message": "Acoustic torso modelling is off."}
+    export_hint = "The acoustic torso model is applied during SOFA export."
     if config.paths.output_dir is None:
-        return {"enabled": True, "prepared": False, "message": "Choose a save location before preparing the grid."}
+        return {"enabled": True, "prepared": False, "message": "Choose a save location before preparing the grid. " + export_hint}
     config = config.resolved()
     try:
         grid = validate_grid(config)
@@ -149,9 +174,10 @@ def grid_status(command):
         helpers = len(manifest["added_node_ids"])
         return {"enabled": True, "prepared": True, "requested_directions": requested,
                 "helper_directions": helpers, "simulation_directions": requested + helpers,
-                "message": f"{requested} output directions · {requested + helpers} simulation directions"}
+                "message": f"{requested} output directions · {requested + helpers} simulation directions. {export_hint}"}
     except (OSError, ValueError, KeyError) as error:
-        return {"enabled": True, "prepared": False, "message": "Grid will be checked during Simulation setup.", "detail": str(error)}
+        return {"enabled": True, "prepared": False, "message": "Simulation setup checks the evaluation grid and adds directions if needed for torso reflections. " + export_hint,
+                "detail": str(error)}
 
 
 def execute(command):

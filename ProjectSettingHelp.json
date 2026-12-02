@@ -126,7 +126,7 @@
   {
     "id": "postprocessing.resample_hrirs",
     "title": "Resample HRIRs",
-    "description": "Resample HRIR (head-related impulse response) SOFA files after simulation. With resampling off (the default), the HRIR sample rate is twice the Max frequency set in Simulation setup. HRTF (head-related transfer function) SOFA files are unchanged.",
+    "description": "Resample HRIR (head-related impulse response) SOFA files after simulation. With resampling off (the default), the HRIR sample rate is twice the max frequency set in simulation setup. HRTF (head-related transfer function) SOFA files are unchanged.",
     "publications": []
   },
   {

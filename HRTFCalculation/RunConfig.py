@@ -199,20 +199,42 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
     return {"format": "pinna2hrtf-preprocessing-inputs-v2", "ears": ears}
 
 
-def validate_preprocessing_inputs(config: PipelineConfig) -> None:
+def validate_preprocessing_inputs(config: PipelineConfig) -> bool:
     from .StageReceipt import StageNotCurrent, preprocessing_outputs_match
-    if config.preprocessing.torso_mode == "acoustic":
-        from .AcousticTorso import validate_grid
-        validate_grid(config)
     path = config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT
     if not path.exists():
         raise ValueError("This project has no preprocessing input receipt. Run preprocessing with the current inputs first. Existing results are preserved.")
     recorded = json.loads(path.read_text(encoding="utf-8"))
     current = preprocessing_input_signature(config)
-    if recorded.get("format") != current["format"] or recorded.get("ears") != current["ears"]:
-        raise StageNotCurrent("Preprocessing inputs or settings changed. Run preprocessing with the current inputs before NumCalc or SOFA export.")
+    if recorded.get("format") != current["format"]:
+        raise StageNotCurrent("Run Simulation setup with the current inputs before NumCalc or SOFA export.")
+    reused_torso_free_grid = recorded.get("ears") != current["ears"]
+    if reused_torso_free_grid:
+        validate_torso_grid_reuse(config, recorded.get("ears"))
+    elif config.preprocessing.torso_mode == "acoustic":
+        from .AcousticTorso import validate_grid
+        validate_grid(config)
     if not preprocessing_outputs_match(config, recorded.get("outputs") or {}):
         raise StageNotCurrent("The generated solver inputs changed. Run preprocessing again.")
+    return reused_torso_free_grid
+
+
+def validate_torso_grid_reuse(config, recorded_ears):
+    from .StageReceipt import StageNotCurrent
+    mode = config.preprocessing.torso_mode
+    if mode in ("off", "acoustic"):
+        alternate_mode = "off" if mode == "acoustic" else "acoustic"
+        alternate = config.model_copy(update={"preprocessing": config.preprocessing.model_copy(update={"torso_mode": alternate_mode})})
+        if recorded_ears == preprocessing_input_signature(alternate)["ears"]:
+            from .AcousticTorso import grid_covers_reflections, uses_requested_grid, validate_grid
+            if mode == "acoustic":
+                if grid_covers_reflections(config):
+                    return
+                raise StageNotCurrent("Run Simulation setup again to add the directions needed for acoustic torso reflections.")
+            if uses_requested_grid(config, validate_grid(alternate)):
+                return
+            raise StageNotCurrent("Run Simulation setup again to use the evaluation grid without torso reflection directions.")
+    raise StageNotCurrent("Preprocessing inputs or settings changed. Run preprocessing with the current inputs before NumCalc or SOFA export.")
 
 
 def run_preprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
@@ -610,7 +632,7 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     if config.postprocessing.spatial_upsampling:
         from .Postprocessing.spatial_upsampling import resolve_dependencies
         resolve_dependencies(config.postprocessing)
-    validate_preprocessing_inputs(config)
+    reused_torso_free_grid = validate_preprocessing_inputs(config)
     root = config.paths.output_dir.resolve()
     destination = output_dir.resolve()
     protected = [root / name for name in ("Input", "Projects", "Intermediates", "Prepared", "Manual PPM", "MeshEdits", "Logs", ".pinna2hrtf")]
@@ -620,16 +642,24 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     protected += [Path(p).resolve() for p in json.loads(os.environ.get("PINNA2HRTF_PROTECTED_INPUTS", "[]")) if p]
     if destination == destination.parent or destination == root or destination in root.parents or any(p == destination or p in destination.parents or destination in p.parents for p in protected):
         raise ValueError("Choose a separate SOFA output subfolder without inputs or project work.")
+    if config.preprocessing.torso_mode == "acoustic":
+        from .AcousticTorso import prepare_grid, uses_requested_grid
+        grid = prepare_grid(config, logger)
+        if reused_torso_free_grid and not uses_requested_grid(config, grid):
+            from .StageReceipt import StageNotCurrent
+            raise StageNotCurrent("Run Simulation setup again to add the directions needed for acoustic torso reflections.")
     destination.parent.mkdir(parents=True, exist_ok=True)
     staging = Path(tempfile.mkdtemp(prefix=".pinna-export-", dir=destination.parent))
     published = False
+    acoustic = config.preprocessing.torso_mode == "acoustic"
+    retire_previous = acoustic or any(destination.glob("HRIR_*_acTorso.sofa"))
     try:
         _export_postprocessing(config, staging, logger)
         if config.preprocessing.torso_mode == "acoustic":
             validate_preprocessing_inputs(config)
         from .Outputs import output_manifest_lock
         with output_manifest_lock(root) as can_record:
-            published_files = _publish_export(staging, destination, config.postprocessing.overwrite, root, retire_previous=config.preprocessing.torso_mode == "acoustic")
+            published_files = _publish_export(staging, destination, config.postprocessing.overwrite, root, retire_previous=retire_previous)
             if can_record and destination.is_relative_to(root):
                 _record_published_outputs(root, published_files, logger)
             else:
