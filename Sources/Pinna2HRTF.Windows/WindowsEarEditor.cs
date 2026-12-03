@@ -40,7 +40,7 @@ public partial class MainWindow
         if (status == null || selectedProject != project) return;
         if (project.Settings.ScanPreparation.Enabled && !status.ScanPreparationCurrent)
         {
-            AppendLog("Run Ear preparation & modelling before reviewing a prepared ear.", project.Id);
+            AppendLog("Run Ear preparation & modelling before editing a prepared ear.", project.Id);
             return;
         }
         var settings = project.Settings.ScanPreparation;
@@ -131,7 +131,7 @@ public partial class MainWindow
         earEditorWindows[(project.Id, side)] = editorWindow;
         var closed = new TaskCompletionSource();
         editorWindow.Closed += (_, _) => { earEditorWindows.Remove((project.Id, side)); session.Cancel(); closed.TrySetResult(); };
-        var saveButton = new Button { Content = "Save Reviewed Ear", IsEnabled = false };
+        var saveButton = new Button { Content = "Save Ear", IsEnabled = false };
         var cancelButton = new Button { Content = "Cancel" };
         cancelButton.Click += (_, _) => editorWindow.Close();
         var root = new Grid { ColumnSpacing = 0 };

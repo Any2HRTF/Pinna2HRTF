@@ -65,6 +65,8 @@ public partial class MainWindow : Window
     readonly Dictionary<Guid, string> technicalLogPaths = [];
     readonly Dictionary<Guid, Dictionary<string, int>> projectLogKeyIndices = [];
     readonly HashSet<Guid> projectsBeingRemoved = [];
+    readonly HashSet<Guid> resetPromptsPending = [];
+    bool savingMicrophonePosition;
     readonly Dictionary<Guid, ProjectRowUi> projectRows = [];
     readonly Dictionary<Guid, ProjectViewerState> viewerStates = [];
     readonly Dictionary<string, SettingHelpEntry> settingHelp = [];
@@ -892,10 +894,10 @@ public partial class MainWindow : Window
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(6), MinHeight = 32 };
         logToggle.Click += (_, _) => SetLogCollapsed(!logCollapsed, true); header.Children.Add(logToggle);
         logHeaderActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
-        technicalLogButton = new Button { Content = "Technical Log", Padding = new Thickness(10, 4, 10, 4), MinHeight = 30, IsEnabled = false };
+        technicalLogButton = new Button { Content = "Open Log", Padding = new Thickness(10, 4, 10, 4), MinHeight = 30, IsEnabled = false };
         technicalLogButton.Click += OpenTechnicalLogClicked; logHeaderActions.Children.Add(technicalLogButton);
         var clear = new Button { Content = "Clear", Padding = new Thickness(10, 4, 10, 4), MinHeight = 30, IsEnabled = false };
-        ToolTipService.SetToolTip(clear, "Clear the activity shown here. Technical logs remain available."); clear.Click += ClearLogClicked; logHeaderActions.Children.Add(clear);
+        ToolTipService.SetToolTip(clear, "Clear the activity shown here. Logs remain available."); clear.Click += ClearLogClicked; logHeaderActions.Children.Add(clear);
         Grid.SetColumn(logHeaderActions, 1); header.Children.Add(logHeaderActions); panel.Children.Add(header);
         logText = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, BorderThickness = new Thickness(0), Margin = new Thickness(10) };
         logText.TextChanged += (_, _) => clear.IsEnabled = !string.IsNullOrEmpty(logText.Text);
@@ -987,8 +989,8 @@ public partial class MainWindow : Window
                 box.Unchecked += ProjectEdited;
             }
         }
-        if (control is ComboBox combo)
-            combo.SelectionChanged += ModelSelectionChanged;
+        if (ReferenceEquals(control, modelPicker))
+            modelPicker.SelectionChanged += ModelSelectionChanged;
         return row;
     }
 
@@ -1218,7 +1220,6 @@ public partial class MainWindow : Window
         rightEarBox.Text = project?.RightEar ?? "";
         saveLocationBox.Text = project?.SaveLocation ?? "";
         scanPathBox.Text = project?.Settings.ScanPreparation.ScanPath ?? "";
-        requireReviewBox.IsChecked = project?.Settings.ScanPreparation.RequireManualReview ?? false;
         earDistanceBox.Text = "";
         var flagSource = project ?? new ProjectRecord();
         foreach (var binding in flagSettings.Values) binding.Control.IsChecked = binding.Read(flagSource);
@@ -1276,7 +1277,7 @@ public partial class MainWindow : Window
             (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).SpatialUpsampling = value),
         ["postprocessing.spatial_normalize"] = new(spatialNormalizeBox, p => p.Settings.Postprocessing?.SpatialNormalize ?? false,
             (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).SpatialNormalize = value),
-        ["postprocessing.resample_hrirs"] = new(resampleHrirsBox, p => p.Settings.Postprocessing?.ResampleHrirs ?? false,
+        ["postprocessing.resample_hrirs"] = new(resampleHrirsBox, p => p.Settings.Postprocessing?.ResampleHrirs ?? SettingsCatalog.Flag("postprocessing.resample_hrirs"),
             (p, value) => (p.Settings.Postprocessing ??= new PostprocessingSettings()).ResampleHrirs = value),
     };
 
@@ -1383,6 +1384,9 @@ public partial class MainWindow : Window
         _ = ObserveUiTaskAsync(HandleSettingChangeAsync(id), "Change setting", selectedProject);
     }
 
+    static bool SameSettingValue(string id, string first, string second) =>
+        string.Equals(first, second, id == "inference.model" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
     async Task HandleSettingChangeAsync(string id)
     {
         if (loading || selectedProject == null) return;
@@ -1390,40 +1394,48 @@ public partial class MainWindow : Window
         if (id == "mesh2hrtf.ear_distance") { await EditGeometryAsync("ear", earDistanceBox.Text); return; }
         var project = selectedProject;
         var desired = CurrentSettingValue(id);
-        if (desired == StoredSettingValue(project, id)) return;
-        if (ProjectBusy(project.Id)) { LoadSelectedProject(); return; }
+        if (SameSettingValue(id, desired, StoredSettingValue(project, id))) return;
+        if (ProjectBusy(project.Id) || resetPromptsPending.Contains(project.Id)) { LoadSelectedProject(); return; }
         var resetStage = id == "torso.mode" && desired != "geometric" && StoredSettingValue(project, id) != "geometric"
             ? Stage.Postprocessing : SettingResetStage(id);
-        if (resetStage != null)
+        if (resetStage == null)
         {
-            try { await ReconcileOutputsAsync(project, true); }
-            catch { LoadSelectedProject(); AppendLog("Could not inspect output ownership; setting was not changed.", project.Id); return; }
-            if (selectedProject != project || shutdownCleanupDone) return;
-        }
-        var promptForReset = resetStage != null && HasOutputsFrom(resetStage, project);
-        if (!promptForReset)
-        {
-            ApplySettingToProject(selectedProject!, id, desired);
+            ApplySettingToProject(project, id, desired);
             ProjectEdited(this, new RoutedEventArgs());
             return;
         }
-        LoadSelectedProject();
-        var dialog = new ContentDialog
+        resetPromptsPending.Add(project.Id);
+        try
         {
-            Title = "Reset workflow outputs?",
-            Content = $"Changing this setting resets {resetStage!.Title} and all following outputs. Input meshes and project settings will be kept.",
-            PrimaryButtonText = "Reset and apply",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = Root.XamlRoot
-        };
-        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-        if (selectedProject != project || !await ResetProjectOutputsAsync(project, resetStage!) || selectedProject != project) return;
-        loading = true;
-        SetSettingControlValue(id, desired);
-        loading = false;
-        ApplySettingToProject(selectedProject!, id, desired);
-        ProjectEdited(this, new RoutedEventArgs());
+            try { await ReconcileOutputsAsync(project, true); }
+            catch { LoadSelectedProject(); AppendLog("Could not inspect output ownership; setting was not changed.", project.Id); return; }
+            if (selectedProject != project || shutdownCleanupDone || !SameSettingValue(id, CurrentSettingValue(id), desired) ||
+                SameSettingValue(id, desired, StoredSettingValue(project, id))) return;
+            if (!HasOutputsFrom(resetStage, project))
+            {
+                ApplySettingToProject(project, id, desired);
+                ProjectEdited(this, new RoutedEventArgs());
+                return;
+            }
+            LoadSelectedProject();
+            var dialog = new ContentDialog
+            {
+                Title = "Reset workflow outputs?",
+                Content = $"Changing this setting resets {resetStage.Title} and all following outputs. Input meshes and project settings will be kept.",
+                PrimaryButtonText = "Reset and apply",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = Root.XamlRoot
+            };
+            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+            if (selectedProject != project || !await ResetProjectOutputsAsync(project, resetStage) || selectedProject != project) return;
+            loading = true;
+            SetSettingControlValue(id, desired);
+            loading = false;
+            ApplySettingToProject(project, id, desired);
+            ProjectEdited(this, new RoutedEventArgs());
+        }
+        finally { resetPromptsPending.Remove(project.Id); }
     }
 
     void ApplySettingToProject(ProjectRecord project, string id, string value)
@@ -1637,7 +1649,7 @@ public partial class MainWindow : Window
     {
         if (selectedProject == null || !technicalLogPaths.TryGetValue(selectedProject.Id, out var path) || !File.Exists(path)) return;
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
-        catch (Exception error) { AppendLog("Could not open the technical log: " + error.Message, selectedProject.Id); }
+        catch (Exception error) { AppendLog("Could not open the log: " + error.Message, selectedProject.Id); }
     }
 
     void RefreshModelOptions()
@@ -2624,12 +2636,16 @@ public partial class MainWindow : Window
     void DonePositionClicked(object sender, RoutedEventArgs e) => _ = ObserveUiTaskAsync(DonePositionAsync(), "DonePosition", selectedProject);
     async Task DonePositionAsync()
     {
-        if (!PlacementIsCurrent() || calculatingAutomaticPosition || pendingMicrophonePosition == null ||
+        if (savingMicrophonePosition || !PlacementIsCurrent() || calculatingAutomaticPosition || pendingMicrophonePosition == null ||
             !PositionMatchesMesh(pendingMicrophonePosition, placementMeshPath))
             return;
-        var project = selectedProject!;
-        var side = placementSide!;
-        var position = pendingMicrophonePosition;
+        savingMicrophonePosition = true;
+        try { await SaveMicrophonePositionAsync(selectedProject!, placementSide!, pendingMicrophonePosition); }
+        finally { savingMicrophonePosition = false; }
+    }
+
+    async Task SaveMicrophonePositionAsync(ProjectRecord project, string side, ManualMicrophonePosition position)
+    {
         var placementEndedForReset = false;
         try { await ReconcileOutputsAsync(project, true); }
         catch { AppendLog("Could not inspect output ownership; microphone position was not changed.", project.Id); return; }
@@ -2865,7 +2881,7 @@ public partial class MainWindow : Window
                 technicalLogPaths[project.Id] = logPath;
                 RefreshTechnicalLogButton();
             }
-            catch (Exception error) { AppendLog("Could not create a technical log: " + error.Message, project.Id); }
+            catch (Exception error) { AppendLog("Could not create a log: " + error.Message, project.Id); }
             var owned = OwnedProcess.Start(info, project.Id);
             runs[project.Id] = new PipelineRun(owned, stage, capture) { Outputs = outputStore, Reservation = reservation };
             FailedStages(project.Id).Remove(stage);
@@ -3170,9 +3186,11 @@ public partial class MainWindow : Window
         {
             var store = await OutputsForAsync(project); result = await Task.Run(() => store.Reset(boundary));
         }
-        catch { result = new GeneratedOutputManifest.ResetResult { Errors = 1 }; }
+        catch (Exception error) { result = new GeneratedOutputManifest.ResetResult { Failure = error.Message }; }
         finally { outputOperations.Remove(project.Id); }
         AppendLog(result.Summary(boundary), project.Id);
+        if (!result.Success)
+            await ShowDialogAsync(new ContentDialog { Title = "Outputs weren't reset", Content = result.Summary(boundary), CloseButtonText = "OK", XamlRoot = Root.XamlRoot });
         if (result.Success)
         {
             FailedStages(project.Id).RemoveWhere(s => fromStage == null || OutputStageFor(s) >= boundary);

@@ -139,14 +139,12 @@ public partial class MainWindow
             ? Orientation.Horizontal : Orientation.Vertical;
         workflowPreparation.Children.Add(scanActions);
         workflowPreparation.Children.Add(WorkflowText("Use an aligned scan, or align it here before preparing ears."));
-        workflowPreparation.Children.Add(requireReviewBox);
         AddExpander(workflowPreparation, "Ear cropping & remeshing", [
             AddSettingPanel("Target edge length (mm)", "scan.target_edge", targetEdgeBox),
             AddSettingPanel("Left crop margin (mm)", "scan.left_margin", leftMarginBox),
             AddSettingPanel("Right crop margin (mm)", "scan.right_margin", rightMarginBox),
             AddSettingPanel("Inner crop limit (mm)", "scan.side_min", sideMinBox),
             AddSettingPanel("Outer crop limit (mm)", "scan.side_max", sideMaxBox), WorkflowText("Use an aligned scan in mm. A saved, current ear edit is used automatically.")]);
-        requireReviewBox.Click += (_, _) => { if (!loading && selectedProject is { } p) { p.Settings.ScanPreparation.RequireManualReview = requireReviewBox.IsChecked == true; Persist(); RefreshPipelineStatus(); } };
         prepare.Children.Add(WorkflowDivider());
         prepare.Children.Add(WorkflowGroupHeading("Ears"));
         foreach (var side in new[] { "left", "right" }) {
@@ -353,7 +351,7 @@ public partial class MainWindow
         foreach (var (page, i) in workflowPages.Select((page, i) => (page, i))) page.Visibility = i == workflowStep ? Visibility.Visible : Visibility.Collapsed;
         if (workflowNavigation.SelectedIndex != workflowStep) workflowNavigation.SelectedIndex = workflowStep;
     }
-    sealed record WorkflowAction(string Title, int Step, Stage? Stage = null, string? Fit = null, bool Enabled = true);
+    sealed record WorkflowAction(string Title, int Step, Stage? Stage = null, string? Fit = null, bool Enabled = true, string? EditEar = null);
     string? WorkflowInputIssue(ProjectRecord p)
     {
         if (string.IsNullOrWhiteSpace(p.SaveLocation)) return "Choose save location";
@@ -371,10 +369,8 @@ public partial class MainWindow
         if (scanAlignmentMode) return new("Save alignment", PreparationPage, Enabled: applyScanAlignmentButton.IsEnabled);
         if (WorkflowInputIssue(p) is string input) return new(input, string.IsNullOrWhiteSpace(p.SaveLocation) ? SetupPage : PreparationPage);
         if (p.Settings.ScanPreparation.Enabled && status?.Done(Stage.ScanPreparation) != true) return new("Run " + WorkflowStageTitle(Stage.ScanPreparation), PreparationPage, Stage.ScanPreparation);
-        if (WorkflowSides(p).Any(side => p.Settings.ScanPreparation.EarEdit(side) != null && status?.EarEditCurrent(side) != true)) return new("Review outdated ear edit", PreparationPage);
-        if (p.Settings.ScanPreparation.Enabled && p.Settings.ScanPreparation.RequireManualReview &&
-            WorkflowSides(p).FirstOrDefault(side => status?.EarEditCurrent(side) != true) is string reviewSide)
-            return new($"Review {reviewSide} ear", PreparationPage);
+        if (WorkflowSides(p).FirstOrDefault(side => p.Settings.ScanPreparation.EarEdit(side) != null && status?.EarEditCurrent(side) != true) is string outdatedSide)
+            return new($"Edit {outdatedSide} ear", PreparationPage, EditEar: outdatedSide);
         if (CurrentEarModel(p) == null) return new("Choose one ear modelling method", EarModelPage);
         if (p.Settings.ManualPPM.Enabled && WorkflowSides(p).FirstOrDefault(side => status?.FitCurrent(side) != true) is string missing) return new($"Fit {missing} ear", EarModelPage, Fit: missing);
         var next = AutomaticStages(p).FirstOrDefault(stage => status?.Done(stage) != true);
@@ -404,6 +400,7 @@ public partial class MainWindow
             return;
         }
         if (action.Fit != null) _ = TryOpenPPMFittingAsync(action.Fit);
+        else if (action.EditEar != null) _ = ObserveUiTaskAsync(EditPreparedEarAsync(action.EditEar), "Edit ear", selectedProject);
         else if (action.Stage is { } stage && selectedProject is { } target) StartWorkflowSequence(target, [stage]);
     }
     void RefreshWorkflow()

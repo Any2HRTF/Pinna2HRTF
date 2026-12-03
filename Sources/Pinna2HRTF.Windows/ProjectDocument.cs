@@ -60,7 +60,6 @@ internal static class ProjectDocument
         new("scan_preparation.right_margin_mm", Kind.Number, p => p.Settings.ScanPreparation.RightMarginMM, (p, v) => p.Settings.ScanPreparation.RightMarginMM = v!),
         new("scan_preparation.side_min_mm", Kind.Number, p => p.Settings.ScanPreparation.SideMinMM, (p, v) => p.Settings.ScanPreparation.SideMinMM = v!),
         new("scan_preparation.side_max_mm", Kind.Number, p => p.Settings.ScanPreparation.SideMaxMM, (p, v) => p.Settings.ScanPreparation.SideMaxMM = v!),
-        new("scan_preparation.require_manual_review", Kind.Flag, p => Flag(p.Settings.ScanPreparation.RequireManualReview), (p, v) => p.Settings.ScanPreparation.RequireManualReview = IsTrue(v)),
         new("scan_preparation.reviewed_left", Kind.OptionalPath, p => p.Settings.ScanPreparation.ReviewedLeft, (p, v) => p.Settings.ScanPreparation.ReviewedLeft = v),
         new("scan_preparation.reviewed_right", Kind.OptionalPath, p => p.Settings.ScanPreparation.ReviewedRight, (p, v) => p.Settings.ScanPreparation.ReviewedRight = v),
         new("inference.model_config_file", Kind.Text, p => p.Settings.Inference.ModelConfig, (p, v) => p.Settings.Inference.ModelConfig = v!),

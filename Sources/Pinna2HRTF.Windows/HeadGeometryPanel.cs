@@ -189,9 +189,9 @@ public partial class MainWindow
         footer.Children.Add(reset);
         panel.Children.Add(footer);
         var shape = new List<FrameworkElement>();
-        shape.Add(AddSettingPanel("Ear-to-ear radius scale", "head.radius_scale", headRadiusScaleBox));
-        shape.Add(AddSettingPanel("Front-to-back scale", "head.width_scale", headWidthScaleBox));
-        shape.Add(AddSettingPanel("Height scale", "head.height_scale", headHeightScaleBox));
+        shape.Add(AddSettingPanel("Ear-to-ear radius factor", "head.radius_scale", headRadiusScaleBox));
+        shape.Add(AddSettingPanel("Front-to-back factor", "head.width_scale", headWidthScaleBox));
+        shape.Add(AddSettingPanel("Height factor", "head.height_scale", headHeightScaleBox));
         shape.Add(AddSettingPanel("Head taper (%)", "head.taper_percent", headTaperPercentBox));
         AddExpander(panel, "Head shape", shape);
         headShapeExpander = (Expander)panel.Children[^1];
@@ -312,7 +312,7 @@ public partial class MainWindow
             if (Directory.Exists(project.SaveLocation) && HasOutputsFrom(Stage.Preprocessing, project))
             {
                 var dialog = new ContentDialog { Title = "Reset pipeline outputs?", Content = "Changing geometry resets Preprocessing and all following outputs. The ear distance will be applied to both ears, preserving their difference.", PrimaryButtonText = "Reset and apply", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary || selectedProject != project) return;
+                if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || selectedProject != project) return;
                 if (!await ResetProjectOutputsAsync(project, Stage.Preprocessing) || selectedProject != project) return;
             }
             project.Settings.Preprocessing.EarDistance = desired != null ? HeadGeometry.Number(desired.Distance) : null;
@@ -367,7 +367,7 @@ public partial class MainWindow
             PrimaryButtonText = "Proceed anyway", CloseButtonText = "Cancel and adjust",
             DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
         {
             if (stamp != EarDistanceInputStamp(project))
                 throw new InvalidOperationException("Project inputs changed while the warning was open. Start preprocessing again.");

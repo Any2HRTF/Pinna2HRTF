@@ -13,9 +13,18 @@ internal sealed class GeneratedOutputManifest
         public int Modified { get; set; }
         public int NonEmpty { get; set; }
         public int Errors { get; set; }
-        public bool Success => Errors == 0;
-        public string Summary(OutputStage? stage) =>
-            $"Outputs reset ({(stage == null ? "all" : stage == OutputStage.Numcalc ? "NumCalc onward" : stage + " onward")}): deleted {Deleted}, kept modified {Modified}, kept non-empty directories {NonEmpty}, errors {Errors}.";
+        public string[] Kept { get; set; } = [];
+        public string[] Messages { get; set; } = [];
+        public string? Failure { get; set; }
+        public bool Success => Errors == 0 && Failure == null;
+        public string Summary(OutputStage? stage)
+        {
+            if (Failure != null) return "Could not reset outputs: " + Failure;
+            var lines = new List<string> { $"Outputs reset ({(stage == null ? "all" : stage == OutputStage.Numcalc ? "NumCalc onward" : stage + " onward")}): deleted {Deleted}, kept modified {Modified}, kept input files {ProtectedInputs}, kept non-empty folders {NonEmpty}, errors {Errors}." };
+            if (Kept.Length > 0) lines.Add("Kept modified files: " + string.Join(", ", Kept.Select(path => Path.GetFileName(path))));
+            lines.AddRange(Messages);
+            return string.Join(Environment.NewLine, lines);
+        }
     }
 
     readonly string root;
@@ -109,7 +118,9 @@ internal sealed class GeneratedOutputManifest
         return new ResetResult {
             Deleted = result.GetProperty("deleted").GetInt32(), Modified = result.GetProperty("modified").GetInt32(),
             ProtectedInputs = result.GetProperty("protectedInputs").GetInt32(), NonEmpty = result.GetProperty("nonEmpty").GetInt32(),
-            Errors = result.GetProperty("errors").GetInt32()
+            Errors = result.GetProperty("errors").GetInt32(),
+            Kept = result.GetProperty("kept").EnumerateArray().Select(value => value.GetString() ?? "").ToArray(),
+            Messages = result.GetProperty("messages").EnumerateArray().Select(value => value.GetString() ?? "").ToArray()
         };
     }
 }

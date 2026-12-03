@@ -51,7 +51,6 @@ internal sealed class WorkflowPreferences
     public bool FullHeadScan { get; set; } = SettingsCatalog.Flag("scan_preparation.enabled");
     public bool PrepareLeft { get; set; } = SettingsCatalog.Flag("scan_preparation.prepare_left");
     public bool PrepareRight { get; set; } = SettingsCatalog.Flag("scan_preparation.prepare_right");
-    public bool RequireManualReview { get; set; } = SettingsCatalog.Flag("scan_preparation.require_manual_review");
     public string EarModelMethod { get; set; } = "none";
     public string InferenceModel { get; set; } = Path.GetFileNameWithoutExtension(SettingsCatalog.Text("inference.model_config_file"));
     public double TargetEdgeMm { get; set; } = SettingsCatalog.Decimal("scan_preparation.target_edge_mm");
@@ -356,13 +355,12 @@ public partial class MainWindow
                     NumberRow(controls, "Right crop margin (mm)", "scan.right_margin", () => defaults.RightMarginMm, v => defaults.RightMarginMm = v);
                     NumberRow(controls, "Inner crop limit (mm)", "scan.side_min", () => defaults.SideMinMm, v => defaults.SideMinMm = v);
                     NumberRow(controls, "Outer crop limit (mm)", "scan.side_max", () => defaults.SideMaxMm, v => defaults.SideMaxMm = v);
-                    SwitchRow(controls, "Require ear review", defaults.RequireManualReview, v => defaults.RequireManualReview = v, helpId: "defaults.require_review");
                 });
                 var headDefaults = SettingsSection(panel, "Head model");
                 SettingsAdvanced(headDefaults, "Head shape", controls => {
-                    NumberRow(controls, "Ear-to-ear radius scale", "head.radius_scale", () => defaults.HeadRadiusScale, v => defaults.HeadRadiusScale = v);
-                    NumberRow(controls, "Front-to-back scale", "head.width_scale", () => defaults.HeadWidthScale, v => defaults.HeadWidthScale = v);
-                    NumberRow(controls, "Height scale", "head.height_scale", () => defaults.HeadHeightScale, v => defaults.HeadHeightScale = v);
+                    NumberRow(controls, "Ear-to-ear radius factor", "head.radius_scale", () => defaults.HeadRadiusScale, v => defaults.HeadRadiusScale = v);
+                    NumberRow(controls, "Front-to-back factor", "head.width_scale", () => defaults.HeadWidthScale, v => defaults.HeadWidthScale = v);
+                    NumberRow(controls, "Height factor", "head.height_scale", () => defaults.HeadHeightScale, v => defaults.HeadHeightScale = v);
                     NumberRow(controls, "Head taper (%)", "head.taper_percent", () => defaults.HeadTaperPercent, v => defaults.HeadTaperPercent = v);
                 });
                 SettingsAdvanced(headDefaults, "Ear attachment", controls => {

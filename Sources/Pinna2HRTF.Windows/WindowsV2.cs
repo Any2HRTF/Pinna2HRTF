@@ -11,7 +11,6 @@ public partial class MainWindow
     const int RequestTimeoutSeconds = 60, PressureTimeoutSeconds = 180, LongRequestTimeoutSeconds = 600, OutputsTimeoutSeconds = 3600;
     bool meshPointerIsPrimary;
     readonly TextBox scanRotationBox = new(), targetEdgeBox = new(), leftMarginBox = new(), rightMarginBox = new(), sideMinBox = new(), sideMaxBox = new(), sofaFolderBox = new();
-    readonly CheckBox requireReviewBox = new() { Content = "Review ears before continuing" };
     readonly HashSet<Window> editorWindows = [];
     readonly CancellationTokenSource editorLifetime = new();
 
