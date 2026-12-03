@@ -358,7 +358,7 @@ class ProjectStatus:
                 for side in self.pipeline_sides:
                     if getattr(self.config.manual_ppm, f"{side}_mesh") and not self.fit_current(side):
                         return f"The saved manual {side} PPM fit is missing or its source ear has changed. Refit that ear before preprocessing."
-            if not os.access(paths.mesh_grading_executable, os.X_OK):
+            if not self.config.preprocessing.skip_mesh_grading and not os.access(paths.mesh_grading_executable, os.X_OK):
                 return "Mesh grading tool not found. Check the path in Settings."
             if not paths.mesh2hrtf_path.exists():
                 return "Mesh2HRTF dependencies are unavailable."

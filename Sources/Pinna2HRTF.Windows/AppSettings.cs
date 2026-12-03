@@ -65,6 +65,7 @@ internal sealed class WorkflowPreferences
     public double MeshMaxError { get; set; } = SettingsCatalog.Decimal("preprocessing.mesh_max_error");
     public double MeshGamma { get; set; } = SettingsCatalog.Decimal("preprocessing.mesh_gamma");
     public double MeshGammaOpposite { get; set; } = SettingsCatalog.Decimal("preprocessing.mesh_gamma_opposite");
+    public bool SkipMeshGrading { get; set; } = SettingsCatalog.Flag("preprocessing.skip_mesh_grading");
     public bool AdaptiveFmmLength { get; set; } = SettingsCatalog.Flag("numcalc.adaptive_fmm_length");
     public bool Normalize { get; set; } = SettingsCatalog.Flag("postprocessing.normalize");
     public double LevelOffsetDb { get; set; } = SettingsCatalog.Decimal("postprocessing.level_offset_db");
@@ -403,13 +404,13 @@ public partial class MainWindow
                 IntegerRow(simulation, "Lowest frequency (Hz)", "mesh2hrtf.min_frequency", () => appPreferences.MinimumFrequency, v => appPreferences.MinimumFrequency = v);
                 IntegerRow(simulation, "Highest frequency (Hz)", "mesh2hrtf.max_frequency", () => appPreferences.MaximumFrequency, v => appPreferences.MaximumFrequency = v);
                 IntegerRow(simulation, "Frequency steps", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps, v => appPreferences.FrequencySteps = v);
-                SettingsAdvanced(simulation, "Advanced mesh grading", controls => {
+                SettingsOption(simulation, "Mesh grading", !defaults.SkipMeshGrading, v => defaults.SkipMeshGrading = !v, controls => {
                     NumberRow(controls, "Minimum edge length (mm)", "mesh_grading.min_edge_length", () => defaults.MeshMinEdgeLength, v => defaults.MeshMinEdgeLength = v);
                     NumberRow(controls, "Maximum edge length (mm)", "mesh_grading.max_edge_length", () => defaults.MeshMaxEdgeLength, v => defaults.MeshMaxEdgeLength = v);
                     NumberRow(controls, "Maximum error (mm)", "mesh_grading.max_error", () => defaults.MeshMaxError, v => defaults.MeshMaxError = v);
                     NumberRow(controls, "Gamma", "mesh_grading.gamma", () => defaults.MeshGamma, v => defaults.MeshGamma = v);
                     NumberRow(controls, "Gamma opposite", "mesh_grading.gamma_opposite", () => defaults.MeshGammaOpposite, v => defaults.MeshGammaOpposite = v);
-                });
+                }, "mesh_grading.skip");
                 var computing = SettingsSection(panel, "Calculation");
                 IntegerRow(computing, "Parallel NumCalc instances", "numcalc.parallel_instances", () => appPreferences.MaxInstances, v => appPreferences.MaxInstances = v);
                 IntegerRow(computing, "CPU load limit (%)", "numcalc.cpu_limit", () => appPreferences.MaxCpuLoad, v => appPreferences.MaxCpuLoad = v);

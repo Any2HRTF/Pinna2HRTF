@@ -123,16 +123,20 @@ struct ProjectDefaultsSections: View {
 
 struct SimulationDefaultsRows: View {
     @AppStorage(AppPreferences.workflow) private var workflowJSON = ""
-    @State private var gradingExpanded = false
 
     private var defaults: WorkflowDefaults { WorkflowDefaults(workflowJSON) }
+
+    private var meshGrading: Binding<Bool> {
+        let skipped = defaults.flag("skip_mesh_grading")
+        return Binding(get: { !skipped.wrappedValue }, set: { skipped.wrappedValue = !$0 })
+    }
 
     var body: some View {
         HelpRow("Microphone faces", helpID: "mesh2hrtf.microphone_faces") {
             NumberStepperField(title: "Microphone faces", value: defaults.integer("source_assignment_face_count", fallback: SettingsCatalog.range("mesh2hrtf.microphone_faces").lowerBound),
                                range: SettingsCatalog.range("mesh2hrtf.microphone_faces"))
         }
-        DisclosureGroup("Mesh Grading", isExpanded: $gradingExpanded) {
+        ToggleDisclosureGroup(title: "Mesh grading", helpID: "mesh_grading.skip", isOn: meshGrading) {
             defaults.numberField("Min edge length (mm)", key: "mesh_min_edge_length")
             defaults.numberField("Max edge length (mm)", key: "mesh_max_edge_length")
             defaults.numberField("Max error (mm)", key: "mesh_max_error")
@@ -206,13 +210,13 @@ struct ExportDefaultsSections: View {
 
     var body: some View {
         Section {
-            DefaultsOption(title: "Apply level offset", helpID: "postprocessing.normalize", isOn: defaults.flag("normalize")) {
+            ToggleDisclosureGroup(title: "Apply level offset", helpID: "postprocessing.normalize", isOn: defaults.flag("normalize")) {
                 LabeledTextField("Level offset (dB)", helpID: "postprocessing.level_offset", text: defaults.text("level_offset_db"))
             }
-            DefaultsOption(title: "Resample HRIRs", helpID: "postprocessing.resample_hrirs", isOn: defaults.flag("resample_hrirs")) {
+            ToggleDisclosureGroup(title: "Resample HRIRs", helpID: "postprocessing.resample_hrirs", isOn: defaults.flag("resample_hrirs")) {
                 LabeledTextField("Sampling rate (Hz)", helpID: "postprocessing.sampling_rate", text: defaults.text("sampling_rate"))
             }
-            DefaultsOption(title: "Spatially upsample HRTFs", helpID: "postprocessing.spatial_upsampling", isOn: defaults.flag("spatial_upsampling")) {
+            ToggleDisclosureGroup(title: "Spatially upsample HRTFs", helpID: "postprocessing.spatial_upsampling", isOn: defaults.flag("spatial_upsampling")) {
                 LabeledContent {
                     NumberStepperField(title: "Subdivision level", value: defaults.integer("spatial_subdivisions", fallback: 0), range: SettingsCatalog.range("postprocessing.spatial_subdivisions"))
                 } label: { SettingLabel(title: "Subdivision level", helpID: "postprocessing.spatial_subdivisions") }
@@ -222,7 +226,7 @@ struct ExportDefaultsSections: View {
     }
 }
 
-private struct DefaultsOption<Content: View>: View {
+struct ToggleDisclosureGroup<Content: View>: View {
     let title: String
     let helpID: String
     @Binding var isOn: Bool

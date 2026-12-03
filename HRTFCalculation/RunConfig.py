@@ -181,6 +181,8 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         settings.pop(key, None)
     if settings.get("torso_mode") == "off":
         settings = {key: value for key, value in settings.items() if not key.startswith("torso_")}
+    if settings["skip_mesh_grading"]:
+        settings = {key: value for key, value in settings.items() if not key.startswith("mesh_")}
     if config.preprocessing.torso_mode == "acoustic":
         from .AcousticTorso import setup_spec
         settings = {key: value for key, value in settings.items() if key not in ("torso_width_mm", "torso_depth_mm", "torso_height_mm")}

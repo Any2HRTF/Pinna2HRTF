@@ -153,6 +153,17 @@
     ]
   },
   {
+    "id": "mesh_grading.skip",
+    "title": "Mesh grading",
+    "description": "Coarsens the head mesh away from the active ear before simulation. When off, the stitched head is simulated as is: it can have ten or more times as many faces, which makes the calculation much slower and needs much more memory. Default: on.",
+    "publications": [
+      {
+        "title": "Ziegelwanger et al. (2016)",
+        "url": "https://doi.org/10.1016/j.apacoust.2016.07.005"
+      }
+    ]
+  },
+  {
     "id": "mesh_grading.min_edge_length",
     "title": "Min edge length",
     "description": "Smallest graded mesh edge, in mm. Smaller edges preserve more ear detail. Default: 0.5 mm.",

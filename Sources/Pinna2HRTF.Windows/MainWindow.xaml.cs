@@ -1268,6 +1268,8 @@ public partial class MainWindow : Window
             (p, value) => p.Settings.ScanPreparation.PrepareLeft = value),
         ["scan.prepare_right"] = new(prepareRightEarBox, p => p.Settings.ScanPreparation.PrepareRight,
             (p, value) => p.Settings.ScanPreparation.PrepareRight = value),
+        ["mesh_grading.skip"] = new(meshGradingBox, p => !p.Settings.Preprocessing.SkipMeshGrading,
+            (p, value) => p.Settings.Preprocessing.SkipMeshGrading = !value),
         ["numcalc.adaptive_fmm"] = new(adaptiveFmmLengthBox, p => p.Settings.NumCalc.AdaptiveFmmLength,
             (p, value) => p.Settings.NumCalc.AdaptiveFmmLength = value),
         ["postprocessing.normalize"] = new(normalizeHrtfsBox, p => p.Settings.Postprocessing?.Normalize ?? true,

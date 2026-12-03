@@ -207,6 +207,11 @@ struct PreprocessingSettings: Codable, Equatable {
     var meshMaxError = SettingsCatalog.text("preprocessing.mesh_max_error")
     var meshGamma = SettingsCatalog.text("preprocessing.mesh_gamma")
     var meshGammaOpposite = SettingsCatalog.text("preprocessing.mesh_gamma_opposite")
+    var skipMeshGrading: Bool?
+    var meshGradingSkipped: Bool {
+        get { skipMeshGrading ?? SettingsCatalog.flag("preprocessing.skip_mesh_grading") }
+        set { skipMeshGrading = newValue }
+    }
     var sourceAssignmentFaceCount: String? = SettingsCatalog.text("preprocessing.source_assignment_face_count")
     var sourcePositionInputLeft: ManualMicrophonePosition?
     var sourcePositionInputRight: ManualMicrophonePosition?

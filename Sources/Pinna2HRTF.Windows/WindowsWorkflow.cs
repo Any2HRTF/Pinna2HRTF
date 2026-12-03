@@ -21,6 +21,8 @@ public partial class MainWindow
     readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 };
     FrameworkElement? workflowLevelOffset, workflowSamplingRate;
     readonly StackPanel workflowSpatial = new() { Spacing = 8 };
+    readonly StackPanel workflowMeshGrading = new() { Spacing = 3 };
+    readonly CheckBox meshGradingBox = new();
     readonly List<(string Side, StackPanel Row, TextBlock Status, Button Inspect, Button Edit, Button Original)> workflowEarRows = [];
     readonly List<(string Side, StackPanel Row, TextBlock Status, Button Fit)> workflowFitRows = [];
     readonly Button workflowCompact = new() { Content = "Show workflow", MaxWidth = 260 };
@@ -212,9 +214,10 @@ public partial class MainWindow
         AddSetting(simulation, "Min frequency", "mesh2hrtf.min_frequency", minFrequencyBox);
         AddSetting(simulation, "Max frequency", "mesh2hrtf.max_frequency", maxFrequencyBox);
         AddSetting(simulation, "Frequency steps", "mesh2hrtf.frequency_steps", frequencyStepsBox);
-        AddExpander(simulation, "Advanced mesh grading", [WorkflowText("Required safety step"),
-            AddSettingPanel("Min edge length", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length", "mesh_grading.max_edge_length", meshMaxEdgeBox),
-            AddSettingPanel("Max error", "mesh_grading.max_error", meshMaxErrorBox), AddSettingPanel("Gamma", "mesh_grading.gamma", meshGammaBox), AddSettingPanel("Gamma opposite", "mesh_grading.gamma_opposite", meshGammaOppositeBox)]);
+        foreach (var row in new[] { AddSettingPanel("Min edge length", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length", "mesh_grading.max_edge_length", meshMaxEdgeBox),
+            AddSettingPanel("Max error", "mesh_grading.max_error", meshMaxErrorBox), AddSettingPanel("Gamma", "mesh_grading.gamma", meshGammaBox), AddSettingPanel("Gamma opposite", "mesh_grading.gamma_opposite", meshGammaOppositeBox) })
+            workflowMeshGrading.Children.Add(row);
+        AddExpander(simulation, "Mesh grading", [AddSettingPanel("Mesh grading", "mesh_grading.skip", meshGradingBox, "Grade mesh"), workflowMeshGrading]);
         var numcalc = workflowPages[CalculationPage];
         numCalcStatusText = WorkflowText(""); numcalc.Children.Add(numCalcStatusText);
         AddSetting(numcalc, "Parallel instances", "numcalc.parallel_instances", maxInstancesBox);
@@ -486,6 +489,7 @@ public partial class MainWindow
             if (workflowLevelOffset != null) workflowLevelOffset.Visibility = normalizeHrtfsBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (workflowSamplingRate != null) workflowSamplingRate.Visibility = resampleHrirsBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             workflowSpatial.Visibility = spatialUpsamplingBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            workflowMeshGrading.Visibility = meshGradingBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             workflowCompact.Visibility = workflowPaneVisible ? Visibility.Collapsed : Visibility.Visible;
             workflowProgress.Visibility = p != null && runs.ContainsKey(p.Id) ? Visibility.Visible : Visibility.Collapsed;
             pipelineHintText.Text = reason ?? (p == null ? "Select a project" : next.Fit != null ? "Manual fit required" : next.Stage != null ? "Ready" : stoppable ? "Running" : "Next action");
