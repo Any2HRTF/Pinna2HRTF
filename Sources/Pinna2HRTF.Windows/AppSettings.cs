@@ -25,6 +25,7 @@ internal sealed class AppPreferences
     public bool NotifyAll { get; set; } = true;
     public bool NotifyCompletion { get; set; } = true;
     public bool NotifyFailure { get; set; } = true;
+    public bool ShowAxes { get; set; }
     public bool DeveloperMode { get; set; }
     public string NumCalc { get; set; } = "";
     public string MeshGrading { get; set; } = "";

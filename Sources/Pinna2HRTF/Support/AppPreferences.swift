@@ -22,6 +22,7 @@ enum AppPreferences {
     static let developerModelCheckpoint = "preferences.developerModelCheckpoint"
     static let developerMesh2HRTF = "preferences.developerMesh2HRTF"
     static let workflow = "preferences.workflow"
+    static let showAxes = "preferences.showAxes"
 
     struct WorkflowField {
         let key: String

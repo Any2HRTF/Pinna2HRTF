@@ -9,6 +9,7 @@ final class MeshEditorModel: EditorDocument {
         case landmarks = "Landmarks", selection = "Select Faces", plane = "Cutting Plane"
         var id: String { rawValue }
     }
+    enum SelectionMode { case replace, add, subtract }
     let request: MeshEditorRequest
     let undoManager = EditorUndoManager()
     private let saved: (MeshEditorRequest) -> Void
@@ -22,7 +23,7 @@ final class MeshEditorModel: EditorDocument {
     @Published var throughSelection = false
     @Published private(set) var landmarks: [SCNVector3] = []
     @Published private(set) var landmarkSlot = 0
-    @Published var showCoordinateSystem = true { didSet { coordinateNode?.isHidden = !showCoordinateSystem } }
+    @Published var showCoordinateSystem = true { didSet { alignmentPlaneNode?.isHidden = !showCoordinateSystem } }
     @Published var planeNormalX = 0.0
     @Published var planeNormalY = 1.0
     @Published var planeNormalZ = 0.0
@@ -43,7 +44,6 @@ final class MeshEditorModel: EditorDocument {
     private(set) var faces: [UInt32] = []
     private var vertexData = Data(), normalData = Data()
     private var boundsMin = SIMD3<Float>(repeating: -1), boundsMax = SIMD3<Float>(repeating: 1)
-    private var coordinateNode: SCNNode?
     private var alignmentPlaneNode: SCNNode?
     private var meshNode: SCNNode?
     private var meshEdgesNode: SCNNode?
@@ -64,6 +64,11 @@ final class MeshEditorModel: EditorDocument {
     var hasAlignment: Bool { operations.prefix(currentVersion).contains { $0["action"] as? String == "align" } }
     var canSaveDocument: Bool { !busy && !versions.isEmpty && (!request.isAlignment || hasAlignment) }
     var canSave: Bool { canSaveDocument && selectedFaces.isEmpty && tool != .plane }
+    var saveBlockedReason: String? {
+        guard canSaveDocument else { return nil }
+        if tool == .plane { return "Apply the cut or switch to Select Faces to save" }
+        return selectedFaces.isEmpty ? nil : "Delete or clear the selection to save"
+    }
     var hasUnsavedChanges: Bool { currentVersion > 0 || !landmarks.isEmpty }
     var faceCount: Int { faces.count / 3 }
     var span: Double { max(Double(simd_length(boundsMax - boundsMin)), 1) }
@@ -262,13 +267,6 @@ final class MeshEditorModel: EditorDocument {
             scene.rootNode.addChildNode(edgeNode)
             meshEdgesNode = edgeNode
         }
-        if request.isAlignment {
-            coordinateNode?.removeFromParentNode()
-            let axes = CoordinateSystem.axes(span: Float(span))
-            axes.isHidden = !showCoordinateSystem
-            scene.rootNode.addChildNode(axes)
-            coordinateNode = axes
-        }
         if cameraNode == nil { configureCamera() }
         selectedFaces.removeAll()
         refreshOverlays()
@@ -375,7 +373,8 @@ final class MeshEditorModel: EditorDocument {
             node.categoryBitMask = 16
             node.castsShadow = false
             node.renderingOrder = 10
-            coordinateNode?.addChildNode(node)
+            node.isHidden = !showCoordinateSystem
+            scene.rootNode.addChildNode(node)
             alignmentPlaneNode = node
         }
         for (index, point) in points.enumerated() {
@@ -387,7 +386,13 @@ final class MeshEditorModel: EditorDocument {
         }
     }
 
-    func selectPolygon(_ points: [CGPoint], in view: SCNView, extending: Bool) {
+    func toggleFace(_ face: Int) {
+        guard !busy, tool == .selection else { return }
+        if selectedFaces.contains(face) { selectedFaces.remove(face) } else { selectedFaces.insert(face) }
+        refreshOverlays()
+    }
+
+    func selectPolygon(_ points: [CGPoint], in view: SCNView, mode: SelectionMode) {
         guard !busy, tool == .selection, points.count >= 3 else { return }
         let path = CGMutablePath(); path.addLines(between: points); path.closeSubpath()
         let rectangle = path.boundingBox
@@ -403,7 +408,11 @@ final class MeshEditorModel: EditorDocument {
             }
             chosen.insert(face)
         }
-        if extending { selectedFaces.formUnion(chosen) } else { selectedFaces = chosen }
+        switch mode {
+        case .replace: selectedFaces = chosen
+        case .add: selectedFaces.formUnion(chosen)
+        case .subtract: selectedFaces.subtract(chosen)
+        }
         refreshOverlays()
     }
 

@@ -64,8 +64,8 @@ public partial class MainWindow
         var undo = NavigationHelp.Command("Undo"); undo.IsEnabled = false; var redo = NavigationHelp.Command("Redo"); redo.IsEnabled = false;
         var camera = NavigationHelp.Command("Reset view"); var metrics = new TextBlock { TextWrapping = TextWrapping.Wrap };
         editor.NavigationButton.HorizontalAlignment = HorizontalAlignment.Left; editor.NavigationButton.Margin = new Thickness(16);
-        camera.HorizontalAlignment = HorizontalAlignment.Right; camera.VerticalAlignment = VerticalAlignment.Bottom; camera.Margin = new Thickness(16);
-        editor.ViewportHost.Children.Add(camera);
+        editor.ViewportHost.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16), Children = { AxesToggle(editor.Viewport), camera } });
         editor.Toolbar.Children.Add(undo); editor.Toolbar.Children.Add(redo);
         var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 }; cancel.Click += (_, _) => editor.Window.Close();
         editor.FooterActions.Children.Add(cancel); editor.FooterActions.Children.Add(save); editor.FooterHost.Visibility = Visibility.Visible;

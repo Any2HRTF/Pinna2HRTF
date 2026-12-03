@@ -30,7 +30,7 @@ internal sealed class NativeEditor
     {
         Window.Title = title;
         Viewport = new Viewport3DX { EffectsManager = effects, UseDefaultGestures = true, InputController = new MeshInputController(),
-            ModelUpDirection = Vector3.UnitZ, ShowCoordinateSystem = true, CoordinateSystemVerticalPosition = .8, ShowViewCube = false, BackgroundColor = ColorHelper.FromArgb(255, 237, 243, 242) };
+            ModelUpDirection = Vector3.UnitZ, ShowCoordinateSystem = false, CoordinateSystemVerticalPosition = .8, ShowViewCube = false, BackgroundColor = ColorHelper.FromArgb(255, 237, 243, 242) };
         EvenMeshLighting.Install(Viewport);
         var root = new Grid { RequestedTheme = owner?.ActualTheme ?? ElementTheme.Default };
         root.RowDefinitions.Add(new() { Height = GridLength.Auto }); root.RowDefinitions.Add(new()); root.RowDefinitions.Add(new() { Height = GridLength.Auto });

@@ -84,8 +84,8 @@ internal sealed class SharedNavigation : IInteractionTrackerOwner, IDisposable
         var position = args.Position; var scale = args.Scale;
         Dispatch(() =>
         {
-            var shift = (InputKeyboardSource.GetKeyStateForCurrentThread(global::Windows.System.VirtualKey.Shift) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
-            var (action, delta, ratio) = gesture.Next(position, scale, shift);
+            var alt = (InputKeyboardSource.GetKeyStateForCurrentThread(global::Windows.System.VirtualKey.Menu) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
+            var (action, delta, ratio) = gesture.Next(position, scale, alt);
             if (action == NavigationAction.None || viewport.Camera is not PerspectiveCamera camera) return;
             var pose = new NavigationPose(camera.Position, camera.LookDirection, camera.UpDirection, (float)camera.FieldOfView);
             if (action == NavigationAction.Zoom)

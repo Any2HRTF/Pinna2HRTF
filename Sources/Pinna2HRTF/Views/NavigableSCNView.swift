@@ -14,6 +14,92 @@ class NavigableSCNView: SCNView {
     private(set) var navigationSpan = 1.0
     private var dragButton: Int?
     private var lastDragPoint = CGPoint.zero
+    private let orientationView = CoordinateOrientationView(frame: NSRect(x: 12, y: 12, width: 100, height: 100))
+    private var orientationTimer: Timer?
+    private var axesNode: SCNNode?
+    private var axesHalfLength: Float = 0
+    var showsAxes = false { didSet { if showsAxes != oldValue { updateAxes() } } }
+    var axesFrameName = "Head" { didSet { orientationView.setAccessibilityLabel("\(axesFrameName) coordinate orientation: X red, Y green, Z blue") } }
+
+    override var scene: SCNScene? {
+        didSet {
+            guard scene !== oldValue else { return }
+            axesNode?.removeFromParentNode()
+            axesNode = nil
+            updateAxes()
+        }
+    }
+
+    override init(frame: NSRect = .zero, options: [String: Any]? = nil) {
+        super.init(frame: frame, options: options)
+        orientationView.isHidden = true
+        orientationView.setAccessibilityElement(true)
+        orientationView.setAccessibilityRole(.image)
+        orientationView.setAccessibilityLabel("\(axesFrameName) coordinate orientation: X red, Y green, Z blue")
+        addSubview(orientationView)
+    }
+    required init?(coder: NSCoder) { fatalError("Use init(frame:options:)") }
+
+    deinit { orientationTimer?.invalidate() }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        updateOrientationTimer()
+    }
+
+    override func layout() {
+        super.layout()
+        orientationView.frame.origin = CGPoint(x: 12, y: bounds.height - orientationView.frame.height - 12)
+    }
+
+    func updateAxes() {
+        orientationView.isHidden = !showsAxes
+        updateOrientationTimer()
+        guard let scene else { return }
+        guard showsAxes else {
+            axesNode?.isHidden = true
+            return
+        }
+        let halfLength = max(sceneExtent(scene) * 1.15, Float(navigationSpan) * 0.5)
+        if let axesNode, abs(halfLength - axesHalfLength) <= axesHalfLength * 0.05 {
+            axesNode.isHidden = false
+            return
+        }
+        axesNode?.removeFromParentNode()
+        let axes = CoordinateSystem.axes(halfLength: halfLength)
+        scene.rootNode.addChildNode(axes)
+        axesNode = axes
+        axesHalfLength = halfLength
+        needsDisplay = true
+    }
+
+    private func sceneExtent(_ scene: SCNScene) -> Float {
+        var extent: Float = 0
+        for node in scene.rootNode.childNodes where node !== axesNode {
+            let (low, high) = node.boundingBox
+            guard low.x < high.x || low.y < high.y || low.z < high.z else { continue }
+            for corner in [low, high] {
+                let point = node.convertPosition(corner, to: nil)
+                extent = max(extent, abs(Float(point.x)), abs(Float(point.y)), abs(Float(point.z)))
+            }
+        }
+        return extent
+    }
+
+    private func updateOrientationTimer() {
+        guard showsAxes, window != nil else {
+            orientationTimer?.invalidate()
+            orientationTimer = nil
+            return
+        }
+        guard orientationTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+            guard let self, let camera = self.pointOfView else { return }
+            self.orientationView.cameraOrientation = camera.presentation.simdWorldOrientation
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        orientationTimer = timer
+    }
 
     func configureNavigation(camera: SCNNode?, target: SCNVector3? = nil, span: Double? = nil) {
         pointOfView = camera
@@ -31,6 +117,7 @@ class NavigableSCNView: SCNView {
         controller.interactionMode = .orbitTurntable
         navigationSpan = span ?? max(Double(simd_distance(camera.simdWorldPosition,
             SIMD3(Float(target.x), Float(target.y), Float(target.z)))) / 1.4, 0.001)
+        updateAxes()
     }
 
     func navigationWillBegin() {}
@@ -83,10 +170,10 @@ class NavigableSCNView: SCNView {
         if event.modifierFlags.contains(.command) {
             zoomCamera(by: Double(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.01 : 0.08))
         } else if event.hasPreciseScrollingDeltas {
-            if event.modifierFlags.contains(.shift) {
-                panCamera(x: Float(event.scrollingDeltaX), y: Float(event.scrollingDeltaY))
-            } else {
+            if event.modifierFlags.contains(.option) {
                 orbitCamera(x: -Float(event.scrollingDeltaX) * 0.5, y: -Float(event.scrollingDeltaY) * 0.5)
+            } else {
+                panCamera(x: Float(event.scrollingDeltaX), y: Float(event.scrollingDeltaY))
             }
             needsDisplay = true
         } else {

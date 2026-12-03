@@ -5,14 +5,15 @@ import simd
 enum CoordinateSystem {
     static let colors: [NSColor] = [.systemRed, .systemGreen, .systemBlue]
     static let directions: [SIMD3<Float>] = [SIMD3(1,0,0), SIMD3(0,1,0), SIMD3(0,0,1)]
+    static let headFrameHelp = "Head coordinates: origin between the ear canals, X forward, Y left, Z up"
 
-    static func axes(span: Float) -> SCNNode {
+    static func axes(halfLength: Float) -> SCNNode {
         let root = SCNNode()
         root.name = "Coordinate axes"
         for (index, direction) in directions.enumerated() {
             let axis = SCNNode()
             axis.simdOrientation = simd_quatf(from: SIMD3(0,1,0), to: direction)
-            let shaft = SCNCylinder(radius: CGFloat(span * 0.0015), height: CGFloat(span * 10))
+            let shaft = SCNCylinder(radius: CGFloat(halfLength * 0.003), height: CGFloat(halfLength * 2))
             shaft.radialSegmentCount = 8
             let material = SCNMaterial()
             material.lightingModel = .constant

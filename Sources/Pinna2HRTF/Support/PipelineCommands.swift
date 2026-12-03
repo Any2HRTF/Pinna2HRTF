@@ -37,6 +37,7 @@ struct PipelineCommandContext {
 
 struct PipelineCommands: Commands {
     @FocusedValue(\.pipelineCommands) private var commands
+    @AppStorage(AppPreferences.showAxes) private var showAxes = false
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -98,6 +99,11 @@ struct PipelineCommands: Commands {
                 commands?.toggleLog()
             }
             .disabled(commands == nil)
+
+            Button(showAxes ? "Hide Axes" : "Show Axes") {
+                showAxes.toggle()
+            }
+            .keyboardShortcut("a", modifiers: [.command, .option])
         }
         CommandMenu("Workflow") {
             ForEach(EarSide.allCases) { side in

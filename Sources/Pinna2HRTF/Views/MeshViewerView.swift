@@ -232,6 +232,7 @@ struct ViewerOverlayControls: View {
 
     var body: some View {
         HStack(spacing: 8) {
+            AxesToggle()
             Button(action: resetView) {
                 Label("Reset View", systemImage: "arrow.counterclockwise")
             }
@@ -278,6 +279,7 @@ struct PersistentSceneView: NSViewRepresentable {
     let resetView: () -> Void
     let cameraPositionChanged: (SCNVector3, SCNVector3, SCNQuaternion) -> Void
     let surfaceSelected: (SCNVector3) -> Void
+    @AppStorage(AppPreferences.showAxes) private var showAxes = false
 
     func makeCoordinator() -> Coordinator {
         Coordinator(placementMode: placementMode, cameraPositionChanged: cameraPositionChanged, surfaceSelected: surfaceSelected)
@@ -290,6 +292,7 @@ struct PersistentSceneView: NSViewRepresentable {
         view.configureNavigation(camera: scene.rootNode.childNodes.first { $0.camera != nil })
         view.allowsCameraControl = true
         view.resetView = resetView
+        view.showsAxes = showAxes
         view.autoenablesDefaultLighting = false
         applyAppearance(to: view, darkMode: context.environment.colorScheme == .dark)
         view.addGestureRecognizer(NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.selectSurface(_:))))
@@ -309,6 +312,7 @@ struct PersistentSceneView: NSViewRepresentable {
         context.coordinator.cameraPositionChanged = cameraPositionChanged
         context.coordinator.surfaceSelected = surfaceSelected
         view.resetView = resetView
+        view.showsAxes = showAxes
         if view.scene !== scene {
             view.scene = scene
             view.configureNavigation(camera: scene.rootNode.childNodes.first { $0.camera != nil })

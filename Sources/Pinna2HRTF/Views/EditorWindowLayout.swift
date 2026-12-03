@@ -3,17 +3,19 @@ import SwiftUI
 struct EditorWindowLayout<Viewport: View, Inspector: View, Status: View>: View {
     let saveTitle: String
     let canSave: Bool
+    let saveBlockedReason: String?
     let isSaving: Bool
     let actions: EditorWindowActions
     let viewport: Viewport
     let inspector: Inspector
     let status: Status
 
-    init(saveTitle: String, canSave: Bool, isSaving: Bool, actions: EditorWindowActions,
+    init(saveTitle: String, canSave: Bool, saveBlockedReason: String? = nil, isSaving: Bool, actions: EditorWindowActions,
          @ViewBuilder viewport: () -> Viewport, @ViewBuilder inspector: () -> Inspector,
          @ViewBuilder status: () -> Status) {
         self.saveTitle = saveTitle
         self.canSave = canSave
+        self.saveBlockedReason = saveBlockedReason
         self.isSaving = isSaving
         self.actions = actions
         self.viewport = viewport()
@@ -29,6 +31,11 @@ struct EditorWindowLayout<Viewport: View, Inspector: View, Status: View>: View {
             HStack(spacing: 12) {
                 status
                 Spacer()
+                if let saveBlockedReason {
+                    Text(saveBlockedReason)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 Button("Cancel", action: actions.close)
                     .keyboardShortcut(.cancelAction)
                     .disabled(isSaving)
@@ -36,6 +43,7 @@ struct EditorWindowLayout<Viewport: View, Inspector: View, Status: View>: View {
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut("s", modifiers: .command)
                     .disabled(!canSave)
+                    .help(saveBlockedReason ?? "")
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
@@ -67,6 +75,7 @@ private struct EditorPaneSplit<Viewport: View, Inspector: View>: NSViewRepresent
 }
 
 struct EditorCameraControls: View {
+    var showsAxesToggle = true
     let reset: () -> Void
     let direction: (CameraView) -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -86,6 +95,7 @@ struct EditorCameraControls: View {
 
     private var buttons: some View {
         HStack(spacing: 8) {
+            if showsAxesToggle { AxesToggle() }
             Button(action: reset) { Label("Reset View", systemImage: "arrow.counterclockwise") }
                 .labelStyle(.iconOnly)
                 .keyboardShortcut("0", modifiers: .command)
@@ -102,7 +112,19 @@ struct EditorCameraControls: View {
     }
 }
 
+struct AxesToggle: View {
+    @AppStorage(AppPreferences.showAxes) private var showAxes = false
+
+    var body: some View {
+        Toggle(isOn: $showAxes) { Label("Show Axes", systemImage: "move.3d") }
+            .toggleStyle(.button)
+            .labelStyle(.iconOnly)
+            .help("Show Axes (⌥⌘A). \(CoordinateSystem.headFrameHelp).")
+    }
+}
+
 struct NavigationHelpButton: View {
+    var selection = false
     @State private var showing = false
 
     var body: some View {
@@ -116,15 +138,34 @@ struct NavigationHelpButton: View {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                 GridRow {
                     Text("Rotate").foregroundStyle(.secondary)
-                    Text("Two-finger scroll, right-drag, or arrow keys")
+                    Text("Drag, right-drag, Option-scroll, or arrow keys")
                 }
                 GridRow {
                     Text("Pan").foregroundStyle(.secondary)
-                    Text("Shift-scroll, Shift-right-drag, middle-drag, or Shift-arrow keys")
+                    Text("Two-finger scroll, middle-drag, Shift-right-drag, or Shift-arrow keys")
                 }
                 GridRow {
                     Text("Zoom").foregroundStyle(.secondary)
                     Text("Pinch, scroll wheel, Command-scroll, or + and −")
+                }
+                GridRow {
+                    Text("Reset").foregroundStyle(.secondary)
+                    Text("Double-tap with two fingers")
+                }
+                if selection {
+                    Divider().gridCellUnsizedAxes(.horizontal)
+                    GridRow {
+                        Text("Select").foregroundStyle(.secondary)
+                        Text("Option-drag, or Option-click a face")
+                    }
+                    GridRow {
+                        Text("Add").foregroundStyle(.secondary)
+                        Text("Shift-Option-drag")
+                    }
+                    GridRow {
+                        Text("Remove").foregroundStyle(.secondary)
+                        Text("Command-Option-drag")
+                    }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

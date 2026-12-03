@@ -129,7 +129,7 @@ public partial class MainWindow
     void UpdateAlignmentAxes()
     {
         ClearAlignmentReference();
-        meshViewport.ShowCoordinateSystem = scanAlignmentMode && coordinateToggle.IsChecked == true;
+        meshViewport.ShowCoordinateSystem = appPreferences.ShowAxes || (scanAlignmentMode && coordinateToggle.IsChecked == true);
         if (!scanAlignmentMode || coordinateToggle.IsChecked != true || currentMesh == null) return;
         var start=currentMesh.ToDisplay(Vector3.Zero);var length=(float)(750*currentMesh.Scale);
         foreach(var (direction,color) in new[]{(Vector3.UnitX,Colors.Red),(Vector3.UnitY,Colors.Green),(Vector3.UnitZ,Colors.Blue)})

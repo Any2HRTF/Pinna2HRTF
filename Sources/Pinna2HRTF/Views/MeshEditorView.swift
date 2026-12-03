@@ -29,11 +29,15 @@ struct MeshEditorView: View {
 
     var body: some View {
         EditorWindowLayout(saveTitle: model.request.isAlignment ? "Save Alignment" : "Save Ear",
-                           canSave: model.canSave, isSaving: model.isSaving, actions: actions) {
+                           canSave: model.canSave, saveBlockedReason: model.saveBlockedReason,
+                           isSaving: model.isSaving, actions: actions) {
             EditorSceneView(model: model)
-                .overlay(alignment: .bottomTrailing) { NavigationHelpButton().padding(12) }
+                .overlay(alignment: .bottomTrailing) {
+                    NavigationHelpButton(selection: !model.request.isAlignment).padding(12)
+                }
                 .overlay(alignment: .topTrailing) {
-                    EditorCameraControls(reset: model.resetCamera, direction: model.setCameraView)
+                    EditorCameraControls(showsAxesToggle: !model.request.isAlignment,
+                                         reset: model.resetCamera, direction: model.setCameraView)
                         .padding(12)
                 }
         } inspector: {
@@ -57,6 +61,7 @@ struct MeshEditorView: View {
                         }
                         .help("Remove loose fragments")
                     }
+                    gestureSection
                 }
                 if let error = model.error {
                     Section {
@@ -125,7 +130,6 @@ struct MeshEditorView: View {
             LabeledContent("Selected faces") {
                 Text(model.selectedFaces.count.formatted()).monospacedDigit()
             }
-            .help("Drag to select faces. Shift-drag to add to the selection. Click a face to select or deselect it.")
             Toggle("Select through mesh", isOn: $model.throughSelection)
             HStack {
                 Button("Invert Selection") { model.invertSelection() }
@@ -141,6 +145,24 @@ struct MeshEditorView: View {
             }
             .disabled(model.selectedFaces.isEmpty)
         }
+    }
+
+    private var gestureSection: some View {
+        Section("Gestures") {
+            gesture("Rotate", "Drag")
+            if model.tool == .selection {
+                gesture("Select", "⌥ Drag")
+                gesture("Add to selection", "⇧⌥ Drag")
+                gesture("Remove from selection", "⌘⌥ Drag")
+                gesture("Select or deselect a face", "⌥ Click")
+            }
+            gesture("Pan", "Scroll")
+            gesture("Zoom", "Pinch")
+        }
+    }
+
+    private func gesture(_ action: String, _ input: String) -> some View {
+        LabeledContent(action) { Text(input).foregroundStyle(.secondary) }
     }
 
     private var planeSection: some View {
@@ -220,6 +242,7 @@ struct MeshEditorView: View {
 
 private struct EditorSceneView: NSViewRepresentable {
     @ObservedObject var model: MeshEditorModel
+    @AppStorage(AppPreferences.showAxes) private var showAxes = false
 
     func makeNSView(context: Context) -> EditorSCNView {
         let view = EditorSCNView()
@@ -234,11 +257,13 @@ private struct EditorSceneView: NSViewRepresentable {
         view.model = model
         view.backgroundColor = .viewportBackground(darkMode: context.environment.colorScheme == .dark)
         view.resetView = model.resetCamera
-        view.showsCoordinateSystem = model.request.isAlignment && model.showCoordinateSystem
+        view.showsAxes = model.request.isAlignment ? model.showCoordinateSystem : showAxes
+        view.axesFrameName = model.request.isAlignment && !model.hasAlignment ? "Scan" : "Head"
         if view.lastCameraRevision != model.cameraRevision || view.pointOfView == nil {
             view.configureNavigation(camera: model.pointOfView, target: SCNVector3(model.center), span: model.span)
             view.lastCameraRevision = model.cameraRevision
         }
+        view.updateAxes()
         view.allowsCameraControl = !model.busy
         view.needsDisplay = true
     }

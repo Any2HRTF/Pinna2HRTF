@@ -13,7 +13,7 @@ internal static class NavigationHelp
         Padding = new Thickness(8, 4, 8, 4), HorizontalContentAlignment = HorizontalAlignment.Center, VerticalContentAlignment = VerticalAlignment.Center
     };
 
-    public static Button Create()
+    public static Button Create(bool selection = false)
     {
         var content = new StackPanel { Spacing = 12, MinWidth = 260, MaxWidth = 330 };
         void Group(string title, params (string Action, string Input)[] entries)
@@ -29,8 +29,10 @@ internal static class NavigationHelp
             }
             content.Children.Add(rows);
         }
-        Group("Mouse", ("Rotate", "Middle-button drag"), ("Pan", "Shift + middle-button drag"), ("Zoom", "Scroll wheel"));
-        Group("Precision Touchpad", ("Rotate", "Move two fingers"), ("Pan", "Shift + move two fingers"), ("Zoom", "Pinch"));
+        Group("Mouse", ("Rotate", "Left, right or middle-button drag"), ("Pan", "Shift + right or middle-button drag"), ("Zoom", "Scroll wheel"));
+        Group("Precision Touchpad", ("Rotate", "Drag, or Alt + move two fingers"), ("Pan", "Move two fingers"), ("Zoom", "Pinch"));
+        if (selection)
+            Group("Selection", ("Select", "Alt + drag"), ("Add", "Shift + Alt + drag"), ("Remove", "Ctrl + Alt + drag"), ("Face", "Alt + click"));
         var button = Command("Controls");
         button.Flyout = new Flyout { Content = content };
         AutomationProperties.SetName(button, "3D navigation controls");

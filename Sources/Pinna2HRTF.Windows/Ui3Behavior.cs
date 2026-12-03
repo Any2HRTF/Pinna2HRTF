@@ -10,13 +10,13 @@ internal sealed class TrackpadGestureState
     Vector3 previous; float previousScale; bool active, pinching;
     public void Begin(Vector3 position, float scale) { previous = position; previousScale = scale; active = true; pinching = false; }
     public void End() { active = false; pinching = false; }
-    public (NavigationAction Action, Vector2 Delta, float Ratio) Next(Vector3 position, float scale, bool shift)
+    public (NavigationAction Action, Vector2 Delta, float Ratio) Next(Vector3 position, float scale, bool alt)
     {
         if (!active || !float.IsFinite(scale) || scale <= 0 || !float.IsFinite(position.X) || !float.IsFinite(position.Y)) return (NavigationAction.None, default, 1);
         var delta = position - previous; var ratio = scale / previousScale;
         previous = position; previousScale = scale;
         if (Math.Abs(Math.Log(ratio)) > .000001) pinching = true;
-        return (pinching ? NavigationAction.Zoom : shift ? NavigationAction.Pan : NavigationAction.Orbit, new(delta.X, delta.Y), ratio);
+        return (pinching ? NavigationAction.Zoom : alt ? NavigationAction.Orbit : NavigationAction.Pan, new(delta.X, delta.Y), ratio);
     }
 }
 
@@ -55,12 +55,10 @@ internal static class CameraNavigation
 
 internal static class NavigationBindings
 {
-    public const string MouseHelp = "Middle/right-drag: rotate · Shift-middle/right: pan · Wheel / Ctrl-middle: zoom";
-    public const string ShortHelp = "Middle-drag: rotate · Shift-middle: pan · Wheel: zoom";
-    public const string Help = MouseHelp + "\nPrecision Touchpad: two fingers rotate · Shift-two fingers pan · Pinch zoom. Other devices retain wheel zoom.";
-    public static NavigationAction Mouse(bool middle, bool right, bool shift, bool control) => middle
+    public static NavigationAction Mouse(bool middle, bool right, bool shift, bool control, bool left = false, bool alt = false) => middle
         ? control ? NavigationAction.Zoom : shift ? NavigationAction.Pan : NavigationAction.Orbit
-        : right ? shift ? NavigationAction.Pan : NavigationAction.Orbit : NavigationAction.None;
+        : right ? shift ? NavigationAction.Pan : NavigationAction.Orbit
+        : left && !alt ? NavigationAction.Orbit : NavigationAction.None;
 }
 
 internal static class StableRows

@@ -318,6 +318,7 @@ public partial class MainWindow : Window
         BuildInterface();
         LoadSettingHelp();
         await LoadAppPreferencesAsync();
+        AxesPreferenceChanged?.Invoke();
         LoadRegistry();
         registryNeedsPersist = await UseBundledModelsAsync();
         if (shutdownCleanupDone) return;
@@ -772,7 +773,7 @@ public partial class MainWindow : Window
             Background = new SolidColorBrush(Colors.Transparent),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = true,
-            Child = resetViewButton
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(meshViewport, () => scanAlignmentMode && coordinateToggle.IsChecked == true), resetViewButton } }
         };
         ToolTipService.SetToolTip(resetViewButton, "Reset this mesh view");
         var viewportCommands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
@@ -1793,7 +1794,7 @@ public partial class MainWindow : Window
         scanAlignmentMode = false;
         artifactPicker.IsEnabled = true;
         scanAlignmentBorder.Visibility = Visibility.Collapsed;
-        meshViewport.ShowCoordinateSystem = false;
+        meshViewport.ShowCoordinateSystem = appPreferences.ShowAxes;
         ResetScanAlignmentPicks();
         alignmentLoadingRing.IsActive = false;
         alignmentLoadingRing.Visibility = Visibility.Collapsed;
@@ -4033,7 +4034,8 @@ sealed class MeshInputController : InputController
 {
     static bool Pressed(global::Windows.System.VirtualKey key) => (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
     static NavigationAction Action(Microsoft.UI.Input.PointerPointProperties properties) => NavigationBindings.Mouse(properties.IsMiddleButtonPressed, properties.IsRightButtonPressed,
-        Pressed(global::Windows.System.VirtualKey.Shift), Pressed(global::Windows.System.VirtualKey.Control));
+        Pressed(global::Windows.System.VirtualKey.Shift), Pressed(global::Windows.System.VirtualKey.Control),
+        properties.IsLeftButtonPressed, Pressed(global::Windows.System.VirtualKey.Menu));
     protected override bool IsStartRotate(Microsoft.UI.Input.PointerPointProperties properties) =>
         Action(properties) == NavigationAction.Orbit;
 

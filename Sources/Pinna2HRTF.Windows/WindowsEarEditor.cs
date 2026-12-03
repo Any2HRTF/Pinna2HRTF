@@ -122,6 +122,7 @@ public partial class MainWindow
         var activePointer = uint.MaxValue;
         var pointerStart = default(global::Windows.Foundation.Point);
         var lasso = new List<global::Windows.Foundation.Point>();
+        var lassoMode = LassoMode.Replace;
         MeshGeometryModel3D? meshVisualLocal = null;
         MeshGeometryModel3D? selectionVisual = null;
         MeshGeometryModel3D? planeVisual = null;
@@ -150,13 +151,14 @@ public partial class MainWindow
         viewerGrid.Children.Add(viewport);
         var lassoCanvas = new Canvas { IsHitTestVisible = false };
         viewerGrid.Children.Add(lassoCanvas);
-        var controls = NavigationHelp.Create();
+        var controls = NavigationHelp.Create(selection: true);
         controls.HorizontalAlignment = HorizontalAlignment.Left;
         controls.VerticalAlignment = VerticalAlignment.Bottom;
         controls.Margin = new Thickness(16);
         viewerGrid.Children.Add(controls);
         var resetButton = NavigationHelp.Command("Reset view");
-        var resetHost = new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Colors.Transparent), Child = resetButton, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16) };
+        var resetHost = new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(viewport), resetButton } } };
         viewerGrid.Children.Add(resetHost);
         Grid.SetColumn(viewerGrid, 0);
         Grid.SetRow(viewerGrid, 0);
@@ -173,7 +175,15 @@ public partial class MainWindow
         var selectionPanel = new StackPanel { Spacing = 10 };
         selectionPanel.Children.Add(WorkflowGroupHeading("Selection"));
         selectionPanel.Children.Add(new TextBlock { Text = "Select faces to remove", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-        selectionPanel.Children.Add(new TextBlock { Text = "Click to toggle a face. Shift-drag to add faces.", TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+        var gestures = new Grid { RowSpacing = 4, ColumnSpacing = 12 };
+        gestures.ColumnDefinitions.Add(new()); gestures.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        foreach (var (gestureAction, gestureInput) in new[] { ("Rotate", "Drag"), ("Select", "Alt + drag"), ("Add to selection", "Shift + Alt + drag"),
+            ("Remove from selection", "Ctrl + Alt + drag"), ("Select or deselect a face", "Alt + click"), ("Pan", "Two fingers"), ("Zoom", "Pinch or wheel") })
+        {
+            var gestureRow = gestures.RowDefinitions.Count; gestures.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            var gestureLabel = new TextBlock { Text = gestureAction, FontSize = 12 }; var gestureKeys = new TextBlock { Text = gestureInput, FontSize = 12, Foreground = mutedTextBrush };
+            Grid.SetRow(gestureLabel, gestureRow); Grid.SetRow(gestureKeys, gestureRow); Grid.SetColumn(gestureKeys, 1); gestures.Children.Add(gestureLabel); gestures.Children.Add(gestureKeys);
+        }
         var throughToggle = new CheckBox { Content = "Select through mesh" };
         selectionPanel.Children.Add(throughToggle);
         var selectionStatus = new TextBlock { Text = "0 faces selected", FontFamily = new FontFamily("Consolas"), FontSize = 12 };
@@ -238,6 +248,8 @@ public partial class MainWindow
         panel.Children.Add(WorkflowGroupHeading("Cleanup"));
         ToolTipService.SetToolTip(largestButton, "Remove loose fragments. Applies to the whole mesh.");
         panel.Children.Add(largestButton);
+        panel.Children.Add(WorkflowGroupHeading("Gestures"));
+        panel.Children.Add(gestures);
         var message = new TextBlock { Text = "Loading mesh…", TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = mutedTextBrush };
         panel.Children.Add(message);
         var errorText = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Foreground = new SolidColorBrush(Colors.Firebrick), Visibility = Visibility.Collapsed };
@@ -296,6 +308,7 @@ public partial class MainWindow
             redoButton.IsEnabled = !isBusy && currentIndex + 1 < versions.Count;
             largestButton.IsEnabled = !isBusy;
             saveButton.IsEnabled = !isBusy && selectedFaces.Count == 0 && !planeMode;
+            ToolTipService.SetToolTip(saveButton, planeMode ? "Apply the cut or switch to Select Faces to save" : selectedFaces.Count > 0 ? "Delete or clear the selection to save" : null);
         }
 
         void RefreshSelectionOverlay()
@@ -507,7 +520,8 @@ public partial class MainWindow
         {
             if (planePanel.Visibility == Visibility.Visible || isBusy) return;
             var point = e.GetCurrentPoint(viewport);
-            if (!point.Properties.IsLeftButtonPressed) return;
+            if (!point.Properties.IsLeftButtonPressed || !e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu)) return;
+            lassoMode = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) ? LassoMode.Subtract : e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) ? LassoMode.Add : LassoMode.Replace;
             activePointer = point.PointerId; pointerStart = point.Position; lasso.Clear(); lasso.Add(pointerStart); lassoCanvas.Children.Clear();
             viewport.CapturePointer(e.Pointer); viewport.Focus(FocusState.Programmatic); e.Handled = true;
         }), true);
@@ -529,7 +543,7 @@ public partial class MainWindow
             var end = e.GetCurrentPoint(viewport).Position; var wasClick = Math.Abs(end.X - pointerStart.X) + Math.Abs(end.Y - pointerStart.Y) < 7;
             activePointer = uint.MaxValue; viewport.ReleasePointerCapture(e.Pointer); lassoCanvas.Children.Clear();
             if (wasClick) SelectNearestFace(end);
-            else SelectLasso(lasso, e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift));
+            else SelectLasso(lasso, lassoMode);
             e.Handled = true;
         }), true);
         var navigation = new SharedNavigation(viewport, () => { activePointer = uint.MaxValue; lasso.Clear(); lassoCanvas.Children.Clear(); viewport.ReleasePointerCaptures(); });
@@ -625,11 +639,11 @@ public partial class MainWindow
             hit = result.PointHit; return true;
         }
 
-        void SelectLasso(IReadOnlyList<global::Windows.Foundation.Point> polygon, bool extend)
+        void SelectLasso(IReadOnlyList<global::Windows.Foundation.Point> polygon, LassoMode mode)
         {
             if (mesh == null || polygon.Count < 3) return;
             var camera = viewport.Camera as PerspectiveCamera; if (camera == null) return;
-            if (!extend) selectedFaces.Clear();
+            if (mode == LassoMode.Replace) selectedFaces.Clear();
             var forward = Vector3.Normalize(camera.LookDirection); var right = Vector3.Normalize(Vector3.Cross(forward, camera.UpDirection)); var up = Vector3.Normalize(Vector3.Cross(right, forward));
             var focal = (float)(viewport.ActualHeight / (2 * Math.Tan(camera.FieldOfView * Math.PI / 360)));
             var cameraPos = camera.Position;
@@ -644,7 +658,7 @@ public partial class MainWindow
                     var faceNormal = Vector3.Cross(b - a, c - a);
                     if (Vector3.Dot(faceNormal, cameraPos - centroid) <= 0) continue;
                 }
-                selectedFaces.Add(i / 3);
+                if (mode == LassoMode.Subtract) selectedFaces.Remove(i / 3); else selectedFaces.Add(i / 3);
             }
             RefreshSelectionOverlay();
 
@@ -657,6 +671,8 @@ public partial class MainWindow
             }
         }
     }
+
+    enum LassoMode { Replace, Add, Subtract }
 
     Task<JsonElement> RunMeshEditorPythonAsync(Dictionary<string, object> request, CancellationToken cancellation = default) =>
         RequestPythonAsync("mesh", request, cancellation);

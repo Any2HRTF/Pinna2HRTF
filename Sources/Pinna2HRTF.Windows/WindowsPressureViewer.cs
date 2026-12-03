@@ -30,6 +30,7 @@ public partial class MainWindow
         var viewportCommands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) };
         viewportCommands.Children.Add(editor.NavigationButton);
+        viewportCommands.Children.Add(AxesToggle(editor.Viewport));
         viewportCommands.Children.Add(reset);
         editor.ViewportHost.Children.Add(viewportCommands);
         foreach (var element in new FrameworkElement[] { steps, surfaces, quantities, locked, legend }) editor.Controls.Children.Add(element);

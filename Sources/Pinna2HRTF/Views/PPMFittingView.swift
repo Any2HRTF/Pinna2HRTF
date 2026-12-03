@@ -249,6 +249,7 @@ private struct PPMFittingParameterRow: View {
 
 private struct PPMFittingSceneViewport: NSViewRepresentable {
     @ObservedObject var model: PPMFittingModel
+    @AppStorage(AppPreferences.showAxes) private var showAxes = false
 
     func makeNSView(context: Context) -> PPMFittingSceneView {
         let view = PPMFittingSceneView(frame: .zero)
@@ -263,5 +264,6 @@ private struct PPMFittingSceneViewport: NSViewRepresentable {
         view.resetView = model.resetCamera
         view.update(scene: model.scene, camera: model.pointOfView, target: model.cameraTarget,
                     span: model.cameraSpan, cameraRevision: model.cameraRevision, busy: model.busy)
+        view.showsAxes = showAxes
     }
 }
