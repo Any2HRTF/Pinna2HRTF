@@ -165,14 +165,16 @@ struct LabeledTextField: View {
     let fieldEnabled: Bool
     @Binding var text: String
     var validationError: String?
+    var note: String?
     @Environment(\.fieldMessages) private var fieldMessages
 
-    init(_ title: String, helpID: String, text: Binding<String>, fieldEnabled: Bool = true, validationError: String? = nil) {
+    init(_ title: String, helpID: String, text: Binding<String>, fieldEnabled: Bool = true, validationError: String? = nil, note: String? = nil) {
         self.title = title
         self.helpID = helpID
         self.fieldEnabled = fieldEnabled
         self._text = text
         self.validationError = validationError
+        self.note = note
     }
 
     private var isNumber: Bool {
@@ -182,13 +184,18 @@ struct LabeledTextField: View {
     var body: some View {
         LabeledContent {
             VStack(alignment: .trailing, spacing: 4) {
-                TextField(title, text: $text)
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(isNumber ? .trailing : .leading)
-                    .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
-                    .padding(.vertical, 3)
-                    .disabled(!fieldEnabled)
+                HStack(spacing: 8) {
+                    if let note {
+                        Text(note).foregroundStyle(.secondary)
+                    }
+                    TextField(title, text: $text)
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(isNumber ? .trailing : .leading)
+                        .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
+                        .padding(.vertical, 3)
+                        .disabled(!fieldEnabled)
+                }
                 if fieldEnabled, let error = validationError ?? fieldMessages[helpID] {
                     FieldWarning(error)
                 }

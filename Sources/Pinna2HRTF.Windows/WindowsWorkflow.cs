@@ -217,6 +217,8 @@ public partial class MainWindow
         simulation.Children.Add(WorkflowGroupHeading("Frequencies"));
         simulation.Children.Add(PathSettingPanel("Evaluation grid", "mesh2hrtf.evaluation_grid", evaluationGridBox, BrowseEvaluationGridClicked, directory: true));
         AddSetting(simulation, "Min frequency", "mesh2hrtf.min_frequency", minFrequencyBox);
+        minFrequencyBox.IsEnabled = false;
+        minFrequencyBox.Description = "Fixed for HRIR export";
         AddSetting(simulation, "Max frequency", "mesh2hrtf.max_frequency", maxFrequencyBox);
         AddSetting(simulation, "Frequency steps", "mesh2hrtf.frequency_steps", frequencyStepsBox);
         foreach (var row in new[] { AddSettingPanel("Min edge length", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length", "mesh_grading.max_edge_length", meshMaxEdgeBox),

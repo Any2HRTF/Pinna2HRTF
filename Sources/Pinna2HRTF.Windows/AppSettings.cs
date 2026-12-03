@@ -17,7 +17,7 @@ internal sealed class AppPreferences
     public string ProjectDirectory { get; set; } = "";
     public InputHandling InputHandling { get; set; } = InputHandling.Copy;
     public string EvaluationGrid { get; set; } = "";
-    public int MinimumFrequency { get; set; } = SettingsCatalog.Whole("preprocessing.min_frequency");
+    public int MinimumFrequency { get => 0; set { } }
     public int MaximumFrequency { get; set; } = SettingsCatalog.Whole("preprocessing.max_frequency");
     public int FrequencySteps { get; set; } = SettingsCatalog.Whole("preprocessing.frequency_step_count");
     public int MaxInstances { get; set; } = SettingsCatalog.Whole("numcalc.max_instances");
@@ -405,7 +405,7 @@ public partial class MainWindow
                 IntegerRow(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", () => defaults.SourceAssignmentFaceCount, v => defaults.SourceAssignmentFaceCount = v);
                 PathRow(simulation, "Evaluation grid", () => appPreferences.EvaluationGrid, v => appPreferences.EvaluationGrid = v,
                     Path.Combine(packageRoot, "HRTFCalculation", "EvaluationGrids", ProjectDocument.DefaultEvaluationGrid), true, "mesh2hrtf.evaluation_grid", grid: true);
-                IntegerRow(simulation, "Lowest frequency (Hz)", "mesh2hrtf.min_frequency", () => appPreferences.MinimumFrequency, v => appPreferences.MinimumFrequency = v);
+                simulation.Children.Add(new SettingsCard { Header = DefaultsLabel("Lowest frequency (Hz)", "mesh2hrtf.min_frequency"), Description = "Fixed for HRIR export", Content = new TextBlock { Text = "0", VerticalAlignment = VerticalAlignment.Center } });
                 IntegerRow(simulation, "Highest frequency (Hz)", "mesh2hrtf.max_frequency", () => appPreferences.MaximumFrequency, v => appPreferences.MaximumFrequency = v);
                 IntegerRow(simulation, "Frequency steps", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps, v => appPreferences.FrequencySteps = v);
                 SettingsOption(simulation, "Mesh grading", !defaults.SkipMeshGrading, v => defaults.SkipMeshGrading = !v, controls => {

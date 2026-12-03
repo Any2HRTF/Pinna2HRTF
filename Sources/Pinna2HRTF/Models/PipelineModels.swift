@@ -196,7 +196,10 @@ struct ManualPPMFittingSettings: Codable, Equatable {
 }
 
 struct PreprocessingSettings: Codable, Equatable {
-    var minFrequency = SettingsCatalog.text("preprocessing.min_frequency")
+    var minFrequency: String {
+        get { "0" }
+        set {}
+    }
     var maxFrequency = SettingsCatalog.text("preprocessing.max_frequency")
     var frequencyStepCount = SettingsCatalog.text("preprocessing.frequency_step_count")
     var evaluationGrid: String?

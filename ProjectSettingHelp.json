@@ -99,7 +99,7 @@
   {
     "id": "mesh2hrtf.min_frequency",
     "title": "Min frequency",
-    "description": "Lower limit of the simulated frequency range, in Hz.",
+    "description": "Fixed at 0 Hz. Mesh2HRTF does not simulate 0 Hz itself, so the simulated frequencies start at one frequency step, which HRIR export needs.",
     "publications": [
       {
         "title": "Brinkmann et al. (2023)",
