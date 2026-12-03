@@ -95,7 +95,7 @@
         <figcaption>Cutting Plane: inspect the red removal region and adjust the plane before applying a cut.</figcaption>
       </figure>
       <p>Use <strong>Mesh Cleanup → Keep Largest Component</strong> to remove disconnected fragments from the working copy. <strong>Save Ear</strong> validates and saves the result. The editor requires a connected, manifold surface with consistent winding, one simple attachment boundary, and at most one canal opening. Cuts stay open; preprocessing later closes the canal and estimates the source landmark.</p>
-      <p>Saved edits and their provenance are stored in <code>MeshEdits/</code>; the original scan and automatically prepared meshes remain unchanged. <strong>Require ear review before continuing</strong> is an optional pause and is off by default. <a href="desktop-app.html#reset-outputs">Reset Outputs</a> keeps saved edits, alignments, and PPM fits.</p>
+      <p>Saved edits and their provenance are stored in <code>MeshEdits/</code>; the original scan and automatically prepared meshes remain unchanged. <a href="desktop-app.html#reset-outputs">Reset Outputs</a> keeps saved edits, alignments, and PPM fits.</p>
 
       <h2 id="automate-scan-preparation">Automate scan preparation</h2>
       <p>For command-line runs, set the scan path, rotation, and prepared sides in the YAML file. Use <code>null</code> for an unused <code>paths.left_ear</code> or <code>paths.right_ear</code>; the prepared ears are used as inputs automatically.</p>
@@ -106,7 +106,6 @@
   prepare_left: true
   prepare_right: true
   target_edge_mm: 0.75
-  require_manual_review: false
   reviewed_left: null
   reviewed_right: null</code></pre>
 

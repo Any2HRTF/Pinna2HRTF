@@ -375,7 +375,7 @@ def restore_attachment_boundary(poisson, planes, rotation_degrees, output, targe
 def preparation_signature(settings, cached=True):
     source = Path(settings.scan_path)
     digest = cached_sha256(source) if cached else sha256(source)
-    return {"settings": settings.model_dump(mode="json", exclude={"require_manual_review", "reviewed_left", "reviewed_right", "original_scan_path"}), "source_sha256": digest}
+    return {"settings": settings.model_dump(mode="json", exclude={"reviewed_left", "reviewed_right", "original_scan_path"}), "source_sha256": digest}
 
 
 _validated_prepared_ears = set()

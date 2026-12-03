@@ -7,24 +7,6 @@ install_windows_paths()
 import sofar as sf
 
 
-def resample_hrir_files(output_dir, sampling_rate=48000):
-    """Resample generated HRIR SOFA files to an optional output rate."""
-    try:
-        rate = int(sampling_rate)
-    except (TypeError, ValueError) as error:
-        raise ValueError("Sampling rate must be a positive integer divisible by 10 Hz.") from error
-    if rate <= 0 or rate % 10:
-        raise ValueError("Sampling rate must be a positive integer divisible by 10 Hz.")
-
-    for hrir_path in sorted(Path(output_dir).glob("HRIR_*.sofa")):
-        hrir = sf.read_sofa(str(hrir_path))
-        current_rate = float(np.asarray(hrir.Data_SamplingRate).reshape(-1)[0])
-        if np.isclose(current_rate, rate):
-            continue
-        resampled = m2h.resample_sofa_file(hrir, rate)
-        sf.write_sofa(str(hrir_path), resampled)
-
-
 def native_hrir_rate(sofa):
     return round(2 * np.asarray(sofa.N).reshape(-1)[-1])
 

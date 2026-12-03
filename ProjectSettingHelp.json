@@ -68,19 +68,19 @@
   },
   {
     "id": "head.radius_scale",
-    "title": "Ear-to-ear radius scale",
+    "title": "Ear-to-ear radius factor",
     "description": "Multiplies the head radius measured from the ear meshes. Default: 1.01.",
     "publications": []
   },
   {
     "id": "head.width_scale",
-    "title": "Front-to-back scale",
+    "title": "Front-to-back factor",
     "description": "Front-to-back head size relative to the ear-to-ear radius. Default: 1.39.",
     "publications": []
   },
   {
     "id": "head.height_scale",
-    "title": "Height scale",
+    "title": "Height factor",
     "description": "Head height relative to the ear-to-ear radius. Default: 1.5.",
     "publications": []
   },
@@ -126,7 +126,7 @@
   {
     "id": "postprocessing.resample_hrirs",
     "title": "Resample HRIRs",
-    "description": "Resample HRIR (head-related impulse response) SOFA files after simulation. With resampling off (the default), the HRIR sample rate is twice the max frequency set in simulation setup. HRTF (head-related transfer function) SOFA files are unchanged.",
+    "description": "Resample HRIR (head-related impulse response) SOFA files after simulation. On by default at 48,000 Hz. With resampling off, the HRIR sample rate is twice the max frequency set in simulation setup. HRTF (head-related transfer function) SOFA files are unchanged.",
     "publications": []
   },
   {
@@ -416,12 +416,6 @@
     "id": "defaults.prepared_ears",
     "title": "Ears to prepare",
     "description": "Choose which ears to extract from a full-head scan by default. This does not select input files and does not affect projects using individual ear meshes.",
-    "publications": []
-  },
-  {
-    "id": "defaults.require_review",
-    "title": "Require ear review",
-    "description": "Pause after extracting ears from a full-head scan so you can inspect and accept or edit each prepared ear before continuing. Enable this for new projects that should always include a manual review.",
     "publications": []
   },
   {

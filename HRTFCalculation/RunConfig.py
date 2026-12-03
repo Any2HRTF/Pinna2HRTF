@@ -28,10 +28,10 @@ def log_default(message: str) -> None:
 
 
 def input_paths(config: PipelineConfig, validate: bool = False):
+    from .MeshEditing import reviewed_inputs
     if not config.scan_preparation.enabled:
         if not (config.paths.edited_left_ear or config.paths.edited_right_ear):
             return config.paths.left_ear, config.paths.right_ear
-        from .MeshEditing import reviewed_inputs
         return reviewed_inputs(config, validate=validate)
     settings = config.scan_preparation
     if not settings.prepare_left and not settings.prepare_right:
@@ -39,13 +39,7 @@ def input_paths(config: PipelineConfig, validate: bool = False):
     if validate:
         from .ScanPreparation import validate_prepared
         validate_prepared(config)
-    from .MeshEditing import reviewed_inputs
-    paths = reviewed_inputs(config, validate=validate)
-    if validate and settings.require_manual_review:
-        for side, path, reviewed in zip(("left", "right"), paths, (settings.reviewed_left, settings.reviewed_right)):
-            if path is not None and reviewed is None:
-                raise ValueError(f"Review the prepared {side} ear before continuing")
-    return paths
+    return reviewed_inputs(config, validate=validate)
 
 
 def run_scan_preparation(config, dry_run, logger, force=False):

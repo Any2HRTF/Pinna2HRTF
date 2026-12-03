@@ -69,7 +69,6 @@ class ScanPreparationConfig(BaseModel):
     scan_path: Path | None = None
     original_scan_path: Path | None = None
     rotation_degrees: float | None = None
-    require_manual_review: bool = False
     reviewed_left: Path | None = None
     reviewed_right: Path | None = None
     prepare_left: bool = True
@@ -213,7 +212,7 @@ class PostprocessingConfig(BaseModel):
     enabled: bool = False
     output_sofa_dir: Path | None = None
     overwrite: bool = True
-    resample_hrirs: bool = False
+    resample_hrirs: bool = True
     sampling_rate: int = Field(default=48000, ge=2)
     normalize: bool = True
     level_offset_db: float = -30.0
@@ -259,6 +258,7 @@ class UIConfig(BaseModel):
 
 # Settings that no longer have an effect; older project files may still contain them, and saving drops them.
 RETIRED_SETTINGS = {
+    "scan_preparation": ("require_manual_review",),
     "preprocessing": ("head_adaptive_ovalness", "head_ovalness_strength", "head_min_width_scale", "head_max_height_scale", "head_y_deformation"),
     "postprocessing": ("matlab_executable", "amt_path"),
     "acoustic_torso": ("interpolation", "min_source_elevation_deg", "symmetry", "missing_policy"),

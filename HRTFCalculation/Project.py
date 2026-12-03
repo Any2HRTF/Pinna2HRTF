@@ -14,7 +14,7 @@ import uuid
 
 import yaml
 
-from .Config import DEFAULT_EVALUATION_GRID, PipelineConfig, config_from_text, default_resource, settings_text
+from .Config import DEFAULT_EVALUATION_GRID, RETIRED_SETTINGS, PipelineConfig, config_from_text, default_resource, settings_text
 from .FileIdentity import file_lock, replace_text, sha256, windows_mesh_identity, write_json
 from .MicrophonePlacement import ignore_stale_placements, placements_path, read_placements, statuses, updated_placements
 
@@ -197,7 +197,7 @@ EDITABLE_SETTINGS = {
     "scan_preparation": (
         "enabled", "scan_path", "original_scan_path", "rotation_degrees", "prepare_left",
         "prepare_right", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm",
-        "side_max_mm", "require_manual_review", "reviewed_left", "reviewed_right",
+        "side_max_mm", "reviewed_left", "reviewed_right",
     ),
     "paths": (
         "edited_left_ear", "edited_right_ear", "left_ear", "right_ear", "output_dir",
@@ -416,7 +416,7 @@ def default_settings() -> dict:
 
 def new_project_workflow(values: dict) -> dict:
     groups = {
-        "scan_preparation": ("prepare_left", "prepare_right", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm", "require_manual_review"),
+        "scan_preparation": ("prepare_left", "prepare_right", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm"),
         "preprocessing": ("source_assignment_face_count", "mesh_min_edge_length", "mesh_max_edge_length", "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite",
                           "head_radius_scale", "head_width_scale", "head_height_scale", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
                           "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor"),
@@ -425,6 +425,9 @@ def new_project_workflow(values: dict) -> dict:
     }
     workflow = values.get("workflow", {})
     allowed = {key for keys in groups.values() for key in keys} | {"full_head_scan", "ear_model_method", "inference_model", "acoustic_torso"}
+    if isinstance(workflow, dict):
+        for key in RETIRED_SETTINGS["scan_preparation"]:
+            workflow.pop(key, None)
     if not isinstance(workflow, dict) or workflow.keys() - allowed:
         raise ValueError("Unsupported new-project workflow defaults.")
     settings = {section: {key: workflow[key] for key in keys if key in workflow} for section, keys in groups.items()}

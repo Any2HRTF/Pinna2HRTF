@@ -331,10 +331,6 @@ class ProjectStatus:
             return "Choose a save location."
         if self.scan.enabled and stage != "scan-preparation" and ("scan-preparation" not in completed or self.outcome("scan-preparation")):
             return "Run Ear preparation & modelling first."
-        if stage != "scan-preparation" and self.scan.enabled and self.scan.require_manual_review:
-            for side in SIDES:
-                if self.included(side) and not self.ear_review_current(side):
-                    return f"Review the prepared {side} ear before continuing."
         for path in (self.scan.scan_path,) if self.scan.enabled else (self.config.paths.left_ear, self.config.paths.right_ear):
             if path is not None and not path.exists():
                 return f"Input not found: {path.name}. Choose the file again."

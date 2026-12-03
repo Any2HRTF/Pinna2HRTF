@@ -79,7 +79,7 @@
         <li><strong>SOFA export and postprocessing</strong> save the acoustic results.</li>
       </ol>
       <p>The workflow list in the app follows the same order: <strong>Project setup</strong> (name and save location), <strong>Preparation</strong> (full-head scan or ear meshes, alignment, ear extraction and ear edits), <strong>Ear model</strong> (Mesh2PPM, manual PPM fitting or no ear model, plus ear canal closure), <strong>Head model</strong> (ear distance, head shape and how the ear is attached to the head), <strong>Torso model</strong> (off, geometric or acoustic torso), <strong>Simulation setup</strong> (microphones, evaluation grid, frequencies and mesh grading), <strong>Calculation</strong> (NumCalc) and <strong>SOFA export</strong>.</p>
-      <p>Use Preview to inspect available meshes and plots. The live log reports stage activity; the technical log contains lower-level details. For microphone placement, see <a href="results.html#place-microphones">Simulation and results</a>.</p>
+      <p>Use Preview to inspect available meshes and plots. The live log reports stage activity; <strong>Open Log</strong> shows lower-level details. For microphone placement, see <a href="results.html#place-microphones">Simulation and results</a>.</p>
 
       <h2 id="5-keep-and-manage-results">5. Keep and manage results</h2>
       <p>Generated inference, prepared-ear, simulation, and SOFA results are stored with the project. <strong id="reset-outputs">Reset Outputs</strong> deletes generated outputs. It keeps configured inputs, saved ear edits, scan alignments, manual PPM fits, and their Blender files. Back up results you need first.</p>
@@ -89,17 +89,15 @@
       </figure>
 
       <h2 id="choose-output-processing">Choose output processing</h2>
-      <p><strong>Resampling</strong> changes the HRIR sample rate. <strong>Spatial HRTF upsampling</strong> adds source directions by interpolating between the simulated directions; it does not change the sample rate or HRIR length. Upsampled files are saved separately in <code>Upsampled/</code>, and the original exports are kept.</p>
+      <p><strong>Resampling</strong> changes the HRIR sample rate and is on by default at 48,000 Hz. <strong>Spatial HRTF upsampling</strong> adds source directions by interpolating between the simulated directions; it does not change the sample rate or HRIR length. Upsampled files are saved separately in <code>Upsampled/</code>, and the original exports are kept.</p>
       <p>Spatially upsampled HRIRs keep the level of the exported HRIRs. The optional frontal normalization (off by default) replaces that level with a −40 dB frontal reference. It is independent of the postprocessing level offset.</p>
 
       <h2 id="troubleshooting">Troubleshooting</h2>
       <dl class="troubleshooting">
         <dt>Prepared ears look misplaced or incomplete</dt>
         <dd>Check scan orientation, selected sides, crop rotation, and crop placement. Review the ear meshes before continuing to preprocessing.</dd>
-        <dt>The pipeline is waiting for an ear review</dt>
-        <dd>If <strong>Require ear review before continuing</strong> is enabled, open each selected ear in the editor and use <strong>Save Reviewed Ear</strong>.</dd>
         <dt>A stage reports an error</dt>
-        <dd>Read the technical log for the failing stage and check the configured input paths. Keep the log and configuration when reporting the problem.</dd>
+        <dd>Click <strong>Open Log</strong> for the failing stage and check the configured input paths. Keep the log and configuration when reporting the problem.</dd>
         <dt>No SOFA results are available</dt>
         <dd>Confirm that NumCalc completed and that export and postprocessing ran. A prepared simulation project alone does not contain the final acoustic results.</dd>
       </dl>

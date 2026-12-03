@@ -204,7 +204,7 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                 if required_ram > safe_available_ram and warning_key not in warned_memory_steps:
                     warned_memory_steps.add(warning_key)
                     emit_live_event(
-                        f"High memory demand for {project.name} at {frequency:g} Hz; see technical log",
+                        f"High memory demand for {project.name} at {frequency:g} Hz; see the log",
                         level="warning",
                     )
                     print(
