@@ -95,17 +95,26 @@ struct ProjectDefaultsSections: View {
             Text("Ear Preparation")
         }
         Section {
-            HelpRow("Ear model", helpID: "defaults.ear_model_method") {
-                Picker("Ear model", selection: earModel) {
-                    ForEach(EarModelMethod.allCases) { method in
-                        Text(method.title).tag(method)
+            SettingToggle(title: "Parametric ear model", helpID: "ear_model.enabled",
+                          isOn: Binding(get: { earModel.wrappedValue != EarModelMethod.none }, set: { earModel.wrappedValue = $0 ? .mesh2ppm : .none }))
+            if earModel.wrappedValue != EarModelMethod.none {
+                HelpRow("Method", helpID: "defaults.ear_model_method") {
+                    Picker("Method", selection: earModel) {
+                        ForEach(EarModelMethod.parametric) { method in
+                            Text(method.title).tag(method)
+                        }
                     }
+                    .labelsHidden()
+                    .fixedSize()
                 }
-                .labelsHidden()
-                .fixedSize()
+                if earModel.wrappedValue == .mesh2ppm {
+                    ModelPicker(selection: inferenceModel, options: store.modelOptions, helpID: "inference.model")
+                }
             }
-            ModelPicker(selection: inferenceModel, options: store.modelOptions, helpID: "inference.model")
-                .disabled(earModel.wrappedValue != .mesh2ppm)
+        } header: {
+            Text("Parametric Ear Model")
+        }
+        Section {
             HelpRow("Canal closure", helpID: "ear.canal_closure") {
                 Picker("Canal closure", selection: defaults.text("ear_canal_closer_mode")) {
                     Text("Direct").tag("legacy")
@@ -115,7 +124,7 @@ struct ProjectDefaultsSections: View {
                 .fixedSize()
             }
         } header: {
-            Text("Ear Model")
+            Text("Ear Canal")
         }
     }
 }

@@ -95,7 +95,7 @@ FIELDS = (
     {"id": "scan.side_max", "config": "scan_preparation.side_max_mm", "kind": "decimal", "exclusive_minimum": 0, "when": "scan.enabled",
      "message": "Use a number greater than 0.", "stages": SCAN_STAGES},
     {"id": "ear_model.method", "config": "ui.ear_model_method", "kind": "text",
-     "message": "Choose an ear modelling method.", "stages": MODEL_STAGES},
+     "message": "Choose a parametric ear model method.", "stages": MODEL_STAGES},
 )
 
 SWITCHES = (

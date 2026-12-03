@@ -3,7 +3,7 @@ import SwiftUI
 enum WorkflowStep: Int, CaseIterable, Identifiable {
     case inputs, prepare, earModel, head, torso, simulation, calculate, results
     var id: Int { rawValue }
-    var title: String { ["Project setup", "Preparation", "Ear model", "Head model", "Torso model", "Simulation setup", "Calculation", "SOFA export"][rawValue] }
+    var title: String { ["Project setup", "Preparation", "Parametric ear model", "Head model", "Torso model", "Simulation setup", "Calculation", "SOFA export"][rawValue] }
     var stage: Stage? {
         switch self {
         case .inputs, .head, .torso: nil
@@ -16,11 +16,12 @@ enum WorkflowStep: Int, CaseIterable, Identifiable {
     }
 }
 
-enum EarModelMethod: String, Codable, CaseIterable, Identifiable {
+enum EarModelMethod: String, Codable, Identifiable {
     case mesh2ppm, manual, none
+    static let parametric: [EarModelMethod] = [.mesh2ppm, .manual]
     var id: String { rawValue }
     var title: String {
-        switch self { case .mesh2ppm: "Mesh2PPM"; case .manual: "Manual PPM fitting"; case .none: "No ear model" }
+        switch self { case .mesh2ppm: "Automatic with Mesh2PPM"; case .manual: "Manual PPM fitting"; case .none: "Off" }
     }
 }
 
@@ -155,7 +156,7 @@ extension AppStore {
         if let side = workflowSides.first(where: { side in selectedValidationIssues.contains { $0.id == "ear_edit.\(side.rawValue)" } }) {
             return .init(title: "Edit \(side.title) Ear", step: .prepare, editEar: side)
         }
-        if earModelMethod == nil { return .init(title: "Choose an Ear Modelling Method", step: .earModel) }
+        if earModelMethod == nil { return .init(title: "Choose Ear Model Method", step: .earModel) }
         if earModelMethod == .manual,
            let side = workflowSides.first(where: { !(selectedProjectStatus?.validFitSides.contains($0) ?? false) }) {
             return .init(title: "Fit \(side.title) Ear", step: .earModel, fit: side)

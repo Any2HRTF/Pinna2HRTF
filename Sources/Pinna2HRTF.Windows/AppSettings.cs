@@ -340,14 +340,7 @@ public partial class MainWindow
                 var defaults = appPreferences.Workflow;
                 ChoiceRow(files, "Input source", ["Individual ear meshes", "Full-head scan"], defaults.FullHeadScan ? 1 : 0,
                     i => defaults.FullHeadScan = i == 1, "defaults.input_source");
-                var ears = SettingsSection(panel, "Ear preparation & modelling");
-                ChoiceRow(ears, "Ear modelling method", ["Mesh2PPM", "Manual PPM fitting", "No ear model"],
-                    Array.IndexOf(new[] { "mesh2ppm", "manual", "none" }, defaults.EarModelMethod),
-                    i => defaults.EarModelMethod = new[] { "mesh2ppm", "manual", "none" }[i], "defaults.ear_model_method");
-                var models = modelPicker.Items.Cast<string>().ToArray();
-                ChoiceRow(ears, "Mesh2PPM model", models, Array.IndexOf(models, defaults.InferenceModel), i => defaults.InferenceModel = models[i], "inference.model");
-                ChoiceRow(ears, "Canal closure", [.. CanalClosureChoices.Select(choice => choice.Title)], ChoiceIndex(CanalClosureChoices, defaults.EarCanalCloserMode),
-                    i => defaults.EarCanalCloserMode = CanalClosureChoices[i].Value, "ear.canal_closure");
+                var ears = SettingsSection(panel, "Ear preparation");
                 ChoiceRow(ears, "Ears to prepare from a full-head scan", ["Left and right", "Left only", "Right only"],
                     defaults.PrepareLeft && defaults.PrepareRight ? 0 : defaults.PrepareLeft ? 1 : 2,
                     i => { defaults.PrepareLeft = i != 2; defaults.PrepareRight = i != 1; }, "defaults.prepared_ears");
@@ -358,6 +351,18 @@ public partial class MainWindow
                     NumberRow(controls, "Inner crop limit (mm)", "scan.side_min", () => defaults.SideMinMm, v => defaults.SideMinMm = v);
                     NumberRow(controls, "Outer crop limit (mm)", "scan.side_max", () => defaults.SideMaxMm, v => defaults.SideMaxMm = v);
                 });
+                var earModels = SettingsSection(panel, "Parametric ear model");
+                var earModelIndex = ChoiceIndex(EarModelChoices, defaults.EarModelMethod);
+                var models = modelPicker.Items.Cast<string>().ToArray();
+                SettingsOption(earModels, "Parametric ear model", defaults.EarModelMethod != "none",
+                    v => defaults.EarModelMethod = v ? EarModelChoices[earModelIndex].Value : "none", controls => {
+                    ChoiceRow(controls, "Method", [.. EarModelChoices.Select(choice => choice.Title)], earModelIndex,
+                        i => { earModelIndex = i; defaults.EarModelMethod = EarModelChoices[i].Value; }, "defaults.ear_model_method");
+                    ChoiceRow(controls, "Mesh2PPM model", models, Array.IndexOf(models, defaults.InferenceModel), i => defaults.InferenceModel = models[i], "inference.model");
+                }, "ear_model.enabled");
+                var canal = SettingsSection(panel, "Ear canal");
+                ChoiceRow(canal, "Canal closure", [.. CanalClosureChoices.Select(choice => choice.Title)], ChoiceIndex(CanalClosureChoices, defaults.EarCanalCloserMode),
+                    i => defaults.EarCanalCloserMode = CanalClosureChoices[i].Value, "ear.canal_closure");
                 var headDefaults = SettingsSection(panel, "Head model");
                 SettingsAdvanced(headDefaults, "Head shape", controls => {
                     NumberRow(controls, "Ear-to-ear radius factor", "head.radius_scale", () => defaults.HeadRadiusScale, v => defaults.HeadRadiusScale = v);
