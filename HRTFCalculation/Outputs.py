@@ -284,7 +284,7 @@ class Outputs:
         write_json(self.root / MANIFEST_RELATIVE, self.doc)
 
     def reset(self, boundary):
-        result = dict(deleted=0, protectedInputs=0, modified=0, nonEmpty=0, errors=0)
+        result = dict(deleted=0, protectedInputs=0, modified=0, nonEmpty=0, errors=0, kept=[], messages=[])
         files = self.doc["Files"]
         known = self.doc["Directories"]
         for directory, entries in ((False, files), (True, known)):
@@ -313,14 +313,17 @@ class Outputs:
                             actual = fingerprint(path, stage)
                             if actual["Sha256"] != entry["Sha256"].upper():
                                 result["modified"] += 1
+                                result["kept"].append(str(path))
+                                del entries[relative]
                                 continue
                             if self.safe(relative) is None or stamp(path)["ModifiedUtcTicks"] != actual["ModifiedUtcTicks"]:
-                                raise OSError("Output changed during reset")
+                                raise OSError(f"Output changed during reset: {path}")
                             path.unlink()
                             result["deleted"] += 1
                     del entries[relative]
-                except OSError:
+                except OSError as error:
                     result["errors"] += 1
+                    result["messages"].append(str(error))
         external = self.root / ".pinna2hrtf/external-sofa-outputs.json"
         if external.is_file() and self.destination:
             if external.is_symlink():
@@ -334,17 +337,23 @@ class Outputs:
                 relative = path.relative_to(self.destination).as_posix()
                 if path.resolve() != path or classify("HRTF/" + relative) != "Postprocessing":
                     result["errors"] += 1
+                    result["messages"].append(f"Not a SOFA export: {path}")
                     continue
                 if self.protected(path):
                     result["protectedInputs"] += 1
                     continue
-                if path.exists():
-                    if fingerprint(path, "Postprocessing")["Sha256"] != digest.upper():
-                        result["modified"] += 1
-                        continue
-                    path.unlink()
-                    result["deleted"] += 1
-                del entries[filename]
+                try:
+                    if path.exists():
+                        if fingerprint(path, "Postprocessing")["Sha256"] != digest.upper():
+                            result["modified"] += 1
+                            result["kept"].append(str(path))
+                        else:
+                            path.unlink()
+                            result["deleted"] += 1
+                    del entries[filename]
+                except OSError as error:
+                    result["errors"] += 1
+                    result["messages"].append(str(error))
             write_json(external, entries)
         return result
 
