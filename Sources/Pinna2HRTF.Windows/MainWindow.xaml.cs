@@ -1508,6 +1508,8 @@ public partial class MainWindow : Window
             (string.IsNullOrWhiteSpace(project.LeftEar) || string.IsNullOrWhiteSpace(project.RightEar) ||
              File.Exists(project.LeftEar) || File.Exists(project.RightEar)))
             RefreshArtifacts();
+        else
+            RefreshGeometry();
         RefreshProjectList();
         RefreshPipelineStatus();
     }
@@ -1814,7 +1816,8 @@ public partial class MainWindow : Window
         ("left_orbitale", "Left orbital rim", "Click the lowest point on the lower orbital rim (the bone just below the left eye).", new(1f, 0.2f, 0.2f, 1f)),
         ("right_orbitale", "Right orbital rim", "Click the lowest point on the lower orbital rim (the bone just below the right eye).", new(1f, 0.6f, 0.1f, 1f)),
         ("left_ear_canal_entrance", "Left ear canal", "Click the entrance to the left ear canal.", new(0.2f, 0.45f, 1f, 1f)),
-        ("right_ear_canal_entrance", "Right ear canal", "Click the entrance to the right ear canal.", new(0.2f, 0.9f, 0.35f, 1f))
+        ("right_ear_canal_entrance", "Right ear canal", "Click the entrance to the right ear canal.", new(0.2f, 0.9f, 0.35f, 1f)),
+        ("nose_tip", "Nose tip", "Click the tip of the nose (its most forward point).", new(0.7f, 0.35f, 0.95f, 1f))
     ];
     readonly Grid alignmentGuide = new() { ColumnSpacing = 6, MaxWidth = 390, HorizontalAlignment = HorizontalAlignment.Left };
     int alignmentLandmarkSlot;

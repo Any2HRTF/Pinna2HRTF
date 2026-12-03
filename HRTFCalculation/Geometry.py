@@ -70,8 +70,14 @@ def resolve_geometry(ears, settings, validate=True):
     mean = float(np.mean(list(distances.values())))
     if validate:
         positive(mean)
+    head_distances = dict(distances)
+    offset = settings.ear_lateral_offset_mm
+    if offset:
+        for side in distances:
+            distances[side] = positive(distances[side] + (offset if side == "left" else -offset), f"{side.title()} ear distance")
+            translations[side] = (0., translations[side][1] + offset, 0.)
     return {"ear_distance_left": distances.get("left"), "ear_distance_right": distances.get("right"),
-            "ear_distance": mean, "translations": translations}
+            "ear_distance": mean, "head_ear_distances": head_distances, "translations": translations}
 
 
 def head_preview(command):
@@ -94,7 +100,7 @@ def head_preview(command):
         ear.apply_translation(geometry["translations"][side])
         ear.export(folder / f"{side}.stl")
         result[side] = str(folder / f"{side}.stl")
-    head(ears["left"], ears["right"], folder / "head.stl", radius_scale=settings.head_radius_scale, width_scale=settings.head_width_scale,
+    head(geometry["head_ear_distances"], folder / "head.stl", radius_scale=settings.head_radius_scale, width_scale=settings.head_width_scale,
          height_scale=settings.head_height_scale, taper_percent=settings.head_taper_percent,
          subdivisions=4, torso_mode="geometric" if settings.torso_mode == "geometric" else "off", torso_width_mm=settings.torso_width_mm,
          torso_depth_mm=settings.torso_depth_mm, torso_height_mm=settings.torso_height_mm)
@@ -111,6 +117,8 @@ def main():
     parser.add_argument("--config")
     parser.add_argument("--left")
     parser.add_argument("--right")
+    parser.add_argument("--ear-distance", type=float, help="Mean ear distance from the head centre in mm; preserves the left/right difference.")
+    parser.add_argument("--ear-lateral-offset", type=float, default=0.0, help="Shift both ears toward the person's left (+Y) by this many mm.")
     args = parser.parse_args()
     from .Config import PreprocessingConfig, load_config
     if args.config:
@@ -119,6 +127,9 @@ def main():
         left, right = preprocessing_input_paths(config, lambda _: None)
         settings = config.preprocessing
     else:
-        left, right, settings = args.left, args.right, PreprocessingConfig()
+        left, right = args.left, args.right
+        settings = PreprocessingConfig(ear_distance=args.ear_distance, ear_lateral_offset_mm=args.ear_lateral_offset)
     ears = {"left": load_mesh(left, process=True) if left else None, "right": load_mesh(right, process=True) if right else None}
-    print(json.dumps(resolve_geometry(ears, settings, validate=False), allow_nan=False))
+    geometry = resolve_geometry(ears, settings)
+    geometry.pop("head_ear_distances")
+    print(json.dumps(geometry, allow_nan=False))

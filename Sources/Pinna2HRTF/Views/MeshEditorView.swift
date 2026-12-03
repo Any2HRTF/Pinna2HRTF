@@ -114,7 +114,7 @@ struct MeshEditorView: View {
                 .disabled(index > model.landmarks.count)
             }
             Toggle("Show axes and plane", isOn: $model.showCoordinateSystem)
-                .help("Origin at the midpoint between the ear canals; X forward, Y left, Z up")
+                .help("Origin between the ear canals, in line with the nose tip; X forward, Y left, Z up")
             Button("Restart Picks") { Task { await model.restartLandmarks() } }
                 .disabled(model.landmarks.isEmpty && !model.hasAlignment)
         }

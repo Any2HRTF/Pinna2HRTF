@@ -3,18 +3,10 @@ import trimesh
 from HRTFCalculation.LiveEvents import emit_live_event
 
 
-def head(left_ear, right_ear, export_path, radius_scale=1.01, width_scale=1.39, height_scale=1.5, taper_percent=0.0, subdivisions=7, torso_mode="off", torso_width_mm=459.0, torso_depth_mm=238.68, torso_height_mm=134.2):
-    ears = [("left", left_ear), ("right", right_ear)]
-    ears = [(side, ear) for side, ear in ears if ear is not None]
-    if not ears:
+def head(ear_distances, export_path, radius_scale=1.01, width_scale=1.39, height_scale=1.5, taper_percent=0.0, subdivisions=7, torso_mode="off", torso_width_mm=459.0, torso_depth_mm=238.68, torso_height_mm=134.2):
+    radii = {side: abs(distance) for side, distance in ear_distances.items()}
+    if not radii:
         raise ValueError("At least one ear mesh is required")
-    outlines = {}
-    for side, ear in ears:
-        entities = ear.outline().entities
-        if len(entities) == 0:
-            raise Exception(f"The {side} ear mesh has no boundary loop. Check for non-manifolds!")
-        outlines[side] = max((entity.discrete(ear.vertices) for entity in entities), key=len)
-    radii = {side: np.abs(np.mean(outline, axis=0)[1]) for side, outline in outlines.items()}
     if len(radii) == 2 and np.abs(radii["left"] - radii["right"]) > 4:
         emit_live_event("Left and right ear sizes differ substantially", level="warning")
         print("Warning: left and right ear radius are quite asymmetrical.")

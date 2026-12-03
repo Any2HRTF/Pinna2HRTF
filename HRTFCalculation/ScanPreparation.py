@@ -7,6 +7,7 @@ from pathlib import Path
 from .LiveEvents import emit_live_event
 from .FileIdentity import cached_sha256, sha256, file_identity, write_json
 from .Geometry import boundary_graph, load_mesh
+from .MeshEditing import ALIGNMENT_METHOD
 import json
 import shutil
 import tempfile
@@ -214,20 +215,31 @@ def clip_mesh_to_plane(mesh, normal, origin):
     return clipped_mesh
 
 
-def rotated_scan(path, degrees):
+def lateral_centring(config):
+    receipt_path = config.paths.output_dir / "MeshEdits" / "AlignedScan.json"
+    try:
+        receipt = json.loads(receipt_path.read_text())
+        aligned = receipt.get("kind") == "alignment" and receipt.get("output_sha256") == cached_sha256(Path(config.scan_preparation.scan_path))
+        methods = [operation.get("alignment_method") for operation in receipt.get("operations", []) if operation.get("action") == "align"]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return "bounding_box"
+    return "aligned_origin" if aligned and methods and methods[-1] == ALIGNMENT_METHOD else "bounding_box"
+
+
+def rotated_scan(path, degrees, centring):
     mesh = load_mesh(path)
     mesh.apply_transform(z_rotation(degrees))
-    mesh.apply_translation([0.0, -float((mesh.bounds[0, 1] + mesh.bounds[1, 1]) / 2), 0.0])
+    if centring == "bounding_box":
+        mesh.apply_translation([0.0, -float((mesh.bounds[0, 1] + mesh.bounds[1, 1]) / 2), 0.0])
     return mesh
 
 
-def cut_planes(mesh, side, settings):
+def cut_planes(side, settings):
     sign = 1 if side == "left" else -1
     margin = settings.left_margin_mm if side == "left" else settings.right_margin_mm
-    y_mid = float((mesh.bounds[0, 1] + mesh.bounds[1, 1]) / 2)
     planes = [
-        (np.asarray([0.0, sign, 0.0]), np.asarray([0.0, y_mid + sign * (settings.side_min_mm - margin), 0.0])),
-        (np.asarray([0.0, -sign, 0.0]), np.asarray([0.0, y_mid + sign * (settings.side_max_mm + margin), 0.0])),
+        (np.asarray([0.0, sign, 0.0]), np.asarray([0.0, sign * (settings.side_min_mm - margin), 0.0])),
+        (np.asarray([0.0, -sign, 0.0]), np.asarray([0.0, sign * (settings.side_max_mm + margin), 0.0])),
     ]
     polygon = np.asarray(settings.crop_polygon_xz, dtype=float)
     polygon_center = polygon.mean(axis=0)
@@ -247,7 +259,7 @@ def cut_planes(mesh, side, settings):
 
 def cut_side(mesh, side, settings):
     cut = mesh.copy()
-    for normal, origin in cut_planes(mesh, side, settings):
+    for normal, origin in cut_planes(side, settings):
         if len(cut.faces) == 0:
             break
         cut = clip_mesh_to_plane(cut, normal, origin)
@@ -392,7 +404,8 @@ def validate_prepared(config):
     for key in ("scan_path", "prepare_left", "prepare_right"):
         recorded.pop(key, None)
         expected.pop(key, None)
-    if report.get("status") != "completed" or recorded != expected or signature.get("source_sha256") != current["source_sha256"]:
+    if (report.get("status") != "completed" or recorded != expected or signature.get("source_sha256") != current["source_sha256"]
+            or report.get("lateral_centring", "bounding_box") != lateral_centring(config)):
         raise ValueError("Scan preparation is out of date; run Scan Preparation again.")
     for side, selected in (("left", config.scan_preparation.prepare_left), ("right", config.scan_preparation.prepare_right)):
         if not selected:
@@ -422,12 +435,13 @@ def prepare_scan(config, logger=print):
     if source.resolve() == output.resolve() or output.resolve() in source.resolve().parents:
         raise ValueError("The source scan must be outside the generated Prepared folder.")
     signature = preparation_signature(settings, cached=False)
+    centring = lateral_centring(config)
     report = {"status": "completed", "generation": uuid.uuid4().hex, "source_identity": file_identity(source), "signature": signature, "poisson": POISSON,
-              "method_source": "EvaPPM/Scripts/_support/prepare_meshes.py", "ears": {}}
+              "lateral_centring": centring, "method_source": "EvaPPM/Scripts/_support/prepare_meshes.py", "ears": {}}
     with tempfile.TemporaryDirectory(prefix="pinna-scan-") as temporary:
         work = Path(temporary)
         degrees = settings.rotation_degrees
-        mesh = rotated_scan(source, degrees)
+        mesh = rotated_scan(source, degrees, centring)
         if not np.isfinite(mesh.vertices).all() or not len(mesh.faces):
             raise ValueError("The full-head scan must contain finite, nonempty geometry.")
         for side, enabled in (("left", settings.prepare_left), ("right", settings.prepare_right)):
@@ -435,7 +449,7 @@ def prepare_scan(config, logger=print):
                 continue
             emit_live_event(f"{side.title()} ear · Cropping and remeshing")
             logger(f"Scan preparation: cropping and remeshing {side} ear")
-            planes = cut_planes(mesh, side, settings)
+            planes = cut_planes(side, settings)
             remeshed = remesh(cut_side(mesh, side, settings), work / f"{side}_remeshed.stl", degrees, settings.target_edge_mm)
             emit_live_event(f"{side.title()} ear · Closing mesh holes")
             logger(f"Scan preparation: Screened Poisson hole closing, {side} ear")

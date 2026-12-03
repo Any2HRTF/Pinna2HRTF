@@ -304,12 +304,13 @@ final class MeshEditorModel: EditorDocument {
     }
     var pointOfView: SCNNode? { cameraNode }
 
-    static let landmarkNames = ["Left orbital rim", "Right orbital rim", "Left ear canal", "Right ear canal"]
+    static let landmarkNames = ["Left orbital rim", "Right orbital rim", "Left ear canal", "Right ear canal", "Nose tip"]
     static let landmarkInstructions = [
         "Click the lowest point on the lower orbital rim (the bone just below the left eye).",
         "Click the lowest point on the lower orbital rim (the bone just below the right eye).",
         "Click the entrance to the left ear canal.",
-        "Click the entrance to the right ear canal."
+        "Click the entrance to the right ear canal.",
+        "Click the tip of the nose (its most forward point)."
     ]
 
     func selectLandmark(_ index: Int) async {
@@ -324,8 +325,8 @@ final class MeshEditorModel: EditorDocument {
         error = nil
     }
 
-    static let landmarkColors: [NSColor] = [.systemRed, .systemOrange, .systemBlue, .systemGreen]
-    static let landmarkImages: [NSImage?] = ["left_orbitale", "right_orbitale", "left_ear_canal_entrance", "right_ear_canal_entrance"].map {
+    static let landmarkColors: [NSColor] = [.systemRed, .systemOrange, .systemBlue, .systemGreen, .systemPurple]
+    static let landmarkImages: [NSImage?] = ["left_orbitale", "right_orbitale", "left_ear_canal_entrance", "right_ear_canal_entrance", "nose_tip"].map {
         NSImage(contentsOf: Defaults.pipelineRoot.appendingPathComponent("AlignmentLandmarks/\($0).png"))
     }
 

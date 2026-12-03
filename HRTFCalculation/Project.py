@@ -217,7 +217,7 @@ EDITABLE_SETTINGS = {
         "right_source_identity", "template_blend",
     ),
     "preprocessing": (
-        "title", "ear_distance", "min_frequency", "max_frequency",
+        "title", "ear_distance", "ear_lateral_offset_mm", "min_frequency", "max_frequency",
         "frequency_step_count", "source_assignment_face_count", "source_position_input_left",
         "source_position_input_right", "mesh_min_edge_length", "mesh_max_edge_length",
         "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading", "head_radius_scale",

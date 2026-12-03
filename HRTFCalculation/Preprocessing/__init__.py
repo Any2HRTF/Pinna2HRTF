@@ -207,9 +207,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
     right_path = Path(right_path) if right_path else None
     if left_path is None and right_path is None:
         raise ValueError("At least one ear mesh is required")
-    left_ear = trimesh.load(left_path, force="mesh") if left_path is not None else None
-    right_ear = trimesh.load(right_path, force="mesh") if right_path is not None else None
-    ears = {"left": left_ear, "right": right_ear}
+    ears = {side: trimesh.load(path, force="mesh") if path is not None else None for side, path in (("left", left_path), ("right", right_path))}
     geometry = resolve_geometry(ears, settings)
     if needs_distance_warning(geometry["ear_distance"]):
         logger(f"Warning: ear distance from head center is {geometry['ear_distance']:.3f} mm (50 mm or less). This will produce a very small head.")
@@ -339,8 +337,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
         emit_live_event("Building the dummy head")
         logger("Creating dummy head mesh")
         head(
-            left_ear,
-            right_ear,
+            geometry["head_ear_distances"],
             dummy_head,
             radius_scale=settings.head_radius_scale,
             width_scale=settings.head_width_scale,
@@ -449,6 +446,7 @@ def preprocess():
     parser.add_argument('--ear-cut-mode', choices=['ellipse', 'projected_footprint', 'exact'], default=defaults.ear_cut_mode)
     parser.add_argument('--ear-canal-closer-mode', choices=['legacy', 'interpolated'], default=defaults.ear_canal_closer_mode)
     parser.add_argument('--ear-distance', type=float, help='Mean ear distance from head center in mm; preserves left/right asymmetry.')
+    parser.add_argument('--ear-lateral-offset', type=float, default=defaults.ear_lateral_offset_mm, help="Shift both ears toward the person's left (+Y) by this many mm.")
     parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency)
     parser.add_argument('--max-frequency', type=int, default=defaults.max_frequency)
     parser.add_argument('--frequency-step-count', type=int, default=defaults.frequency_step_count)
@@ -465,6 +463,7 @@ def preprocess():
         ear_cut_mode=args.ear_cut_mode,
         ear_canal_closer_mode=args.ear_canal_closer_mode,
         ear_distance=args.ear_distance,
+        ear_lateral_offset_mm=args.ear_lateral_offset,
         min_frequency=args.min_frequency,
         max_frequency=args.max_frequency,
         frequency_step_count=args.frequency_step_count,

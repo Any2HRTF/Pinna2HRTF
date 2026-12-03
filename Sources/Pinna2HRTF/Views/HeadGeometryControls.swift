@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HeadGeometryControls: View {
     @ObservedObject var store: AppStore
+    @Binding var offset: String
     @State private var distance = ""
     @State private var editStart = ""
     @FocusState private var focused: Bool
@@ -30,6 +31,7 @@ struct HeadGeometryControls: View {
             LabeledTextField("Ear distance (mm)", helpID: "mesh2hrtf.ear_distance", text: $distance)
                 .focused($focused).onSubmit { commit() }
                 .id("ear-distance")
+            LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: $offset)
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if let values = store.geometryValues {

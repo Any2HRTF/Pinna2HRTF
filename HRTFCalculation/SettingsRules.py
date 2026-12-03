@@ -18,6 +18,8 @@ FIELDS = (
      "message": "Use 1 to 100 microphone faces.", "stages": SIMULATION_STAGES},
     {"id": "mesh2hrtf.ear_distance", "config": "preprocessing.ear_distance", "kind": "decimal", "exclusive_minimum": 0, "optional": True,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
+    {"id": "head.ear_offset", "config": "preprocessing.ear_lateral_offset_mm", "kind": "decimal",
+     "message": "Enter a finite offset in millimetres.", "stages": SIMULATION_STAGES},
     {"id": "mesh_grading.min_edge_length", "config": "preprocessing.mesh_min_edge_length", "kind": "decimal", "unless": "mesh_grading.skip", "exclusive_minimum": 0,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
     {"id": "mesh_grading.max_edge_length", "config": "preprocessing.mesh_max_edge_length", "kind": "decimal", "unless": "mesh_grading.skip", "exclusive_minimum": 0,

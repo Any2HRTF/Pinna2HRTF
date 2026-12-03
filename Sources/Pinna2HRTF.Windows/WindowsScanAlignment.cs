@@ -253,7 +253,7 @@ public partial class MainWindow
             }
             else
             {
-                if(scanAlignmentLandmarks.Count!=4)return;
+                if(scanAlignmentLandmarks.Count!=AlignmentLandmarks.Length)return;
                 ClearAlignmentPreview();alignmentProjectId=project.Id;
                 alignmentSource=alignmentSessionSource;
                 if (alignmentSource == null || !File.Exists(alignmentSource)) throw new IOException("The original scan is missing. Reopen alignment to locate it.");

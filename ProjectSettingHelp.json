@@ -67,6 +67,12 @@
     "publications": []
   },
   {
+    "id": "head.ear_offset",
+    "title": "Ear offset",
+    "description": "Moves both ears toward the person's left by this many millimetres; negative values move them to the right. The left ear moves away from the head center and the right ear moves closer, so the ears sit asymmetrically. Head size and shape do not change. Default: 0.",
+    "publications": []
+  },
+  {
     "id": "head.radius_scale",
     "title": "Ear-to-ear radius factor",
     "description": "Multiplies the head radius measured from the ear meshes. Default: 1.01.",
