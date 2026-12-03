@@ -3,26 +3,8 @@ import Foundation
 struct GeometryValues: Codable, Equatable {
     var left: Double?
     var right: Double?
-    enum CodingKeys: String, CodingKey { case left = "ear_distance_left", right = "ear_distance_right" }
-    var distance: Double {
-        let values = [left, right].compactMap { $0 }
-        return values.reduce(0, +) / Double(values.count)
-    }
-    func validate() throws {
-        guard distance.isFinite, distance > 0, [left, right].compactMap({ $0 }).allSatisfy({ $0.isFinite && $0 >= 0 }) else {
-            throw HeadGeometrySettings.error("Ear distance must be positive and leave both ear distances nonnegative, in millimetres.")
-        }
-    }
-    func applying(_ settings: PreprocessingSettings) throws -> GeometryValues {
-        guard let text = settings.earDistance else { return self }
-        return try atDistance(HeadGeometrySettings.number(text))
-    }
-    func atDistance(_ value: Double) throws -> GeometryValues {
-        let delta = value - distance
-        let result = GeometryValues(left: left.map { $0 + delta }, right: right.map { $0 + delta })
-        try result.validate()
-        return result
-    }
+    var distance: Double
+    enum CodingKeys: String, CodingKey { case left = "ear_distance_left", right = "ear_distance_right", distance = "ear_distance" }
 }
 
 enum HeadGeometrySettings {
@@ -33,5 +15,11 @@ enum HeadGeometrySettings {
             throw error("Enter a finite number in millimetres.")
         }
         return value
+    }
+    static func arguments(_ settings: PreprocessingSettings, earDistance: String?) throws -> [String] {
+        var arguments: [String] = []
+        if let earDistance { arguments.append("--ear-distance=" + String(try number(earDistance))) }
+        if let offset = settings.earLateralOffsetMM { arguments.append("--ear-lateral-offset=" + String(try number(offset))) }
+        return arguments
     }
 }

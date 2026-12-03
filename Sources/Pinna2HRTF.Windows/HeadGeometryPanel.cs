@@ -13,6 +13,7 @@ namespace Pinna2HRTF.Windows;
 public partial class MainWindow
 {
     readonly TextBox earDistanceBox = new();
+    readonly TextBox earOffsetBox = new();
     readonly TextBox headRadiusScaleBox = new();
     readonly TextBox headWidthScaleBox = new();
     readonly TextBox headHeightScaleBox = new();
@@ -40,6 +41,7 @@ public partial class MainWindow
         settings["torso.depth"] = new(torsoDepthBox, p => p.Settings.Preprocessing.TorsoDepthMM, (p, v) => p.Settings.Preprocessing.TorsoDepthMM = v.Trim(), SettingsCatalog.Text("preprocessing.torso_depth_mm"));
         settings["torso.height"] = new(torsoHeightBox, p => p.Settings.Preprocessing.TorsoHeightMM, (p, v) => p.Settings.Preprocessing.TorsoHeightMM = v.Trim(), SettingsCatalog.Text("preprocessing.torso_height_mm"));
 
+        settings["head.ear_offset"] = new(earOffsetBox, p => p.Settings.Preprocessing.EarLateralOffsetMM, (p, v) => p.Settings.Preprocessing.EarLateralOffsetMM = v.Trim(), SettingsCatalog.Text("preprocessing.ear_lateral_offset_mm"));
         settings["head.radius_scale"] = new(headRadiusScaleBox, p => p.Settings.Preprocessing.HeadRadiusScale, (p, v) => p.Settings.Preprocessing.HeadRadiusScale = v.Trim(), SettingsCatalog.Text("preprocessing.head_radius_scale"));
         settings["head.width_scale"] = new(headWidthScaleBox, p => p.Settings.Preprocessing.HeadWidthScale, (p, v) => p.Settings.Preprocessing.HeadWidthScale = v.Trim(), SettingsCatalog.Text("preprocessing.head_width_scale"));
         settings["head.height_scale"] = new(headHeightScaleBox, p => p.Settings.Preprocessing.HeadHeightScale, (p, v) => p.Settings.Preprocessing.HeadHeightScale = v.Trim(), SettingsCatalog.Text("preprocessing.head_height_scale"));
@@ -178,6 +180,7 @@ public partial class MainWindow
     {
         var panel = new StackPanel();
         panel.Children.Add(AddSettingPanel("Ear distance from head center (mm)", "mesh2hrtf.ear_distance", earDistanceBox));
+        panel.Children.Add(AddSettingPanel("Ear offset (mm)", "head.ear_offset", earOffsetBox));
         var footer = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 4, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -226,9 +229,6 @@ public partial class MainWindow
         return panel;
     }
 
-    GeometryValues ApplyGeometrySettings(GeometryValues measured, PreprocessingSettings settings) =>
-        settings.EarDistance == null ? measured : measured.AtDistance(HeadGeometry.Parse(settings.EarDistance));
-
     async void RefreshGeometry()
     {
         var toolRevision = toolEnvironmentRevision;
@@ -238,7 +238,8 @@ public partial class MainWindow
             if (project == null || geometryEditing) return;
             var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
             var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
-            var key = toolRevision + "|" + project.Id + "|" + left + "|" + (left == null ? "" : MeshIdentity(left)) + "|" + right + "|" + (right == null ? "" : MeshIdentity(right));
+            var settings = HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance);
+            var key = toolRevision + "|" + project.Id + "|" + left + "|" + (left == null ? "" : MeshIdentity(left)) + "|" + right + "|" + (right == null ? "" : MeshIdentity(right)) + "|" + string.Join("|", settings);
             RequestHeadPreview();
             if (left == null && right == null)
             {
@@ -249,40 +250,41 @@ public partial class MainWindow
                 geometryDescription.Text = "Load an ear mesh to calculate its distance from the head center.";
                 return;
             }
-            if (!geometryCache.TryGetValue(key, out var measured))
+            if (!geometryCache.TryGetValue(key, out var resolved))
             {
                 displayedGeometry = null;
                 geometryDescription.Text = "Calculating geometry…";
-                if (!geometryRequests.TryGetValue(key, out var request)) geometryRequests[key] = request = InspectGeometry(left, right);
-                try { measured = await request; geometryCache[key] = measured; }
+                if (!geometryRequests.TryGetValue(key, out var request)) geometryRequests[key] = request = InspectGeometry(left, right, settings);
+                try { resolved = await request; geometryCache[key] = resolved; }
                 finally { geometryRequests.Remove(key); }
             }
             if (selectedProject != project || geometryEditing || toolEnvironmentRevision != toolRevision) return;
             var nowLeft = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
             var nowRight = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
-            var currentKey = toolRevision + "|" + project.Id + "|" + nowLeft + "|" + (nowLeft == null ? "" : MeshIdentity(nowLeft)) + "|" + nowRight + "|" + (nowRight == null ? "" : MeshIdentity(nowRight));
+            var nowSettings = HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance);
+            var currentKey = toolRevision + "|" + project.Id + "|" + nowLeft + "|" + (nowLeft == null ? "" : MeshIdentity(nowLeft)) + "|" + nowRight + "|" + (nowRight == null ? "" : MeshIdentity(nowRight)) + "|" + string.Join("|", nowSettings);
             if (currentKey != key) { RefreshGeometry(); return; }
-            try { displayedGeometry = ApplyGeometrySettings(measured, project.Settings.Preprocessing); }
-            catch (Exception error)
-            {
-                displayedGeometry = measured;
-                SetGeometryInputText(project.Settings.Preprocessing.EarDistance ?? GeometryDisplay(measured.Distance));
-                geometryDescription.Text = error.Message;
-                return;
-            }
+            displayedGeometry = resolved;
             loading = true;
             SetGeometryInputText(GeometryDisplay(displayedGeometry.Distance));
             loading = false;
             geometryDescription.Text = $"Left: {(displayedGeometry.Left is double l ? GeometryDisplay(l) : "—")} mm; Right: {(displayedGeometry.Right is double r ? GeometryDisplay(r) : "—")} mm.";
         }
-        catch (Exception error) { loading = false; displayedGeometry = null; geometryDescription.Text = error.Message; }
+        catch (Exception error)
+        {
+            loading = false;
+            displayedGeometry = null;
+            if (selectedProject?.Settings.Preprocessing.EarDistance is string saved) SetGeometryInputText(saved);
+            geometryDescription.Text = error.Message;
+        }
     }
 
-    async Task<GeometryValues> InspectGeometry(string? left, string? right)
+    async Task<GeometryValues> InspectGeometry(string? left, string? right, IEnumerable<string> settings)
     {
         var info = CliProcess("-m", "HRTFCalculation", "geometry");
         if (left != null) { info.ArgumentList.Add("--left"); info.ArgumentList.Add(left); }
         if (right != null) { info.ArgumentList.Add("--right"); info.ArgumentList.Add(right); }
+        foreach (var argument in settings) info.ArgumentList.Add(argument);
         var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(180), editorLifetime.Token);
         if (result.ExitCode != 0) throw new IOException(result.Error.Trim());
         return JsonSerializer.Deserialize<GeometryValues>(result.Output) ?? throw new IOException("No geometry measurements returned.");
@@ -295,17 +297,21 @@ public partial class MainWindow
         if (ProjectBusy(project.Id)) { LoadSelectedProject(); return; }
         var before = displayedGeometry;
         if (field != "reset" && before != null && text == GeometryDisplay(before.Distance)) return;
-        GeometryValues? desired = null;
+        string? desired = null;
         try
         {
+            geometryEditing = true;
             if (field != "reset")
             {
                 if (before == null) throw new InvalidDataException("Wait for geometry measurements before editing.");
                 var number = HeadGeometry.Parse(text);
-                if (number == (before.Distance)) return;
-                desired = before.AtDistance(number);
+                if (number == before.Distance) return;
+                desired = HeadGeometry.Number(number);
+                var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
+                var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
+                await InspectGeometry(left, right, HeadGeometry.Arguments(project.Settings.Preprocessing, desired));
+                if (selectedProject != project) return;
             }
-            geometryEditing = true;
             LoadSelectedProject();
             await ReconcileOutputsAsync(project, true);
             if (selectedProject != project) return;
@@ -315,7 +321,7 @@ public partial class MainWindow
                 if (await dialog.ShowAsync() != ContentDialogResult.Primary || selectedProject != project) return;
                 if (!await ResetProjectOutputsAsync(project, Stage.Preprocessing) || selectedProject != project) return;
             }
-            project.Settings.Preprocessing.EarDistance = desired != null ? HeadGeometry.Number(desired.Distance) : null;
+            project.Settings.Preprocessing.EarDistance = desired;
             Persist();
             RefreshPipelineStatus();
             RequestHeadPreview(true);
@@ -348,7 +354,7 @@ public partial class MainWindow
             PreprocessingMesh(project, "right") ?? project.RightEar
         };
         return string.Join("|", paths.Select(path => path + ":" + (File.Exists(path) ? MeshIdentity(path) : ""))) +
-            "|" + project.Settings.Preprocessing.EarDistance + "|" + project.SaveLocation;
+            "|" + project.Settings.Preprocessing.EarDistance + "|" + project.Settings.Preprocessing.EarLateralOffsetMM + "|" + project.SaveLocation;
     }
 
     async Task<bool> ConfirmEarDistanceAsync(ProjectRecord project)
@@ -356,10 +362,9 @@ public partial class MainWindow
         var stamp = EarDistanceInputStamp(project);
         var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
         var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
-        var values = ApplyGeometrySettings(await InspectGeometry(left, right), project.Settings.Preprocessing);
+        var values = await InspectGeometry(left, right, HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance));
         if (stamp != EarDistanceInputStamp(project))
             throw new InvalidOperationException("Project inputs changed while measuring ear distance. Start preprocessing again.");
-        values.Validate();
         if (!HeadGeometry.NeedsWarning(values.Distance)) return true;
         var dialog = new ContentDialog {
             Title = "Ear meshes are close to the head center",

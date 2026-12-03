@@ -149,6 +149,7 @@ class PreprocessingConfig(BaseModel):
     ear_canal_closer_mode: Literal["legacy", "interpolated"] = "legacy"
     projected_cut_margin: float = 10.0
     ear_distance: float | None = None
+    ear_lateral_offset_mm: float = Field(default=0.0, allow_inf_nan=False)
 
     @field_validator("ear_distance")
     @classmethod

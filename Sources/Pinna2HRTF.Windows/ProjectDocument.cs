@@ -85,6 +85,7 @@ internal static class ProjectDocument
         new("preprocessing.head_width_scale", Kind.Number, p => p.Settings.Preprocessing.HeadWidthScale, (p, v) => p.Settings.Preprocessing.HeadWidthScale = v!),
         new("preprocessing.head_height_scale", Kind.Number, p => p.Settings.Preprocessing.HeadHeightScale, (p, v) => p.Settings.Preprocessing.HeadHeightScale = v!),
         new("preprocessing.head_taper_percent", Kind.Number, p => p.Settings.Preprocessing.HeadTaperPercent, (p, v) => p.Settings.Preprocessing.HeadTaperPercent = v!),
+        new("preprocessing.ear_lateral_offset_mm", Kind.Number, p => p.Settings.Preprocessing.EarLateralOffsetMM, (p, v) => p.Settings.Preprocessing.EarLateralOffsetMM = v!),
         new("preprocessing.torso_mode", Kind.Text, p => p.Settings.Preprocessing.TorsoMode, (p, v) => p.Settings.Preprocessing.TorsoMode = v!),
         new("preprocessing.torso_width_mm", Kind.Number, p => p.Settings.Preprocessing.TorsoWidthMM, (p, v) => p.Settings.Preprocessing.TorsoWidthMM = v!),
         new("preprocessing.torso_depth_mm", Kind.Number, p => p.Settings.Preprocessing.TorsoDepthMM, (p, v) => p.Settings.Preprocessing.TorsoDepthMM = v!),

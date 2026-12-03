@@ -1494,6 +1494,8 @@ public partial class MainWindow : Window
             (string.IsNullOrWhiteSpace(project.LeftEar) || string.IsNullOrWhiteSpace(project.RightEar) ||
              File.Exists(project.LeftEar) || File.Exists(project.RightEar)))
             RefreshArtifacts();
+        else
+            RefreshGeometry();
         RefreshProjectList();
         RefreshPipelineStatus();
     }

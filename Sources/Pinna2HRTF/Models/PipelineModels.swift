@@ -202,6 +202,7 @@ struct PreprocessingSettings: Codable, Equatable {
     var frequencyStepCount = SettingsCatalog.text("preprocessing.frequency_step_count")
     var evaluationGrid: String?
     var earDistance: String?
+    var earLateralOffsetMM: String?
     var meshMinEdgeLength = SettingsCatalog.text("preprocessing.mesh_min_edge_length")
     var meshMaxEdgeLength = SettingsCatalog.text("preprocessing.mesh_max_edge_length")
     var meshMaxError = SettingsCatalog.text("preprocessing.mesh_max_error")
@@ -246,6 +247,7 @@ struct PreprocessingSettings: Codable, Equatable {
         (\.headWidthScale, "head_width_scale", "head.width_scale"),
         (\.headHeightScale, "head_height_scale", "head.height_scale"),
         (\.headTaperPercent, "head_taper_percent", "head.taper_percent"),
+        (\.earLateralOffsetMM, "ear_lateral_offset_mm", "head.ear_offset"),
         (\.torsoWidthMM, "torso_width_mm", "torso.width"),
         (\.torsoDepthMM, "torso_depth_mm", "torso.depth"),
         (\.torsoHeightMM, "torso_height_mm", "torso.height")
