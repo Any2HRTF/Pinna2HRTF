@@ -79,8 +79,8 @@ extension AppStore {
                     defer { geometryEditing = false }
                     _ = try await geometry(project, earDistance: desired)
                 }
-                let apply = { [weak self] in
-                    guard let self, self.library.selectedProjectID == project.id else { return }
+                let apply = {
+                    guard self.library.selectedProjectID == project.id else { return }
                     self.updateSelectedProject { p in
                         p.settings.preprocessing.earDistance = desired
                     }
