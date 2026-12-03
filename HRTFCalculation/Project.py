@@ -417,7 +417,7 @@ def default_settings() -> dict:
 def new_project_workflow(values: dict) -> dict:
     groups = {
         "scan_preparation": ("prepare_left", "prepare_right", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm"),
-        "preprocessing": ("source_assignment_face_count", "mesh_min_edge_length", "mesh_max_edge_length", "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite",
+        "preprocessing": ("source_assignment_face_count", "mesh_min_edge_length", "mesh_max_edge_length", "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading",
                           "head_radius_scale", "head_width_scale", "head_height_scale", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
                           "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor"),
         "numcalc": ("adaptive_fmm_length",),

@@ -175,6 +175,8 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         settings.pop(key, None)
     if settings.get("torso_mode") == "off":
         settings = {key: value for key, value in settings.items() if not key.startswith("torso_")}
+    if settings["skip_mesh_grading"]:
+        settings = {key: value for key, value in settings.items() if not key.startswith("mesh_")}
     if config.preprocessing.torso_mode == "acoustic":
         from .AcousticTorso import setup_spec
         settings = {key: value for key, value in settings.items() if key not in ("torso_width_mm", "torso_depth_mm", "torso_height_mm")}
@@ -586,10 +588,11 @@ def solver_sofa_files(projects: list[Path], pattern: str = "*.sofa"):
         yield combined, tuple(entries[name] for entries in by_project)
 
 
-def collect_sofa_files(projects: list[Path], output_dir: Path, pattern: str = "*.sofa") -> None:
-    files = list(solver_sofa_files(projects, pattern))
+def collect_sofa_files(projects: list[Path], output_dir: Path) -> None:
+    files = list(solver_sofa_files(projects, "HRTF_*.sofa"))
     if len(projects) == 2:
         from mesh2hrtf.Output2HRTF.merge_sofa_files import _merge_sofa_files
+        from .Postprocessing.postprocessing import write_free_field_conventions
         import numpy as np
         import sofar
         for name, (left_path, right_path) in files:
@@ -604,6 +607,7 @@ def collect_sofa_files(projects: list[Path], output_dir: Path, pattern: str = "*
             _merge_sofa_files((str(left_path), str(right_path)), str(target))
             if not target.is_file():
                 raise ValueError(f"SOFA merge did not produce {target}")
+            write_free_field_conventions(target)
     else:
         for name, (source,) in files:
             shutil.copy2(source, output_dir / name)
@@ -826,6 +830,13 @@ def validate_hrir_frequencies(project: Path) -> None:
         raise ValueError(f"HRIR frequencies in {project} must begin at one frequency step and be evenly spaced")
 
 
+def simulation_parameter(projects: list[Path], key: str):
+    values = [json.loads((project / "parameters.json").read_text(encoding="utf-8"))[key] for project in projects]
+    if any(value != values[0] for value in values):
+        raise ValueError(f"The left and right simulations use different {key} values.")
+    return values[0]
+
+
 def _export_postprocessing(config, output_dir, logger):
     import mesh2hrtf as m2h
     from .SolverProjectFiles import snapshot_generated_outputs, claim_generated_outputs
@@ -844,7 +855,7 @@ def _export_postprocessing(config, output_dir, logger):
         emit_live_event("Combining left and right transfer functions")
     raw = output_dir / SOLVER_HRTF_STAGING
     raw.mkdir()
-    collect_sofa_files(projects, raw, pattern="HRTF_*.sofa")
+    collect_sofa_files(projects, raw)
 
     from .Postprocessing.postprocessing import write_hrir_from_hrtf
     mode = config.preprocessing.torso_mode
@@ -853,6 +864,7 @@ def _export_postprocessing(config, output_dir, logger):
         grid = validate_grid(config)
         emit_live_event("Applying acoustic torso to the HRTFs and restoring the output grid")
     rate = config.postprocessing.sampling_rate if config.postprocessing.resample_hrirs else None
+    speed_of_sound = simulation_parameter(projects, "speedOfSound")
     for source in sorted(raw.glob("HRTF_*.sofa")):
         if mode == "acoustic":
             hrtf, acoustic_dc = correct_export(config, source, output_dir, grid, logger)
@@ -861,7 +873,7 @@ def _export_postprocessing(config, output_dir, logger):
             shutil.copy2(source, hrtf)
             acoustic_dc = None
         if config.preprocessing.compute_hrirs:
-            write_hrir_from_hrtf(hrtf, config.preprocessing.speed_of_sound, rate, acoustic_dc, mode)
+            write_hrir_from_hrtf(hrtf, speed_of_sound, rate, acoustic_dc, mode)
     if config.postprocessing.normalize:
         from .Postprocessing.postprocessing import normalize_sofa_files
         normalize_sofa_files(output_dir, config.postprocessing.level_offset_db)
@@ -943,6 +955,11 @@ def sofa_cli() -> None:
             export = staging / "export"
             export.mkdir()
             collect_sofa_files(results, export)
+            if simulation_parameter(results, "computeHRIRs"):
+                from .Postprocessing.postprocessing import write_hrir_from_hrtf
+                speed_of_sound = simulation_parameter(results, "speedOfSound")
+                for hrtf in sorted(export.glob("HRTF_*.sofa")):
+                    write_hrir_from_hrtf(hrtf, speed_of_sound)
             inspect_sofa_files(export)
             _publish_export(export, output_dir, overwrite=False)
 

@@ -18,15 +18,15 @@ FIELDS = (
      "message": "Use 1 to 100 microphone faces.", "stages": SIMULATION_STAGES},
     {"id": "mesh2hrtf.ear_distance", "config": "preprocessing.ear_distance", "kind": "decimal", "exclusive_minimum": 0, "optional": True,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
-    {"id": "mesh_grading.min_edge_length", "config": "preprocessing.mesh_min_edge_length", "kind": "decimal", "exclusive_minimum": 0,
+    {"id": "mesh_grading.min_edge_length", "config": "preprocessing.mesh_min_edge_length", "kind": "decimal", "unless": "mesh_grading.skip", "exclusive_minimum": 0,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
-    {"id": "mesh_grading.max_edge_length", "config": "preprocessing.mesh_max_edge_length", "kind": "decimal", "exclusive_minimum": 0,
+    {"id": "mesh_grading.max_edge_length", "config": "preprocessing.mesh_max_edge_length", "kind": "decimal", "unless": "mesh_grading.skip", "exclusive_minimum": 0,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
-    {"id": "mesh_grading.max_error", "config": "preprocessing.mesh_max_error", "kind": "decimal", "minimum": 0,
+    {"id": "mesh_grading.max_error", "config": "preprocessing.mesh_max_error", "kind": "decimal", "unless": "mesh_grading.skip", "minimum": 0,
      "message": "Use 0 or more.", "stages": SIMULATION_STAGES},
-    {"id": "mesh_grading.gamma", "config": "preprocessing.mesh_gamma", "kind": "decimal", "exclusive_minimum": 0,
+    {"id": "mesh_grading.gamma", "config": "preprocessing.mesh_gamma", "kind": "decimal", "unless": "mesh_grading.skip", "exclusive_minimum": 0,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
-    {"id": "mesh_grading.gamma_opposite", "config": "preprocessing.mesh_gamma_opposite", "kind": "decimal", "exclusive_minimum": 0,
+    {"id": "mesh_grading.gamma_opposite", "config": "preprocessing.mesh_gamma_opposite", "kind": "decimal", "unless": "mesh_grading.skip", "exclusive_minimum": 0,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
     {"id": "head.radius_scale", "config": "preprocessing.head_radius_scale", "kind": "decimal", "exclusive_minimum": 0,
      "message": "Use a number greater than 0.", "stages": SIMULATION_STAGES},
@@ -97,6 +97,7 @@ FIELDS = (
 )
 
 SWITCHES = (
+    {"id": "mesh_grading.skip", "config": "preprocessing.skip_mesh_grading"},
     {"id": "scan.enabled", "config": "scan_preparation.enabled"},
     {"id": "scan.prepare_left", "config": "scan_preparation.prepare_left"},
     {"id": "scan.prepare_right", "config": "scan_preparation.prepare_right"},
@@ -165,8 +166,9 @@ def field_message(rule: dict, text: str) -> str | None:
 
 
 def enabled(values: dict[str, str], rule: dict) -> bool:
-    condition = rule.get("when")
-    return condition is None or values.get(condition, "").strip().lower() == "true"
+    def on(switch):
+        return values.get(switch, "").strip().lower() == "true"
+    return ("when" not in rule or on(rule["when"])) and ("unless" not in rule or not on(rule["unless"]))
 
 
 def simulated_frequencies(minimum: int, maximum: int, steps: int) -> list[float]:
@@ -197,7 +199,7 @@ def issues(values: dict[str, str], stage: str | None = None) -> list[dict]:
                 found.append({"id": rule["id"], "message": message, "stages": rule["stages"]})
     invalid = {issue["id"] for issue in found}
     for rule in RELATIONS:
-        if not enabled(values, rule):
+        if not enabled(values, rule) or not enabled(values, by_id.get(rule["id"], {})):
             continue
         if rule["kind"] == "any":
             if not any(values.get(field, "").strip().lower() == "true" for field in rule["fields"]):

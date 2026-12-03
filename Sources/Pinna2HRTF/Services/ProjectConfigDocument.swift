@@ -203,6 +203,7 @@ struct ProjectSettingField {
         .init("preprocessing.mesh_max_error", .number(\.settings.preprocessing.meshMaxError)),
         .init("preprocessing.mesh_gamma", .number(\.settings.preprocessing.meshGamma)),
         .init("preprocessing.mesh_gamma_opposite", .number(\.settings.preprocessing.meshGammaOpposite)),
+        .init("preprocessing.skip_mesh_grading", .flag(\.settings.preprocessing.meshGradingSkipped)),
         .init("numcalc.max_instances", .number(\.settings.numcalc.maxInstances)),
         .init("numcalc.max_cpu_load", .number(\.settings.numcalc.maxCPULoad)),
         .init("numcalc.adaptive_fmm_length", .flag(\.settings.numcalc.adaptiveFmmLength)),

@@ -59,7 +59,7 @@ enum PipelineConfigWriter {
             ],
             "inference": ["enabled": project.settings.inference.usePredictionsForPreprocessing],
             "ui": ["ear_model_method": project.settings.manualPPMFitting.selectedMethod?.rawValue ?? NSNull()],
-            "preprocessing": ["title": project.name, "skip_mesh_grading": false, "torso_mode": pre.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode")],
+            "preprocessing": ["title": project.name, "torso_mode": pre.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode")],
             "acoustic_torso": AcousticTorsoSettings.effective(project).payload,
             "numcalc": ["enabled": false],
             "postprocessing": ["enabled": false, "overwrite": true]

@@ -80,6 +80,7 @@ internal static class ProjectDocument
         new("preprocessing.mesh_max_error", Kind.Number, p => p.Settings.Preprocessing.MeshMaxError, (p, v) => p.Settings.Preprocessing.MeshMaxError = v!),
         new("preprocessing.mesh_gamma", Kind.Number, p => p.Settings.Preprocessing.MeshGamma, (p, v) => p.Settings.Preprocessing.MeshGamma = v!),
         new("preprocessing.mesh_gamma_opposite", Kind.Number, p => p.Settings.Preprocessing.MeshGammaOpposite, (p, v) => p.Settings.Preprocessing.MeshGammaOpposite = v!),
+        new("preprocessing.skip_mesh_grading", Kind.Flag, p => Flag(p.Settings.Preprocessing.SkipMeshGrading), (p, v) => p.Settings.Preprocessing.SkipMeshGrading = IsTrue(v)),
         new("preprocessing.head_radius_scale", Kind.Number, p => p.Settings.Preprocessing.HeadRadiusScale, (p, v) => p.Settings.Preprocessing.HeadRadiusScale = v!),
         new("preprocessing.head_width_scale", Kind.Number, p => p.Settings.Preprocessing.HeadWidthScale, (p, v) => p.Settings.Preprocessing.HeadWidthScale = v!),
         new("preprocessing.head_height_scale", Kind.Number, p => p.Settings.Preprocessing.HeadHeightScale, (p, v) => p.Settings.Preprocessing.HeadHeightScale = v!),
@@ -204,7 +205,6 @@ internal static class ProjectDocument
             else if (key is "apply_shadow" or "normalize_reflection_mix") Set("acoustic_torso", key, bool.Parse(value));
             else Set("acoustic_torso", key, value);
         }
-        Set("preprocessing", "skip_mesh_grading", false);
         Set("numcalc", "enabled", false);
         Set("postprocessing", "enabled", false); Set("postprocessing", "overwrite", true);
         return root;

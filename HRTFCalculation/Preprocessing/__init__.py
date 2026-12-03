@@ -376,6 +376,14 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             emit_live_event(f"{side.title()} ear · Joining ear to head")
             logger(f"Stitching {side} ear to head")
             head_stitcher(head_path=str(cut[side]), ear_path=str(closed[side]), export_path=str(stitched[side]), seam_smoothing_iterations=settings.seam_smoothing_iterations, seam_smoothing_factor=settings.seam_smoothing_factor)
+            if settings.skip_mesh_grading:
+                stitched_mesh = trimesh.load(stitched[side], force="mesh")
+                stitched_mesh.export(graded[side])
+                warning = (f"Mesh grading is off: the {side} simulation mesh keeps all {len(stitched_mesh.faces):,} faces. "
+                           "Ungraded meshes can have ten or more times as many faces as graded ones, which makes NumCalc much slower and needs much more memory.")
+                emit_live_event(warning, level="warning")
+                logger("Warning: " + warning)
+                continue
             emit_live_event(f"{side.title()} mesh · Grading (this may take several minutes)")
             logger(f"Grading {side} head mesh; this can take several minutes")
             gamma_l = settings.mesh_gamma if side == "left" else settings.mesh_gamma_opposite
@@ -433,7 +441,8 @@ def preprocess():
     parser.add_argument('--left-path', type=str, help='Path to left ear mesh.')
     parser.add_argument('--right-path', type=str, help='Path to right ear mesh.')
     parser.add_argument('--export-path', type=str, required=True,  help='Path to exported Mesh2HRTF Project.')
-    parser.add_argument('--mesh-grading-executable', type=str, required=True, help='Path to the mesh_grading executable.')
+    parser.add_argument('--mesh-grading-executable', type=str, help='Path to the mesh_grading executable. Required unless --skip-mesh-grading is given.')
+    parser.add_argument('--skip-mesh-grading', action='store_true', help='Use the stitched head mesh without grading. Ungraded meshes make NumCalc much slower and need much more memory.')
     parser.add_argument('--Mesh2HRTF-path', type=str, required=True, help='Path to the location of the mesh2hrtf directory.')
     parser.add_argument('--Mesh2HRTF-Evaluation-Grid', type=str, default=DEFAULT_EVALUATION_GRID, help='Name or path of the evaluation grid to be used for Mesh2HRTF.')
     parser.add_argument('--ear-cut-clearance-scale', type=float, default=defaults.ear_cut_clearance_scale)
@@ -449,6 +458,8 @@ def preprocess():
     args = parser.parse_args()
     if not args.left_path and not args.right_path:
         parser.error('At least one ear mesh path is required.')
+    if not args.mesh_grading_executable and not args.skip_mesh_grading:
+        parser.error('--mesh-grading-executable is required unless --skip-mesh-grading is given.')
     settings = PreprocessingConfig(
         ear_cut_clearance_scale=args.ear_cut_clearance_scale,
         ear_cut_mode=args.ear_cut_mode,
@@ -458,6 +469,7 @@ def preprocess():
         max_frequency=args.max_frequency,
         frequency_step_count=args.frequency_step_count,
         source_assignment_face_count=args.source_face_count,
+        skip_mesh_grading=args.skip_mesh_grading,
     )
     run_preprocessing_pipeline(
         left_path=args.left_path,

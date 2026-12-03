@@ -284,7 +284,7 @@ struct ProjectInspectorView: View {
             numberRow("Frequency steps", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
         }
         Section {
-            DisclosureGroup("Mesh Grading") {
+            ToggleDisclosureGroup(title: "Mesh grading", helpID: "mesh_grading.skip", isOn: meshGrading) {
                 LabeledTextField("Min edge length (mm)", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
                 LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""))
                 LabeledTextField("Max error (mm)", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
@@ -413,6 +413,11 @@ struct ProjectInspectorView: View {
         guard let project = store.library.selectedProject,
               let data = try? JSONSerialization.data(withJSONObject: ["config": PipelineConfigWriter.mapping(project: project, environment: store.environment)], options: .sortedKeys) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
+    }
+
+    private var meshGrading: Binding<Bool> {
+        let skipped = binding(\.settings.preprocessing.meshGradingSkipped, default: false)
+        return Binding(get: { !skipped.wrappedValue }, set: { skipped.wrappedValue = !$0 })
     }
 
     private var torsoMode: Binding<String> {

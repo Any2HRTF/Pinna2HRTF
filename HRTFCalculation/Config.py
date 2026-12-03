@@ -163,7 +163,7 @@ class PreprocessingConfig(BaseModel):
     mesh_max_error: float = 0.5
     mesh_gamma: float = 0.2
     mesh_gamma_opposite: float = 0.1
-    skip_mesh_grading: Literal[False] = False
+    skip_mesh_grading: bool = False
     source_type_left: str = "Left ear"
     source_type_right: str = "Right ear"
     title: str = "HRTF Simulation"
