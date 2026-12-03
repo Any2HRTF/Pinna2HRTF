@@ -1,13 +1,4 @@
-"""Non-destructive mesh editing backend for the macOS preparation workspace.
-
-Alignment landmarks follow the Frankfurt horizontal plane: the lowest points of
-the left and right orbital rims (below the eyes) and the left and right ear-canal
-entrances. The horizontal plane passes through both ear-canal entrances and the
-midpoint of the two orbital points. The rigid frame uses +X forward toward the
-eyes, +Y left, +Z superior, with the ear-canal midpoint at the origin.
-Face deletion and plane cuts deliberately leave open edges; no hole filling or
-reconstruction runs after a manual edit.
-"""
+"""Non-destructive mesh editing backend for the macOS preparation workspace."""
 from __future__ import annotations
 
 from .FileIdentity import cached_sha256, sha256 as digest, file_identity as identity, write_json
@@ -27,26 +18,34 @@ def load(path, merge=False):
     return load_mesh(path, process=False, merge=merge, validate=True)
 
 
-ALIGNMENT_LANDMARKS = ['left_orbitale', 'right_orbitale', 'left_ear_canal_entrance', 'right_ear_canal_entrance']
+ALIGNMENT_LANDMARKS = ['left_orbitale', 'right_orbitale', 'left_ear_canal_entrance', 'right_ear_canal_entrance', 'nose_tip']
+ALIGNMENT_METHOD = 'frankfurt_nose'
 
 
 def frankfurt_transform(points):
     points = np.asarray(points, dtype=float)
-    if points.shape != (4, 3) or not np.isfinite(points).all():
-        raise ValueError('Pick the lowest points of the left and right lower orbital rims, then the left and right ear-canal entrances.')
-    left_eye, right_eye, left, right = points
-    origin = (left + right) / 2
+    if points.shape != (5, 3) or not np.isfinite(points).all():
+        raise ValueError('Pick the lowest points of the left and right lower orbital rims, the left and right ear-canal entrances, then the nose tip.')
+    left_eye, right_eye, left, right, nose = points
+    ear_midpoint = (left + right) / 2
     lateral = left - right
-    if np.linalg.norm(lateral) < 1e-6:
+    ear_distance = np.linalg.norm(lateral)
+    if ear_distance < 1e-6:
         raise ValueError('The two ear-canal entrance landmarks must be distinct.')
-    lateral /= np.linalg.norm(lateral)
+    lateral /= ear_distance
     if np.dot(left_eye - right_eye, lateral) <= 0:
         raise ValueError('The orbital rim points look swapped. Pick the left side first, then the right.')
-    anterior = (left_eye + right_eye) / 2 - origin
+    anterior = (left_eye + right_eye) / 2 - ear_midpoint
     anterior -= np.dot(anterior, lateral) * lateral
     if np.linalg.norm(anterior) < 1e-6:
         raise ValueError('The eye points must lie in front of the ear canals.')
     anterior /= np.linalg.norm(anterior)
+    if np.dot(nose - ear_midpoint, anterior) <= 0:
+        raise ValueError('The nose tip must lie in front of the ear canals. Pick the most forward point of the nose.')
+    nose_lateral = np.dot(nose - ear_midpoint, lateral)
+    if abs(nose_lateral) >= ear_distance / 2:
+        raise ValueError('The nose tip must lie between the two ear canals. Check the nose and ear-canal picks.')
+    origin = ear_midpoint + nose_lateral * lateral
     superior = np.cross(anterior, lateral)
     rotation = np.stack([anterior, lateral, superior])
     matrix = np.eye(4)
@@ -197,7 +196,7 @@ def execute(request):
             result['alignment_preview'] = dict(sha256=digest(request['output']), vertex_count=len(mesh.vertices), face_count=len(mesh.faces))
         if request.get('original_source'):
             result['source_sha256'] = digest(request['original_source'])
-        result['alignment_method'] = 'frankfurt_plane'
+        result['alignment_method'] = ALIGNMENT_METHOD
         result['landmark_labels'] = ALIGNMENT_LANDMARKS
     return result
 
