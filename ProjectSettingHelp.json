@@ -373,8 +373,19 @@
     "publications": []
   },
   {
+    "id": "ear_model.enabled",
+    "title": "Parametric ear model",
+    "description": "Replace each ear mesh with a parametric pinna model (PPM) for simulation setup, either predicted automatically or fitted by hand. When off, the ear meshes are used as they are. Off by default.",
+    "publications": [
+      {
+        "title": "Perfler et al. (2025)",
+        "url": "https://doi.org/10.1016/j.compbiomed.2025.109817"
+      }
+    ]
+  },
+  {
     "id": "ear_model.mesh2ppm",
-    "title": "Mesh2PPM",
+    "title": "Automatic with Mesh2PPM",
     "description": "Predict a parametric pinna model (PPM) from each ear mesh and use it for simulation setup.",
     "publications": [
       {
@@ -391,17 +402,6 @@
       {
         "title": "Perfler et al. (2025)",
         "url": "https://doi.org/10.1016/j.compbiomed.2025.109817"
-      }
-    ]
-  },
-  {
-    "id": "ear_model.none",
-    "title": "No ear model",
-    "description": "Use the ear meshes as they are, without a parametric model.",
-    "publications": [
-      {
-        "title": "Ziegelwanger et al. (2015)",
-        "url": "https://doi.org/10.1121/1.4922518"
       }
     ]
   },
@@ -425,8 +425,8 @@
   },
   {
     "id": "defaults.ear_model_method",
-    "title": "Default ear modelling method",
-    "description": "Mesh2PPM predicts a parametric ear mesh automatically; Manual PPM fitting lets you fit and save the model yourself. No ear model uses the ear meshes directly. Each project can change this choice later.",
+    "title": "Default parametric ear model method",
+    "description": "Automatic with Mesh2PPM predicts the parametric ear model from each ear mesh; Manual PPM fitting lets you fit and save it yourself. Each project can change this choice later.",
     "publications": []
   },
   {

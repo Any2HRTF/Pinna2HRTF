@@ -126,16 +126,20 @@ struct ProjectInspectorView: View {
 
     @ViewBuilder var earModelSections: some View {
         Section {
-            Picker("Ear model", selection: Binding(get: { store.earModelMethod }, set: { if let method = $0 { store.selectEarModelMethod(method) } })) {
-                ForEach(EarModelMethod.allCases) { method in
-                    Text(method.title)
-                        .help(SettingHelpCatalog.entry("ear_model.\(method.rawValue)")?.description ?? "")
-                        .tag(Optional(method))
+            SettingToggle(title: "Parametric ear model", helpID: "ear_model.enabled",
+                          isOn: Binding(get: { store.earModelMethod != EarModelMethod.none }, set: { store.selectEarModelMethod($0 ? .mesh2ppm : .none) }))
+            if store.earModelMethod != EarModelMethod.none {
+                Picker("Method", selection: Binding(get: { store.earModelMethod }, set: { if let method = $0 { store.selectEarModelMethod(method) } })) {
+                    ForEach(EarModelMethod.parametric) { method in
+                        Text(method.title)
+                            .help(SettingHelpCatalog.entry("ear_model.\(method.rawValue)")?.description ?? "")
+                            .tag(Optional(method))
+                    }
                 }
-            }
-            .pickerStyle(.radioGroup)
-            if store.earModelMethod == nil {
-                FieldWarning("Choose one method")
+                .pickerStyle(.radioGroup)
+                if store.earModelMethod == nil {
+                    FieldWarning("Choose one method")
+                }
             }
             switch store.earModelMethod {
             case .manual: manualPPMRows

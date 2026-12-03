@@ -9,7 +9,7 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
-    static readonly string[] WorkflowTitles = ["Project setup", "Preparation", "Ear model", "Head model", "Torso model", "Simulation setup", "Calculation", "SOFA export"];
+    static readonly string[] WorkflowTitles = ["Project setup", "Preparation", "Parametric ear model", "Head model", "Torso model", "Simulation setup", "Calculation", "SOFA export"];
     static readonly int[] StagePages = [1, 2, 5, 6, 7];
     const int SetupPage = 0, PreparationPage = 1, EarModelPage = 2, HeadPage = 3, TorsoPage = 4, SimulationPage = 5, CalculationPage = 6, ResultsPage = 7;
     readonly StackPanel[] workflowPages = Enumerable.Range(0, 8).Select(_ => new StackPanel { Spacing = 10 }).ToArray();
@@ -17,7 +17,9 @@ public partial class MainWindow
     readonly TextBlock[] workflowStates = Enumerable.Range(0, 8).Select(_ => new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap }).ToArray();
     readonly TextBlock[] workflowReasons = Enumerable.Range(0, 5).Select(_ => new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }).ToArray();
     readonly RadioButtons workflowSource = new() { Header = "Input source", MaxColumns = 1, ItemsSource = new[] { "Full-head scan", "Individual ear meshes" } };
-    readonly RadioButtons workflowMethod = new() { Header = "Ear modelling method", MaxColumns = 1 };
+    static readonly (string Value, string Title)[] EarModelChoices = [("mesh2ppm", "Automatic with Mesh2PPM"), ("manual", "Manual PPM fitting")];
+    readonly ToggleSwitch workflowEarModelSwitch = new();
+    readonly RadioButtons workflowMethod = new() { Header = "Method", MaxColumns = 1 };
     readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 };
     FrameworkElement? workflowLevelOffset, workflowSamplingRate;
     readonly StackPanel workflowSpatial = new() { Spacing = 8 };
@@ -163,19 +165,24 @@ public partial class MainWindow
             workflowEarRows.Add((side, row, status, inspect, edit, original));
         }
         var model = workflowPages[EarModelPage];
-        foreach (var (title, id) in new[] { ("Mesh2PPM", "ear_model.mesh2ppm"), ("Manual PPM fitting", "ear_model.manual"), ("No ear model", "ear_model.none") })
+        foreach (var (value, title) in EarModelChoices)
         {
             var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             label.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
-            label.Children.Add(InfoButton(id));
+            label.Children.Add(InfoButton("ear_model." + value));
             workflowMethod.Items.Add(label);
         }
+        AutomationProperties.SetName(workflowEarModelSwitch, "Parametric ear model");
+        model.Children.Add(AddSettingPanel("Parametric ear model", "ear_model.enabled", workflowEarModelSwitch));
         model.Children.Add(workflowMethod);
-        workflowMethod.SelectionChanged += (_, _) => {
-            if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id) || workflowMethod.SelectedIndex < 0) return;
-            p.Settings.SelectEarModel(new[] { "mesh2ppm", "manual", "none" }[workflowMethod.SelectedIndex]);
+        void SelectWorkflowEarModel(string method)
+        {
+            if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id)) return;
+            p.Settings.SelectEarModel(method);
             InvalidateManualPositions(p); Persist(); LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus();
-        };
+        }
+        workflowEarModelSwitch.Toggled += (_, _) => SelectWorkflowEarModel(workflowEarModelSwitch.IsOn ? EarModelChoices[0].Value : "none");
+        workflowMethod.SelectionChanged += (_, _) => { if (workflowMethod.SelectedIndex >= 0) SelectWorkflowEarModel(EarModelChoices[workflowMethod.SelectedIndex].Value); };
         workflowInference.Children.Add(AddSettingPanel("Model", "inference.model", modelPicker));
         model.Children.Add(workflowInference); model.Children.Add(workflowManual);
         foreach (var side in new[] { "left", "right" }) {
@@ -374,7 +381,7 @@ public partial class MainWindow
         if (p.Settings.ScanPreparation.Enabled && status?.Done(Stage.ScanPreparation) != true) return new("Run " + WorkflowStageTitle(Stage.ScanPreparation), PreparationPage, Stage.ScanPreparation);
         if (WorkflowSides(p).FirstOrDefault(side => p.Settings.ScanPreparation.EarEdit(side) != null && status?.EarEditCurrent(side) != true) is string outdatedSide)
             return new($"Edit {outdatedSide} ear", PreparationPage, EditEar: outdatedSide);
-        if (CurrentEarModel(p) == null) return new("Choose one ear modelling method", EarModelPage);
+        if (CurrentEarModel(p) == null) return new("Choose a parametric ear model method", EarModelPage);
         if (p.Settings.ManualPPM.Enabled && WorkflowSides(p).FirstOrDefault(side => status?.FitCurrent(side) != true) is string missing) return new($"Fit {missing} ear", EarModelPage, Fit: missing);
         var next = AutomaticStages(p).FirstOrDefault(stage => status?.Done(stage) != true);
         if (next == null) return new("Open results", ResultsPage);
@@ -414,15 +421,16 @@ public partial class MainWindow
             var status = p == null ? null : CurrentStatus(p);
             var scanPrepared = !scan || status?.Done(Stage.ScanPreparation) == true;
             workflowSource.SelectedIndex = scan ? 0 : 1;
-            workflowMethod.SelectedIndex = (p == null ? null : CurrentEarModel(p)) switch {
-                "mesh2ppm" => 0, "manual" => 1, "none" => 2, _ => -1
-            };
+            var earModel = p == null ? null : CurrentEarModel(p);
+            workflowEarModelSwitch.IsOn = p != null && earModel != "none";
+            workflowMethod.Visibility = workflowEarModelSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            workflowMethod.SelectedIndex = Array.FindIndex(EarModelChoices, choice => choice.Value == earModel);
             workflowEarInputs.Visibility = scan ? Visibility.Collapsed : Visibility.Visible;
             workflowScanInputs.Visibility = workflowPreparation.Visibility = scan ? Visibility.Visible : Visibility.Collapsed;
-            workflowInference.Visibility = workflowMethod.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
-            workflowManual.Visibility = workflowMethod.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+            workflowInference.Visibility = earModel == "mesh2ppm" ? Visibility.Visible : Visibility.Collapsed;
+            workflowManual.Visibility = earModel == "manual" ? Visibility.Visible : Visibility.Collapsed;
             workflowScroll.IsEnabled = !busy;
-            workflowSource.IsEnabled = workflowMethod.IsEnabled = !busy;
+            workflowSource.IsEnabled = workflowEarModelSwitch.IsEnabled = workflowMethod.IsEnabled = !busy;
             var sides = p == null ? [] : WorkflowSides(p).ToArray();
             foreach (var row in workflowEarRows) {
                 row.Row.Visibility = sides.Contains(row.Side) ? Visibility.Visible : Visibility.Collapsed;
@@ -448,10 +456,10 @@ public partial class MainWindow
             var inputReady = p != null && WorkflowInputIssue(p) == null;
             var prepared = inputReady && scanPrepared;
             workflowStates[PreparationPage].Text = !inputReady ? "Needs input" : scan ? stageStatus[0].Text : "Complete";
-            workflowStates[EarModelPage].Text = !prepared ? "Awaiting preparation" : workflowMethod.SelectedIndex switch {
-                -1 => "Choose method",
-                1 => sides.Length > 0 && sides.All(side => status?.FitCurrent(side) == true) ? "Complete" : "Needs fit",
-                0 => stageStatus[1].Text,
+            workflowStates[EarModelPage].Text = !prepared ? "Awaiting preparation" : earModel switch {
+                null => "Choose method",
+                "manual" => sides.Length > 0 && sides.All(side => status?.FitCurrent(side) == true) ? "Complete" : "Needs fit",
+                "mesh2ppm" => stageStatus[1].Text,
                 _ => "Complete"
             };
             foreach (var (page, prefixes) in new[] { (HeadPage, new[] { "head.", "attachment." }), (TorsoPage, new[] { "torso.", "acoustic_torso." }) }) {

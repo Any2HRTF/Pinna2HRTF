@@ -344,7 +344,7 @@ class ProjectStatus:
             return "Enable full-head scan preparation first."
         if stage == "inference":
             if not self.config.inference.use_predictions_for_preprocessing:
-                return "Use Mesh2PPM is turned off."
+                return "Automatic with Mesh2PPM is not selected."
             if not self.config.inference.model_config_file.exists() or not self.config.inference.model_checkpoint.exists():
                 return "The selected model or checkpoint is missing."
         if stage == "preprocessing":
