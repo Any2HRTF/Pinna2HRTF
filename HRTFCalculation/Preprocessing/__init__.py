@@ -21,17 +21,6 @@ from HRTFCalculation.LiveEvents import emit_live_event
 from HRTFCalculation.MicrophonePlacement import is_stale, read_placements, stale_message
 
 
-def leave_off_grid_hrirs_to_export(project, logger):
-    path = project / "parameters.json"
-    parameters = json.loads(path.read_text(encoding="utf-8"))
-    frequencies = [float(value) for value in parameters["frequencies"]]
-    if not parameters.get("computeHRIRs") or abs(frequencies[0] - (frequencies[1] - frequencies[0])) <= .1:
-        return
-    parameters["computeHRIRs"] = False
-    write_json(path, parameters)
-    logger(f"The lowest simulated frequency ({frequencies[0]:g} Hz) is not one frequency step, so {project.name} HRIRs are created during SOFA export with the bins below it filled.")
-
-
 def _is_generated_project(path, protected_paths):
     """True if path looks like a Mesh2HRTF project written by this step and holds no user input."""
     path = Path(path).resolve()
@@ -417,7 +406,6 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             )
             from ..RunConfig import validate_hrir_frequencies
             validate_hrir_frequencies(projects[side])
-            leave_off_grid_hrirs_to_export(projects[side], logger)
             if os.name == "nt":
                 from .src.solver_paths import normalize_solver_grid_paths
                 normalize_solver_grid_paths(projects[side])

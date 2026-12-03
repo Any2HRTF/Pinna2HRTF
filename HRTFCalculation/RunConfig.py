@@ -828,8 +828,8 @@ def validate_hrir_frequencies(project: Path) -> None:
     if len(frequencies) < 2 or not np.all(np.isfinite(frequencies)):
         raise ValueError(f"Invalid HRIR frequency vector in {project}")
     spacing = np.diff(frequencies)
-    if np.any(spacing <= 0) or not np.allclose(spacing, spacing[0], atol=0.1, rtol=0):
-        raise ValueError(f"HRIR frequencies in {project} must be evenly spaced")
+    if np.any(spacing <= 0) or not np.allclose(spacing, spacing[0], atol=0.1, rtol=0) or not np.isclose(frequencies[0], spacing[0], atol=0.1, rtol=0):
+        raise ValueError(f"HRIR frequencies in {project} must begin at one frequency step and be evenly spaced")
 
 
 def simulation_parameter(projects: list[Path], key: str):
