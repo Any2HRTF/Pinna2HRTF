@@ -34,6 +34,24 @@ def hrir_export_name(hrtf_path, rate):
     return f"HRIR_{stem}_{rate}Hz.sofa"
 
 
+def write_free_field_conventions(path):
+    sofa = sf.read_sofa(str(path))
+    free_field = sf.Sofa({"TF": "SimpleFreeFieldHRTF", "FIR": "SimpleFreeFieldHRIR"}[sofa.GLOBAL_DataType])
+    custom = {}
+    for name, value in vars(sofa).items():
+        if name.startswith("_") or name in free_field._read_only_attr:
+            continue
+        if hasattr(free_field, name):
+            setattr(free_field, name, value)
+        elif name.startswith("GLOBAL_"):
+            custom[name.removeprefix("GLOBAL_")] = value
+    sf.write_sofa(str(path), free_field)
+    if custom:
+        from netCDF4 import Dataset
+        with Dataset(path, "a") as out:
+            out.setncatts(custom)
+
+
 def write_hrir_from_hrtf(hrtf_path, speed_of_sound, resample_rate=None, acoustic_dc=None, torso_mode="off"):
     sofa = sf.read_sofa(str(hrtf_path))
     native_rate = native_hrir_rate(sofa)
