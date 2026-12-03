@@ -10,11 +10,15 @@ final class GeneratedOutputManifest {
     struct ResetResult: Decodable {
         var fromStage: OutputStage? = nil
         var deleted = 0, modified = 0, protectedInputs = 0, nonEmpty = 0, errors = 0
+        var kept: [String] = [], messages: [String] = []
+        var failure: String?
 
-        var success: Bool { errors == 0 }
+        var success: Bool { errors == 0 && failure == nil }
         var summary: String {
-            "Outputs reset (\(fromStage?.rawValue ?? "all")): deleted \(deleted), kept modified \(modified), kept input files \(protectedInputs), kept non-empty directories \(nonEmpty), errors \(errors)."
-
+            if let failure { return "Could not reset outputs: \(failure)" }
+            var lines = ["Outputs reset (\(fromStage?.rawValue ?? "all")): deleted \(deleted), kept modified \(modified), kept input files \(protectedInputs), kept non-empty folders \(nonEmpty), errors \(errors)."]
+            if !kept.isEmpty { lines.append("Kept modified files: " + kept.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ")) }
+            return (lines + messages).joined(separator: "\n")
         }
     }
     enum Failure: LocalizedError {
@@ -86,6 +90,6 @@ final class GeneratedOutputManifest {
             var result = try JSONDecoder().decode(ResetResult.self, from: data)
             result.fromStage = stage
             return result
-        } catch { return ResetResult(fromStage: stage, errors: 1) }
+        } catch { return ResetResult(fromStage: stage, failure: error.localizedDescription) }
     }
 }

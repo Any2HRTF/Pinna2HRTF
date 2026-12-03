@@ -25,6 +25,8 @@ final class AppStore: ObservableObject {
     @Published var projectDuplicationRequest: ProjectDuplicationRequest?
 
     @Published var earDistanceFocusRequest: UUID?
+    @Published private(set) var isShowingProjectAlert = false
+    private var queuedProjectAlerts: [(alert: NSAlert, completion: (NSApplication.ModalResponse) -> Void)] = []
     @Published var geometryValues: GeometryValues?
     @Published var geometryMessage = "Load an ear mesh to calculate geometry."
     @Published var geometryEditing = false
@@ -376,10 +378,20 @@ final class AppStore: ObservableObject {
     }
 
     private func presentProjectAlert(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        guard !isShowingProjectAlert else { queuedProjectAlerts.append((alert, completion)); return }
+        isShowingProjectAlert = true
+        let finish: (NSApplication.ModalResponse) -> Void = { [self] response in
+            isShowingProjectAlert = false
+            completion(response)
+            if !isShowingProjectAlert, !queuedProjectAlerts.isEmpty {
+                let next = queuedProjectAlerts.removeFirst()
+                presentProjectAlert(next.alert, completion: next.completion)
+            }
+        }
         if let window = NSApp.mainWindow, window.attachedSheet == nil {
-            alert.beginSheetModal(for: window, completionHandler: completion)
+            alert.beginSheetModal(for: window, completionHandler: finish)
         } else {
-            completion(alert.runModal())
+            finish(alert.runModal())
         }
     }
 
@@ -634,7 +646,7 @@ final class AppStore: ObservableObject {
     }
 
     func confirmResetSelectedProjectOutputs() {
-        guard library.selectedProject != nil, !selectedProjectIsRunning else { return }
+        guard library.selectedProject != nil, !selectedProjectIsRunning, !isShowingProjectAlert else { return }
         let projectID = library.selectedProjectID
         confirmResetOutputs { [self] in
             guard library.selectedProjectID == projectID, !selectedProjectIsRunning else { return }

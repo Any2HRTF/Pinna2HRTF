@@ -105,6 +105,7 @@ struct WorkflowAction {
     var step: WorkflowStep
     var stage: Stage? = nil
     var fit: EarSide? = nil
+    var editEar: EarSide? = nil
     var enabled = true
 }
 
@@ -151,8 +152,8 @@ extension AppStore {
            !(selectedProjectStatus?.completed.contains(.scanPreparation) ?? false) {
             return .init(title: Stage.scanPreparation.workflowRunTitle, step: .prepare, stage: .scanPreparation, enabled: canRun(stage: .scanPreparation))
         }
-        if let issue = selectedValidationIssues.first(where: { $0.id.hasPrefix("ear_edit.") }) {
-            return .init(title: issue.message, step: .prepare)
+        if let side = workflowSides.first(where: { side in selectedValidationIssues.contains { $0.id == "ear_edit.\(side.rawValue)" } }) {
+            return .init(title: "Edit \(side.title) Ear", step: .prepare, editEar: side)
         }
         if earModelMethod == nil { return .init(title: "Choose an Ear Modelling Method", step: .earModel) }
         if earModelMethod == .manual,
@@ -179,6 +180,7 @@ extension AppStore {
         if action.step == .results && action.stage == nil, let folder = selectedProjectStatus?.outputFolder {
             NSWorkspace.shared.open(folder)
         } else if let side = action.fit { beginManualPPMFitting(side) }
+        else if let side = action.editEar { beginEarEditing(side) }
         else if let stage = action.stage, canRun(stage: stage) { run(stage: stage) }
     }
 

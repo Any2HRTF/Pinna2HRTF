@@ -168,7 +168,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
             activity?.setTechnicalLog(logURL, for: project.id)
         } catch {
             capture = nil
-            log("Could not create a technical log: \(error.localizedDescription)", for: project.id)
+            log("Could not create a log: \(error.localizedDescription)", for: project.id)
         }
         runs[project.id] = PipelineRun(process: process, stage: stage)
         activity?.liveStatusByProject[project.id] = "Running · \(stage.title)"
@@ -238,7 +238,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         } else {
             activity?.liveStatusByProject[project.id] = "Failed · \(stage.title)"
             let cause = validationError ?? "Exit status \(status)."
-            let logHint = activity?.technicalLogURLs[project.id].map { "Technical output: \($0.lastPathComponent)." } ?? "Open the technical log for details."
+            let logHint = activity?.technicalLogURLs[project.id].map { "Log: \($0.lastPathComponent)." } ?? "Open the log for details."
             let detail = "\(cause) \(logHint)"
             if AppPreferences.notificationEnabled(AppPreferences.notifyFailure) {
                 sendNotification(title: "\(stage.title) failed", body: "\(project.name): \(detail)")

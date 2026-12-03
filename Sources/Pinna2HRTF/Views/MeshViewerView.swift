@@ -172,10 +172,10 @@ struct MeshViewerView: View {
                     Button {
                         store.openTechnicalLog()
                     } label: {
-                        Label("Technical Log", systemImage: "doc.text.magnifyingglass")
+                        Label("Open Log", systemImage: "doc.text.magnifyingglass")
                     }
                     .buttonStyle(.borderless)
-                    .help("Open Technical Log")
+                    .help("Open Log")
                     .disabled(store.activity.selectedTechnicalLogURL == nil)
                     Button("Clear") { store.activity.clearSelected() }
                         .buttonStyle(.borderless)
@@ -203,7 +203,7 @@ struct MeshViewerView: View {
         if let project = store.library.selectedProject, let stage = store.runner.runningStages[project.id] { return "\(stage.title) running" }
         if store.selectedProjectIsRunning { return "Checking outputs" }
         if let project = store.library.selectedProject, let status = store.activity.liveStatusByProject[project.id] { return status }
-        if store.activity.text.isEmpty { return store.activity.selectedTechnicalLogURL == nil ? "No activity yet" : "Technical log available" }
+        if store.activity.text.isEmpty { return store.activity.selectedTechnicalLogURL == nil ? "No activity yet" : "Log available" }
         return "Ready"
     }
 

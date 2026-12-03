@@ -57,7 +57,6 @@ enum PipelineConfigWriter {
                 "output_dir": project.saveLocation, "external_deps_dir": environment.externalDir, "mesh2hrtf_path": environment.mesh2hrtfPath ?? NSNull(),
                 "numcalc_executable": environment.numcalcExecutable, "mesh_grading_executable": environment.meshGradingExecutable
             ],
-            "scan_preparation": ["require_manual_review": project.scanPreparation.requireManualReview ?? false],
             "inference": ["enabled": project.settings.inference.usePredictionsForPreprocessing],
             "ui": ["ear_model_method": project.settings.manualPPMFitting.selectedMethod?.rawValue ?? NSNull()],
             "preprocessing": ["title": project.name, "skip_mesh_grading": false, "torso_mode": pre.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode")],

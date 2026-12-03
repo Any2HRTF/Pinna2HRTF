@@ -33,7 +33,6 @@ enum AppPreferences {
         .init(key: "full_head_scan", config: "scan_preparation.enabled"),
         .init(key: "prepare_left", config: "scan_preparation.prepare_left"),
         .init(key: "prepare_right", config: "scan_preparation.prepare_right"),
-        .init(key: "require_manual_review", config: "scan_preparation.require_manual_review"),
         .init(key: "target_edge_mm", config: "scan_preparation.target_edge_mm"),
         .init(key: "left_margin_mm", config: "scan_preparation.left_margin_mm"),
         .init(key: "right_margin_mm", config: "scan_preparation.right_margin_mm"),

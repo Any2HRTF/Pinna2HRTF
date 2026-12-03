@@ -104,7 +104,6 @@ enum ProjectConfigDocument {
         if inference["use_predictions_for_preprocessing"] == nil, let enabled = inference["enabled"] as? Bool {
             project.settings.inference.usePredictionsForPreprocessing = enabled
         }
-        project.scanPreparation.requireManualReview = section("scan_preparation")["require_manual_review"] as? Bool ?? false
         if let name = text("preprocessing", "title"), !name.isEmpty { project.name = name }
         for side in EarSide.allCases {
             if paths["\(side.rawValue)_ear"] is NSNull {

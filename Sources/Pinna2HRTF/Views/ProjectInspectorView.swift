@@ -107,8 +107,6 @@ struct ProjectInspectorView: View {
                     .toggleStyle(.checkbox)
                 }
                 DisclosureGroup("Ear Cropping & Remeshing") {
-                    Toggle("Review ears before continuing", isOn: Binding(get: { store.library.selectedProject?.scanPreparation.requireManualReview ?? false },
-                                                                          set: { value in store.updateSelectedProject { $0.scanPreparation.requireManualReview = value } }))
                     LabeledTextField("Target edge (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
                     LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
                     LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
@@ -220,9 +218,9 @@ struct ProjectInspectorView: View {
     @ViewBuilder var headSections: some View {
         Section("Head") {
             HeadGeometryControls(store: store)
-            LabeledTextField("Ear-to-ear radius scale", helpID: "head.radius_scale", text: preprocessingField("head.radius_scale", previewsHead: true))
-            LabeledTextField("Front-to-back scale", helpID: "head.width_scale", text: preprocessingField("head.width_scale", previewsHead: true))
-            LabeledTextField("Height scale", helpID: "head.height_scale", text: preprocessingField("head.height_scale", previewsHead: true))
+            LabeledTextField("Ear-to-ear radius factor", helpID: "head.radius_scale", text: preprocessingField("head.radius_scale", previewsHead: true))
+            LabeledTextField("Front-to-back factor", helpID: "head.width_scale", text: preprocessingField("head.width_scale", previewsHead: true))
+            LabeledTextField("Height factor", helpID: "head.height_scale", text: preprocessingField("head.height_scale", previewsHead: true))
             LabeledTextField("Head taper (%)", helpID: "head.taper_percent", text: preprocessingField("head.taper_percent", previewsHead: true))
         }
         earAttachmentSection

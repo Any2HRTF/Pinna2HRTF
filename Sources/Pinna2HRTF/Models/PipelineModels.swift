@@ -125,7 +125,6 @@ struct ScanPreparationSettings: Codable, Equatable {
     var scanPath = ""
     var rotationDegrees = SettingsCatalog.text("scan_preparation.rotation_degrees")
     var originalScanPath: String?
-    var requireManualReview: Bool?
     var individualLeftEdit: String?
     var individualRightEdit: String?
     private func earEditPath(_ side: EarSide) -> WritableKeyPath<Self, String?> {

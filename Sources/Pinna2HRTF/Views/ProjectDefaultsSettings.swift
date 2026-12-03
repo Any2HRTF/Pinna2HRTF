@@ -84,7 +84,6 @@ struct ProjectDefaultsSections: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            HelpToggle("Review ears before continuing", helpID: "defaults.require_review", isOn: defaults.flag("require_manual_review"))
             DisclosureGroup("Ear Cropping & Remeshing", isExpanded: $scanExpanded) {
                 defaults.numberField("Target edge (mm)", key: "target_edge_mm")
                 defaults.numberField("Left margin (mm)", key: "left_margin_mm")
@@ -149,9 +148,9 @@ struct HeadTorsoDefaultsSections: View {
 
     var body: some View {
         Section("Head Model") {
-            defaults.numberField("Ear-to-ear radius scale", key: "head_radius_scale")
-            defaults.numberField("Front-to-back scale", key: "head_width_scale")
-            defaults.numberField("Height scale", key: "head_height_scale")
+            defaults.numberField("Ear-to-ear radius factor", key: "head_radius_scale")
+            defaults.numberField("Front-to-back factor", key: "head_width_scale")
+            defaults.numberField("Height factor", key: "head_height_scale")
             defaults.numberField("Head taper (%)", key: "head_taper_percent")
         }
         Section {

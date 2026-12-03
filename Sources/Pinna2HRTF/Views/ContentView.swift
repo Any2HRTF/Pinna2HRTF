@@ -94,7 +94,7 @@ struct ContentView: View {
             nextActionTitle: store.workflowNextAction.title,
             canRunStage: { stage in store.canRun(stage: stage) },
             canStopProject: selectedProjectIsRunning,
-            canResetProject: selectedProject != nil && !store.selectedProjectIsRunning,
+            canResetProject: selectedProject != nil && !store.selectedProjectIsRunning && !store.isShowingProjectAlert,
             artifacts: store.artifacts.filter(\.exists),
             selectedArtifactURL: store.viewer.selectedMesh,
             canPreview: selectedProject != nil && !store.viewer.isPlacingMicrophone,
