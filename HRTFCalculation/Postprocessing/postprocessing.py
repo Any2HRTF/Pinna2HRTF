@@ -34,8 +34,39 @@ def write_free_field_conventions(path):
             out.setncatts(custom)
 
 
+def on_fft_grid(frequencies):
+    frequencies = np.asarray(frequencies, dtype=float).reshape(-1)
+    return abs(frequencies[0] - (frequencies[1] - frequencies[0])) <= .1
+
+
+def fft_grid_hrtf(sofa):
+    frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
+    if on_fft_grid(frequencies):
+        return sofa
+    count = max(2, int(round(frequencies[-1] / (frequencies[1] - frequencies[0]))))
+    grid = frequencies[-1] * np.arange(1, count + 1) / count
+    pressure = np.asarray(sofa.Data_Real) + 1j * np.asarray(sofa.Data_Imag)
+    phase = np.unwrap(np.angle(pressure), axis=-1)
+    slope = (phase[..., 1] - phase[..., 0]) / (frequencies[1] - frequencies[0])
+    intercept = phase[..., 0] - frequencies[0] * slope
+    phase -= 2 * np.pi * np.round(intercept / (2 * np.pi))[..., None]
+    from scipy.interpolate import interp1d
+    support = np.concatenate(([0.0], frequencies))
+    magnitude = np.concatenate((np.ones(pressure.shape[:-1] + (1,)), np.abs(pressure)), axis=-1)
+    phase = np.concatenate((np.zeros(pressure.shape[:-1] + (1,)), phase), axis=-1)
+    regridded = interp1d(support, magnitude, axis=-1)(grid) * np.exp(1j * interp1d(support, phase, axis=-1)(grid))
+    result = sf.Sofa(sofa.GLOBAL_SOFAConventions)
+    for name, value in vars(sofa).items():
+        if not name.startswith("_") and name not in result._read_only_attr and hasattr(result, name):
+            setattr(result, name, value)
+    result.N = grid
+    result.Data_Real = regridded.real
+    result.Data_Imag = regridded.imag
+    return result
+
+
 def write_hrir_from_hrtf(hrtf_path, speed_of_sound, resample_rate=None, acoustic_dc=None, torso_mode="off"):
-    sofa = sf.read_sofa(str(hrtf_path))
+    sofa = fft_grid_hrtf(sf.read_sofa(str(hrtf_path)))
     native_rate = native_hrir_rate(sofa)
     shift = int(np.round(0.30 * native_rate / float(speed_of_sound)))
     hrir = m2h.compute_hrirs(sofa, shift)

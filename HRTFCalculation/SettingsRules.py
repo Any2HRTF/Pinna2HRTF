@@ -118,8 +118,6 @@ RELATIONS = (
      "message": "Max edge length must be at least the min edge length.", "stages": SIMULATION_STAGES},
     {"id": "mesh2hrtf.frequency_steps", "kind": "hrir_frequency_count", "fields": FREQUENCY_FIELDS,
      "message": "HRIRs need at least 2 frequencies above 0 Hz.", "stages": SIMULATION_STAGES},
-    {"id": "mesh2hrtf.min_frequency", "kind": "hrir_frequency_start", "fields": FREQUENCY_FIELDS,
-     "message": "Set the min frequency to 0 Hz.", "stages": SIMULATION_STAGES},
     {"id": "scan.side_max", "kind": "greater", "other": "scan.side_min", "when": "scan.enabled",
      "message": "Outer crop limit must exceed inner crop limit.", "stages": SCAN_STAGES},
     {"id": "scan.sides", "kind": "any", "fields": ("scan.prepare_left", "scan.prepare_right"), "when": "scan.enabled",
@@ -179,16 +177,13 @@ def simulated_frequencies(minimum: int, maximum: int, steps: int) -> list[float]
     return frequencies[1:] if frequencies[0] == 0 else frequencies
 
 
-def hrir_frequency_problem(values: dict[str, str], kind: str) -> bool:
+def hrir_frequency_problem(values: dict[str, str]) -> bool:
     if values.get("mesh2hrtf.compute_hrirs", "true").strip().lower() != "true":
         return False
     minimum, maximum, steps = (number(values[field], "integer") for field in FREQUENCY_FIELDS)
     if minimum is None or maximum is None or steps is None or maximum < minimum:
         return False
-    frequencies = simulated_frequencies(minimum, maximum, steps)
-    if kind == "hrir_frequency_count":
-        return len(frequencies) < 2
-    return len(frequencies) >= 2 and abs(frequencies[0] - (frequencies[1] - frequencies[0])) > 0.1
+    return len(simulated_frequencies(minimum, maximum, steps)) < 2
 
 
 def issues(values: dict[str, str], stage: str | None = None) -> list[dict]:
@@ -208,7 +203,7 @@ def issues(values: dict[str, str], stage: str | None = None) -> list[dict]:
                 found.append({"id": rule["id"], "message": rule["message"], "stages": rule["stages"]})
             continue
         if rule["kind"].startswith("hrir_frequency"):
-            if all(field in values and field not in invalid for field in rule["fields"]) and hrir_frequency_problem(values, rule["kind"]):
+            if all(field in values and field not in invalid for field in rule["fields"]) and hrir_frequency_problem(values):
                 found.append({"id": rule["id"], "message": rule["message"], "stages": rule["stages"]})
             continue
         if rule["id"] in invalid or rule["other"] in invalid or rule["id"] not in values or rule["other"] not in values:
