@@ -26,7 +26,7 @@
   {
     "id": "project.use_bezierppm",
     "title": "Use Mesh2PPM",
-    "description": "Predict a PPM (parametric pinna model) mesh before preprocessing. Otherwise, use the selected ear mesh.",
+    "description": "Predict a parametric pinna model (PPM) from each ear mesh and simulate it instead of the mesh.",
     "publications": [
       {
         "title": "Perfler et al. (2025)",
@@ -41,7 +41,7 @@
   {
     "id": "inference.model",
     "title": "Model",
-    "description": "Choose a pretrained model by number of views. Default: 3 views.",
+    "description": "Pretrained Mesh2PPM model, named by the number of rendered views it uses. Default: 3 views.",
     "publications": [
       {
         "title": "Pausch et al. (2026)",
@@ -63,13 +63,13 @@
   {
     "id": "mesh2hrtf.ear_distance",
     "title": "Ear distance from head center",
-    "description": "Positions the ear meshes, including PPM ears, relative to the head center. Both ears move inward or outward by the same amount, and head size follows. Usual values are around 75 mm.",
+    "description": "Distance of the ears from the head center, in mm. Both ears move by the same amount and the head size follows. Typical values are around 75 mm.",
     "publications": []
   },
   {
     "id": "head.ear_offset",
     "title": "Ear offset",
-    "description": "Moves both ears toward the person's left by this many millimetres; negative values move them to the right. The left ear moves away from the head center and the right ear moves closer, so the ears sit asymmetrically. Head size and shape do not change. Default: 0.",
+    "description": "Shifts both ears toward the person's left, in mm; negative values shift them to the right. The head stays the same, so the ears sit asymmetrically. Default: 0.",
     "publications": []
   },
   {
@@ -93,35 +93,25 @@
   {
     "id": "head.taper_percent",
     "title": "Head taper (%)",
-    "description": "Controls how head width changes with height. At +100%, the width scale factor increases by 0.01 per millimetre above the ear axis and decreases by 0.01 per millimetre below it, before height scaling. Positive values widen the top and narrow the bottom; negative values reverse this. Default: 0%.",
+    "description": "Changes the head width with height. Positive values widen the head above the ear axis and narrow it below; negative values do the opposite. At ±100 %, the width factor changes by 0.01 per millimetre. Default: 0 %.",
     "publications": []
   },
   {
     "id": "mesh2hrtf.min_frequency",
     "title": "Min frequency",
     "description": "Fixed at 0 Hz. Mesh2HRTF does not simulate 0 Hz itself, so the simulated frequencies start at one frequency step, which HRIR export needs.",
-    "publications": [
-      {
-        "title": "Brinkmann et al. (2023)",
-        "url": "https://doi.org/10.17743/jaes.2022.0078"
-      }
-    ]
+    "publications": []
   },
   {
     "id": "mesh2hrtf.max_frequency",
     "title": "Max frequency",
-    "description": "Upper limit of the simulated frequency range, in Hz.",
-    "publications": [
-      {
-        "title": "Brinkmann et al. (2023)",
-        "url": "https://doi.org/10.17743/jaes.2022.0078"
-      }
-    ]
+    "description": "Highest simulated frequency, in Hz. Without resampling, HRIRs use twice this value as their sampling rate.",
+    "publications": []
   },
   {
     "id": "mesh2hrtf.frequency_steps",
     "title": "Frequency steps",
-    "description": "Number of frequency samples across the range. Minimum: 2; default: 129.",
+    "description": "Number of frequencies from 0 Hz to the max frequency. 0 Hz itself is not simulated, so 129 steps give 128 frequencies. Default: 129.",
     "publications": [
       {
         "title": "Brinkmann et al. (2023)",
@@ -132,7 +122,7 @@
   {
     "id": "postprocessing.resample_hrirs",
     "title": "Resample HRIRs",
-    "description": "Resample HRIR (head-related impulse response) SOFA files after simulation. On by default at 48,000 Hz. With resampling off, the HRIR sample rate is twice the max frequency set in simulation setup. HRTF (head-related transfer function) SOFA files are unchanged.",
+    "description": "Resample the HRIR files to the sampling rate below. Without resampling, the HRIR rate is twice the max frequency. HRTF files are not changed. On by default.",
     "publications": []
   },
   {
@@ -161,7 +151,7 @@
   {
     "id": "mesh_grading.skip",
     "title": "Mesh grading",
-    "description": "Coarsens the head mesh away from the active ear before simulation. When off, the stitched head is simulated as is: it can have ten or more times as many faces, which makes the calculation much slower and needs much more memory. Default: on.",
+    "description": "Coarsens the head mesh away from the active ear before simulation. When off, the stitched head is simulated as is: it can have ten times as many faces, and the calculation becomes much slower and needs much more memory. On by default.",
     "publications": [
       {
         "title": "Ziegelwanger et al. (2016)",
@@ -259,7 +249,7 @@
   {
     "id": "numcalc.adaptive_fmm",
     "title": "Adaptive FMM expansion length",
-    "description": "Adapt the fast multipole method (FMM) expansion length to cluster geometry. Enabled by default.",
+    "description": "Adapts the fast multipole method (FMM) expansion length to the cluster sizes. On by default.",
     "publications": [
       {
         "title": "Kreuzer and Kasess (2026)",
@@ -342,10 +332,10 @@
   {
     "id": "postprocessing.spatial_upsampling",
     "title": "Spatial HRTF upsampling",
-    "description": "Interpolate HRTFs to add source directions while keeping arrival times. Results are saved in Upsampled; the original SOFA files are kept.",
+    "description": "Adds source directions by interpolating the HRIRs, with the arrival times modelled separately. Results are saved in Upsampled; the original files are kept.",
     "publications": [
       {
-        "title": "Ziegelwanger & Majdak (2014)",
+        "title": "Ziegelwanger and Majdak (2014)",
         "url": "https://doi.org/10.1121/1.4863196"
       },
       {
@@ -364,12 +354,6 @@
     "id": "postprocessing.spatial_normalize",
     "title": "Normalize to frontal reference",
     "description": "Scale the upsampled set so the frontal (0°, 0°) response is −40 dB. This replaces the level offset. Off by default.",
-    "publications": []
-  },
-  {
-    "id": "postprocessing.matlab_executable",
-    "title": "MATLAB executable",
-    "description": "Legacy setting retained for compatibility. Python upsampling does not use MATLAB.",
     "publications": []
   },
   {
@@ -436,15 +420,9 @@
     "publications": []
   },
   {
-    "id": "postprocessing.amt_path",
-    "title": "Auditory Modeling Toolbox folder",
-    "description": "Legacy setting retained for compatibility. Python upsampling does not use AMT.",
-    "publications": []
-  },
-  {
     "id": "ear.canal_closure",
     "title": "Ear canal closure",
-    "description": "How the ear canal opening is capped before simulation. Direct triangulates the opening as it is, the original method. Interpolated triangulates the opening from the side and blends its depth from the edge, which gives a smoother cap for uneven openings. Default: Direct.",
+    "description": "How the ear canal opening is capped before simulation. Direct triangulates the opening as it is. Interpolated triangulates it from the side and blends the depth from the edge, which gives a smoother cap for uneven openings. Default: Direct.",
     "publications": []
   },
   {
@@ -480,7 +458,7 @@
   {
     "id": "torso.mode",
     "title": "Torso modelling",
-    "description": "Off omits the torso. Geometric adds a neck and upper torso to the simulation mesh; Acoustic keeps that mesh torso-free and adds modelled reflection and shadow to the HRTFs during SOFA export. The HRIRs are then derived from the corrected HRTFs. Geometric torso dimensions do not change the acoustic model.",
+    "description": "Off leaves out the torso. Geometric adds a neck and upper torso to the simulated mesh. Acoustic keeps the mesh torso-free and adds modelled torso reflection and shadow to the HRTFs during SOFA export.",
     "publications": []
   },
   {
@@ -498,13 +476,13 @@
   {
     "id": "torso.height",
     "title": "Torso height",
-    "description": "Height from the flat bottom to the top of the torso. Default: 134.20 mm. The top stays 139.60 mm below the ear axis using fixed head and neck proportions; the bottom and connecting neck are positioned automatically.",
+    "description": "Height from the flat bottom to the top of the torso. The top sits 139.60 mm below the ear axis. Default: 134.20 mm.",
     "publications": []
   },
   {
     "id": "acoustic_torso.gain",
     "title": "Reflection gain",
-    "description": "Amplitude gain of the added torso reflection before optional reflection-mix normalization. Changing this requires SOFA export again, while valid simulation results can be reused.",
+    "description": "Gain of the added torso reflection. Changing it only requires SOFA export again.",
     "publications": []
   },
   {
@@ -519,11 +497,11 @@
     "description": "Select how the extra arrival time of the torso reflection is calculated. Algazi is the default; Reijniers replaces the delay calculation while retaining Algazi’s apparent reflection direction.",
     "publications": [
       {
-        "title": "Algazi, Duda & Thompson (2002): The Use of Head-and-Torso Models for Improved Spatial Sound Synthesis",
+        "title": "Algazi et al. (2002)",
         "url": "https://aes.org/publications/elibrary/elibrary-page/?id=11294"
       },
       {
-        "title": "Reijniers, Partoens & Peremans (2023): Torso Reflection Model for Dynamic Head-Related Transfer Functions",
+        "title": "Reijniers et al. (2023)",
         "url": "https://doi.org/10.61782/fa.2023.0226"
       }
     ]
@@ -538,12 +516,22 @@
     "id": "acoustic_torso.apply_shadow",
     "title": "Apply torso shadow",
     "description": "Apply the acoustic model’s direction-dependent shadow filter together with the reflection. This affects SOFA export only.",
-    "publications": []
+    "publications": [
+      {
+        "title": "Algazi et al. (2002)",
+        "url": "https://aes.org/publications/elibrary/elibrary-page/?id=11294"
+      }
+    ]
   },
   {
     "id": "acoustic_torso.normalize_reflection_mix",
     "title": "Normalize reflection mix",
     "description": "Divides the combined direct sound and reflection by 1 + reflection gain wherever a reflection is added. This preserves the direct-to-reflection ratio but does not equalize energy or loudness across directions.",
-    "publications": []
+    "publications": [
+      {
+        "title": "Algazi et al. (2002)",
+        "url": "https://aes.org/publications/elibrary/elibrary-page/?id=11294"
+      }
+    ]
   }
 ]
