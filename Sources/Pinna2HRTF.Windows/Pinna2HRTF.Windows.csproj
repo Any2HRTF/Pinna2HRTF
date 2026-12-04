@@ -12,8 +12,8 @@
     <PublishTrimmed>false</PublishTrimmed>
     <AssemblyName>Pinna2HRTF</AssemblyName>
     <RootNamespace>Pinna2HRTF.Windows</RootNamespace>
-    <Version>2.0.0-beta.2</Version>
-    <InformationalVersion>2.0 beta 2</InformationalVersion>
+    <Version>2.0.0-beta.3</Version>
+    <InformationalVersion>2.0 beta 3</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <AssemblyVersion>2.0.0.0</AssemblyVersion>
     <FileVersion>2.0.0.0</FileVersion>

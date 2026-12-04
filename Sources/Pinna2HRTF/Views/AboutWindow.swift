@@ -11,7 +11,7 @@ struct AboutInfo {
     init(bundle: Bundle = .main, externalDirectory: String) {
         name = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Pinna2HRTF"
         version = bundle.object(forInfoDictionaryKey: "Pinna2HRTFDisplayVersion") as? String
-            ?? bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0 beta 2"
+            ?? bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0 beta 3"
         build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
         revision = bundle.object(forInfoDictionaryKey: "Pinna2HRTFGitHead") as? String ?? "unknown"
         let versionFile = URL(fileURLWithPath: externalDirectory).appendingPathComponent("src/Mesh2HRTF/VERSION")
