@@ -123,6 +123,7 @@ public partial class MainWindow
         var pointerStart = default(global::Windows.Foundation.Point);
         var lasso = new List<global::Windows.Foundation.Point>();
         var lassoMode = LassoMode.Replace;
+        var contactPointers = new HashSet<uint>();
         MeshGeometryModel3D? meshVisualLocal = null;
         MeshGeometryModel3D? selectionVisual = null;
         MeshGeometryModel3D? planeVisual = null;
@@ -158,7 +159,7 @@ public partial class MainWindow
         viewerGrid.Children.Add(controls);
         var resetButton = NavigationHelp.Command("Reset view");
         var resetHost = new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(viewport), resetButton } } };
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(viewport, frame: () => mesh is { } loaded ? (loaded.ToDisplay(Vector3.Zero), (float)loaded.MaximumDimension * 0.7f) : null), resetButton } } };
         viewerGrid.Children.Add(resetHost);
         Grid.SetColumn(viewerGrid, 0);
         Grid.SetRow(viewerGrid, 0);
@@ -184,6 +185,10 @@ public partial class MainWindow
             var gestureLabel = new TextBlock { Text = gestureAction, FontSize = 12 }; var gestureKeys = new TextBlock { Text = gestureInput, FontSize = 12, Foreground = mutedTextBrush };
             Grid.SetRow(gestureLabel, gestureRow); Grid.SetRow(gestureKeys, gestureRow); Grid.SetColumn(gestureKeys, 1); gestures.Children.Add(gestureLabel); gestures.Children.Add(gestureKeys);
         }
+        var viewerManipulationMode = viewport.ManipulationMode;
+        var touchSelection = new ToggleSwitch { Header = "Select with touch or pen" };
+        ToolTipService.SetToolTip(touchSelection, "Tap a face or draw around faces. Turn off to navigate with touch.");
+        selectionPanel.Children.Add(touchSelection);
         var throughToggle = new CheckBox { Content = "Select through mesh" };
         selectionPanel.Children.Add(throughToggle);
         var selectionStatus = new TextBlock { Text = "0 faces selected", FontFamily = new FontFamily("Consolas"), FontSize = 12 };
@@ -298,6 +303,8 @@ public partial class MainWindow
             planePanel.Visibility = planeMode ? Visibility.Visible : Visibility.Collapsed;
             sizePanel.Visibility = planeMode && !fitPlane ? Visibility.Visible : Visibility.Collapsed;
             lassoCanvas.IsHitTestVisible = false;
+            touchSelection.IsEnabled = !isBusy;
+            viewport.ManipulationMode = !planeMode && touchSelection.IsOn ? ManipulationModes.None : viewerManipulationMode;
             viewport.IsRotationEnabled = !isBusy;
             viewport.IsPanEnabled = !isBusy;
             viewport.IsZoomEnabled = true;
@@ -424,6 +431,7 @@ public partial class MainWindow
             selectedFaces.Clear();
             meshVisualLocal = new MeshGeometryModel3D { Geometry = mesh.Geometry, Material = new PhongMaterial { AmbientColor = new Color4(0.22f, 0.25f, 0.25f, 1), DiffuseColor = new Color4(0.58f, 0.72f, 0.70f, 1), EmissiveColor = new Color4(0.035f, 0.045f, 0.045f, 1), SpecularColor = new Color4(0.16f, 0.18f, 0.18f, 1), SpecularShininess = 14 }, CullMode = SharpDX.Direct3D11.CullMode.None, RenderWireframe = true, WireframeColor = ColorHelper.FromArgb(240, 15, 30, 36) };
             viewport.Items.Add(meshVisualLocal);
+            RefreshViewerAxes();
             if (versions.Count == 1)
             {
                 var max = (float)Math.Max(mesh.MaximumDimension * 1.7, 120);
@@ -516,11 +524,27 @@ public partial class MainWindow
             accelerator.Invoked += async (_, args) => { args.Handled = true; await LoadHistoryAsync(currentIndex + delta); };
             windowRoot.KeyboardAccelerators.Add(accelerator);
         }
+        void CancelLasso()
+        {
+            activePointer = uint.MaxValue;
+            lasso.Clear();
+            lassoCanvas.Children.Clear();
+            viewport.ReleasePointerCaptures();
+        }
+
+        touchSelection.Toggled += (_, _) => { CancelLasso(); contactPointers.Clear(); UpdateControls(); };
         viewport.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
             if (planePanel.Visibility == Visibility.Visible || isBusy) return;
             var point = e.GetCurrentPoint(viewport);
-            if (!point.Properties.IsLeftButtonPressed || !e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu)) return;
+            var direct = e.Pointer.PointerDeviceType is PointerDeviceType.Touch or PointerDeviceType.Pen;
+            if (direct)
+            {
+                if (!touchSelection.IsOn || !point.IsInContact) return;
+                contactPointers.Add(point.PointerId);
+                if (contactPointers.Count > 1) { CancelLasso(); e.Handled = true; return; }
+            }
+            else if (!point.Properties.IsLeftButtonPressed || !e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu)) return;
             lassoMode = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) ? LassoMode.Subtract : e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) ? LassoMode.Add : LassoMode.Replace;
             activePointer = point.PointerId; pointerStart = point.Position; lasso.Clear(); lasso.Add(pointerStart); lassoCanvas.Children.Clear();
             viewport.CapturePointer(e.Pointer); viewport.Focus(FocusState.Programmatic); e.Handled = true;
@@ -539,6 +563,7 @@ public partial class MainWindow
         }), true);
         viewport.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
+            contactPointers.Remove(e.Pointer.PointerId);
             if (activePointer == uint.MaxValue || e.GetCurrentPoint(viewport).PointerId != activePointer) return;
             var end = e.GetCurrentPoint(viewport).Position; var wasClick = Math.Abs(end.X - pointerStart.X) + Math.Abs(end.Y - pointerStart.Y) < 7;
             activePointer = uint.MaxValue; viewport.ReleasePointerCapture(e.Pointer); lassoCanvas.Children.Clear();
@@ -546,7 +571,14 @@ public partial class MainWindow
             else SelectLasso(lasso, lassoMode);
             e.Handled = true;
         }), true);
-        var navigation = new SharedNavigation(viewport, () => { activePointer = uint.MaxValue; lasso.Clear(); lassoCanvas.Children.Clear(); viewport.ReleasePointerCaptures(); });
+        void CancelPointer(object sender, PointerRoutedEventArgs e)
+        {
+            contactPointers.Remove(e.Pointer.PointerId);
+            if (e.Pointer.PointerId == activePointer) CancelLasso();
+        }
+        viewport.PointerCanceled += CancelPointer;
+        viewport.PointerCaptureLost += CancelPointer;
+        var navigation = new SharedNavigation(viewport, CancelLasso);
         editorWindow.Closed += (_, _) => navigation.Dispose();
         resetButton.Visibility = Visibility.Visible;
         undoButton.IsEnabled = false; redoButton.IsEnabled = false;

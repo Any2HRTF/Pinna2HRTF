@@ -151,6 +151,7 @@ public partial class MainWindow
         SaveMeshCamera();
         RemoveMeshVisuals();
         currentMesh = new MeshData(HeadPreviewPath(project), cached.Head.Geometry, cached.Head.Center, cached.Head.Scale, cached.Head.MaximumDimension);
+        RefreshViewerAxes();
         meshVisual = NativeEditor.Model(currentMesh.Geometry);
         meshVisual.Material = new PhongMaterial { DiffuseColor = new Color4(.7f, .7f, .7f, 1), AmbientColor = new Color4(.5f, .5f, .5f, 1) };
         meshViewport.Items.Add(meshVisual); meshVisuals.Add(meshVisual);
@@ -297,6 +298,7 @@ public partial class MainWindow
         if (ProjectBusy(project.Id)) { LoadSelectedProject(); return; }
         var before = displayedGeometry;
         if (field != "reset" && before != null && text == GeometryDisplay(before.Distance)) return;
+        if (!resetPromptsPending.Add(project.Id)) { LoadSelectedProject(); return; }
         string? desired = null;
         try
         {
@@ -327,7 +329,7 @@ public partial class MainWindow
             RequestHeadPreview(true);
         }
         catch (Exception error) { geometryDescription.Text = error.Message; AppendLog("Geometry: " + error.Message, project.Id); }
-        finally { geometryEditing = false; LoadSelectedProject(); }
+        finally { geometryEditing = false; resetPromptsPending.Remove(project.Id); LoadSelectedProject(); }
     }
 
     ProcessStartInfo CliProcess(params string[] arguments)

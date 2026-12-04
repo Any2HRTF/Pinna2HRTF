@@ -323,6 +323,7 @@ class Outputs:
                     del entries[relative]
                 except OSError as error:
                     result["errors"] += 1
+                    result["kept"].append(str(path))
                     result["messages"].append(str(error))
         external = self.root / ".pinna2hrtf/external-sofa-outputs.json"
         if external.is_file() and self.destination:
@@ -353,6 +354,7 @@ class Outputs:
                     del entries[filename]
                 except OSError as error:
                     result["errors"] += 1
+                    result["kept"].append(str(path))
                     result["messages"].append(str(error))
             write_json(external, entries)
         return result

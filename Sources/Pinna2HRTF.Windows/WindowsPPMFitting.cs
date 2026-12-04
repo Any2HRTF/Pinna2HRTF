@@ -118,6 +118,7 @@ public partial class MainWindow
         void LegendTheme() => legend.Background = new SolidColorBrush(editor.ViewportHost.ActualTheme == ElementTheme.Dark ? ColorHelper.FromArgb(225, 43, 46, 48) : ColorHelper.FromArgb(225, 255, 255, 255));
         editor.ViewportHost.ActualThemeChanged += (_, _) => LegendTheme(); LegendTheme(); editor.ViewportHost.Children.Add(legend);
         var target = NativeEditor.Model(NativeEditor.RawMesh(source)); target.IsTransparent = true; editor.Viewport.Items.Add(target);
+        RefreshViewerAxes();
         MeshGeometryModel3D? ppm = null; TopMostGroup3D? skeleton = null;
         var catalog = new PPMControlCatalog(); var values = catalog.Values; JsonElement parameters = default;
         var expandedLocal = new Dictionary<string, bool>();

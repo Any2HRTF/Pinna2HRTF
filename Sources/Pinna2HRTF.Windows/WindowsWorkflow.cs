@@ -101,17 +101,22 @@ public partial class MainWindow
             if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id)) return;
             var enabled = workflowSource.SelectedIndex == 0;
             if (enabled == p.Settings.ScanPreparation.Enabled) return;
-            try { await ReconcileOutputsAsync(p, true); }
-            catch { LoadSelectedProject(); AppendLog("Could not inspect output ownership; input source was not changed.", p.Id); return; }
-            if (selectedProject != p || shutdownCleanupDone) return;
-            if (HasOutputsFrom(Stage.ScanPreparation, p))
+            if (!resetPromptsPending.Add(p.Id)) { LoadSelectedProject(); return; }
+            try
             {
-                LoadSelectedProject();
-                var dialog = new ContentDialog { Title = "Reset workflow outputs?", Content = "Changing the input source resets generated outputs. Input meshes and project settings are kept.", PrimaryButtonText = "Reset and switch", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
-                if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || selectedProject != p || !await ResetProjectOutputsAsync(p, Stage.ScanPreparation) || selectedProject != p) return;
+                try { await ReconcileOutputsAsync(p, true); }
+                catch { LoadSelectedProject(); AppendLog("Could not inspect output ownership; input source was not changed.", p.Id); return; }
+                if (selectedProject != p || shutdownCleanupDone || (workflowSource.SelectedIndex == 0) != enabled) return;
+                if (HasOutputsFrom(Stage.ScanPreparation, p))
+                {
+                    LoadSelectedProject();
+                    var dialog = new ContentDialog { Title = "Reset workflow outputs?", Content = "Changing the input source resets generated outputs. Input meshes and project settings are kept.", PrimaryButtonText = "Reset and switch", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
+                    if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || selectedProject != p || !await ResetProjectOutputsAsync(p, Stage.ScanPreparation) || selectedProject != p) return;
+                }
+                p.Settings.ScanPreparation.Enabled = enabled;
+                Persist(); LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus();
             }
-            p.Settings.ScanPreparation.Enabled = enabled;
-            Persist(); LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus();
+            finally { resetPromptsPending.Remove(p.Id); }
         };
         var prepare = preparation; prepare.Children.Add(workflowPreparation);
         workflowPreparation.Children.Add(WorkflowGroupHeading("Head scan"));

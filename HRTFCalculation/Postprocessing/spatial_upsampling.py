@@ -148,8 +148,7 @@ def upsample_file(source, folder, subdivisions=3, normalize=True, logger=print):
     output.Data_SamplingRate = fs
     output.Data_Delay = np.zeros((1, values.shape[1]))
     output.SourcePosition = positions
-    distance = np.mean(np.abs(receivers[:, 1]))
-    output.ReceiverPosition = np.array([[0,distance,0],[0,-distance,0]])
+    output.ReceiverPosition = receivers
     output.GLOBAL_History = original.GLOBAL_History + ' Python translation of ExpSuite LocaDyn revision 1948.'
     note = ('Spatially upsampled with LocaDyn; IRs contain the time of arrival, Data.Delay is zero; '
             'level matches the input HRIRs.')
@@ -158,6 +157,10 @@ def upsample_file(source, folder, subdivisions=3, normalize=True, logger=print):
     folder.mkdir(parents=True)
     target = folder / dense_name(subdivisions)
     sf.write_sofa(str(target), output)
+    if hasattr(original, 'GLOBAL_Pinna2HRTF_TorsoModel'):
+        from netCDF4 import Dataset
+        with Dataset(target, 'a') as dense:
+            dense.setncattr('Pinna2HRTF_TorsoModel', original.GLOBAL_Pinna2HRTF_TorsoModel)
     report = {"implementation": "python-1", "upstreamRevision": 1948,
               "numpyVersion": np.__version__, "scipyVersion": scipy.__version__,
               "pythonVersion": platform.python_version(),

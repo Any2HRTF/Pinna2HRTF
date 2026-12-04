@@ -773,7 +773,7 @@ public partial class MainWindow : Window
             Background = new SolidColorBrush(Colors.Transparent),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = true,
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(meshViewport, () => scanAlignmentMode && coordinateToggle.IsChecked == true), resetViewButton } }
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(meshViewport, () => scanAlignmentMode && coordinateToggle.IsChecked == true, MainAxesFrame), resetViewButton } }
         };
         ToolTipService.SetToolTip(resetViewButton, "Reset this mesh view");
         var viewportCommands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
@@ -1775,6 +1775,7 @@ public partial class MainWindow : Window
         alignmentTools = EffectiveTools();
         if (placementSide != null) EndPlacement();
         scanAlignmentMode = true;
+        RefreshViewerAxes();
         artifactPicker.IsEnabled = false;
         alignScanButton.IsEnabled = false;
         UpdateAlignmentInstruction();
@@ -1792,6 +1793,7 @@ public partial class MainWindow : Window
         alignmentSessionSource = null;
         alignmentTools = null;
         scanAlignmentMode = false;
+        RefreshViewerAxes();
         artifactPicker.IsEnabled = true;
         scanAlignmentBorder.Visibility = Visibility.Collapsed;
         meshViewport.ShowCoordinateSystem = appPreferences.ShowAxes;
@@ -2287,6 +2289,7 @@ public partial class MainWindow : Window
             meshVisual.WireframeColor = ColorHelper.FromArgb(65, 31, 56, 56);
             meshViewport.Items.Add(meshVisual);
             meshVisuals.Add(meshVisual);
+            RefreshViewerAxes();
             AddMicrophoneMarker(artifact.Path);
             RefreshAlignmentMarkers();
             var hasSavedCamera = HasSavedMeshCamera();
@@ -2308,6 +2311,7 @@ public partial class MainWindow : Window
         catch (Exception error)
         {
             currentMesh = null;
+            RefreshViewerAxes();
             viewerInteractionHint.Visibility = Visibility.Collapsed;
             resetViewButtonHost.Visibility = Visibility.Collapsed;
             viewerPlaceholder.Text = "Could not open mesh";
@@ -2368,6 +2372,7 @@ public partial class MainWindow : Window
         meshVisual = null;
         microphoneVisual = null;
         currentMesh = null;
+        RefreshViewerAxes();
         imagePreview.Source = null;
         imagePreview.Visibility = Visibility.Collapsed;
         viewerInteractionHint.Visibility = Visibility.Collapsed;
@@ -2645,9 +2650,11 @@ public partial class MainWindow : Window
         if (savingMicrophonePosition || !PlacementIsCurrent() || calculatingAutomaticPosition || pendingMicrophonePosition == null ||
             !PositionMatchesMesh(pendingMicrophonePosition, placementMeshPath))
             return;
+        var project = selectedProject!;
+        if (!resetPromptsPending.Add(project.Id)) return;
         savingMicrophonePosition = true;
-        try { await SaveMicrophonePositionAsync(selectedProject!, placementSide!, pendingMicrophonePosition); }
-        finally { savingMicrophonePosition = false; }
+        try { await SaveMicrophonePositionAsync(project, placementSide!, pendingMicrophonePosition); }
+        finally { savingMicrophonePosition = false; resetPromptsPending.Remove(project.Id); }
     }
 
     async Task SaveMicrophonePositionAsync(ProjectRecord project, string side, ManualMicrophonePosition position)
@@ -2734,11 +2741,14 @@ public partial class MainWindow : Window
         if (meshViewport.Items == null) return;
         foreach (var axis in alignmentAxes) meshViewport.Items.Remove(axis);
         if (alignmentPlane != null) meshViewport.Items.Remove(alignmentPlane);
+        var worldAxes = meshViewport.Items.OfType<GroupModel3D>().FirstOrDefault(group => ReferenceEquals(group.Tag, WorldAxesTag));
+        if (worldAxes != null) meshViewport.Items.Remove(worldAxes);
         try { meshViewport.Camera?.ZoomExtents(meshViewport, isStl ? 0 : 80); }
         finally
         {
             foreach (var axis in alignmentAxes) meshViewport.Items.Add(axis);
             if (alignmentPlane != null) meshViewport.Items.Add(alignmentPlane);
+            if (worldAxes != null) meshViewport.Items.Add(worldAxes);
         }
     }
 
@@ -3167,42 +3177,51 @@ public partial class MainWindow : Window
     void ResetOutputsClicked(object sender, RoutedEventArgs e) => _ = ObserveUiTaskAsync(ResetOutputsAsync(), "ResetOutputs", selectedProject);
     async Task ResetOutputsAsync()
     {
-        if (selectedProject is not { } project || ProjectBusy(project.Id) || queuedStages.ContainsKey(project.Id)) return;
-        var dialog = new ContentDialog
+        if (selectedProject is not { } project || ProjectBusy(project.Id) || queuedStages.ContainsKey(project.Id)
+            || !resetPromptsPending.Add(project.Id)) return;
+        try
         {
-            Title = "Reset workflow outputs?",
-            Content = "Remove generated outputs from all stages? Input meshes, microphone positions, settings and project logs will be kept.",
-            PrimaryButtonText = "Reset Outputs", CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot
-        };
-        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary && !queuedStages.ContainsKey(project.Id)) await ResetProjectOutputsAsync(project);
+            var dialog = new ContentDialog
+            {
+                Title = "Reset workflow outputs?",
+                Content = "Remove generated outputs from all stages? Input meshes, microphone positions, settings and project logs will be kept.",
+                PrimaryButtonText = "Reset Outputs", CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot
+            };
+            if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary && selectedProject == project && !queuedStages.ContainsKey(project.Id))
+                await ResetProjectOutputsAsync(project);
+        }
+        finally { resetPromptsPending.Remove(project.Id); }
     }
 
     async Task<bool> ResetProjectOutputsAsync(ProjectRecord project, Stage? fromStage = null, IDisposable? parent = null)
     {
         if (shutdownCleanupDone || runs.ContainsKey(project.Id) || parent == null && ProjectBusy(project.Id)) return false;
-        using var reservation = projectOperations.TryReserve(project.Id, parent);
-        if (reservation == null || !outputOperations.TryAdd(project.Id)) return false;
-        if (placementProjectId == project.Id) EndPlacement();
-        queuedStages.Remove(project.Id);
-        RefreshPipelineStatus();
         var boundary = fromStage == null ? (GeneratedOutputManifest.OutputStage?)null : OutputStageFor(fromStage);
         GeneratedOutputManifest.ResetResult result;
-        try
+        using (var reservation = projectOperations.TryReserve(project.Id, parent))
         {
-            var store = await OutputsForAsync(project); result = await Task.Run(() => store.Reset(boundary));
+            if (reservation == null || !outputOperations.TryAdd(project.Id)) return false;
+            try
+            {
+                if (placementProjectId == project.Id) EndPlacement();
+                queuedStages.Remove(project.Id);
+                RefreshPipelineStatus();
+                var store = await OutputsForAsync(project);
+                result = await Task.Run(() => store.Reset(boundary));
+            }
+            catch (Exception error) { result = new GeneratedOutputManifest.ResetResult { Failure = error.Message }; }
+            finally { outputOperations.Remove(project.Id); }
         }
-        catch (Exception error) { result = new GeneratedOutputManifest.ResetResult { Failure = error.Message }; }
-        finally { outputOperations.Remove(project.Id); }
+        statusSnapshots.Remove(project.Id);
         AppendLog(result.Summary(boundary), project.Id);
         if (!result.Success)
-            await ShowDialogAsync(new ContentDialog { Title = "Outputs weren't reset", Content = result.Summary(boundary), CloseButtonText = "OK", XamlRoot = Root.XamlRoot });
+            await ShowDialogAsync(new ContentDialog { Title = result.Deleted > 0 ? "Some outputs were kept" : "Outputs weren't reset",
+                Content = result.Summary(boundary), CloseButtonText = "OK", XamlRoot = Root.XamlRoot });
         if (result.Success)
-        {
             FailedStages(project.Id).RemoveWhere(s => fromStage == null || OutputStageFor(s) >= boundary);
-            knownOutputs.Remove(project.Id);
-            lastOutputScan.Remove(project.Id);
-        }
+        knownOutputs.Remove(project.Id);
+        lastOutputScan.Remove(project.Id);
         ReconcileEditorReferences(project);
         Persist();
         if (selectedProject == project) { LoadSelectedProject(); RefreshArtifacts(); }

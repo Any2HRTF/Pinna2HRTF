@@ -70,6 +70,7 @@ public partial class MainWindow
             MeshLoader.CalculateNormals(geometry);
             if (visual != null) editor.Viewport.Items.Remove(visual);
             visual = NativeEditor.Model(geometry, true); editor.Viewport.Items.Add(visual);
+            RefreshViewerAxes();
             var surface = surfaces.SelectedItem as string ?? "Boundary";
             if (loadedSurface != surface) { editor.ResetCamera(artifact.Side == "right"); loadedSurface = surface; }
             var unit = quantity == "Level" ? "dB re 20 µPa" : quantity == "Phase" ? "rad" : "Pa";
@@ -91,7 +92,7 @@ public partial class MainWindow
             catch (Exception error)
             {
                 if (revision != requested || lifetime.IsCancellationRequested) return;
-                frame = null; if (visual != null) editor.Viewport.Items.Remove(visual); visual = null; editor.Status.Text = error.Message;
+                frame = null; if (visual != null) editor.Viewport.Items.Remove(visual); visual = null; RefreshViewerAxes(); editor.Status.Text = error.Message;
             }
         }
         void UpdateSurfaces()
