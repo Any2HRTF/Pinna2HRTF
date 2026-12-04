@@ -131,6 +131,16 @@ struct MeshEditorView: View {
                 Text(model.selectedFaces.count.formatted()).monospacedDigit()
             }
             Toggle("Select through mesh", isOn: $model.throughSelection)
+            if NavigableSCNView.hasTouchDisplay {
+                Picker("Touch", selection: $model.touchSelection) {
+                    Text("Navigate").tag(MeshEditorModel.SelectionMode?.none)
+                    Text("Select").tag(MeshEditorModel.SelectionMode?.some(.replace))
+                    Text("Add").tag(MeshEditorModel.SelectionMode?.some(.add))
+                    Text("Remove").tag(MeshEditorModel.SelectionMode?.some(.subtract))
+                }
+                .pickerStyle(.segmented)
+                .help("What a one-finger drag on the display does")
+            }
             HStack {
                 Button("Invert Selection") { model.invertSelection() }
                     .disabled(model.faces.isEmpty)
@@ -158,6 +168,12 @@ struct MeshEditorView: View {
             }
             gesture("Pan", "Scroll")
             gesture("Zoom", "Pinch")
+            if NavigableSCNView.hasTouchDisplay {
+                gesture("Pan on the display", "Two-finger drag")
+                if model.tool == .selection {
+                    gesture("Select on the display", "Touch › Select, then drag")
+                }
+            }
         }
     }
 
@@ -265,6 +281,7 @@ private struct EditorSceneView: NSViewRepresentable {
         }
         view.updateAxes()
         view.allowsCameraControl = !model.busy
+        view.updateTouchSelection()
         view.needsDisplay = true
     }
 }

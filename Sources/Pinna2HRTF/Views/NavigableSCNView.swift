@@ -37,8 +37,47 @@ class NavigableSCNView: SCNView {
         orientationView.setAccessibilityRole(.image)
         orientationView.setAccessibilityLabel("\(axesFrameName) coordinate orientation: X red, Y green, Z blue")
         addSubview(orientationView)
+        if #available(macOS 27, *) { addTouchNavigation() }
     }
     required init?(coder: NSCoder) { fatalError("Use init(frame:options:)") }
+
+    static var hasTouchDisplay: Bool {
+        guard #available(macOS 27, *) else { return false }
+        return NSScreen.screens.contains { $0.touchCapabilities.contains(.multiTouch) }
+    }
+
+    private var touchMagnification: CGFloat = 0
+    private var touchTranslation = CGPoint.zero
+
+    @available(macOS 27, *)
+    private func addTouchNavigation() {
+        let pinch = NSMagnificationGestureRecognizer(target: self, action: #selector(touchZoom(_:)))
+        let pan = NSPanGestureRecognizer(target: self, action: #selector(touchPan(_:)))
+        pan.minimumNumberOfTouches = 2
+        pan.buttonMask = 0
+        for recognizer in [pinch, pan] as [NSGestureRecognizer] {
+            recognizer.allowedTouchTypes = .direct
+            recognizer.delegate = self
+            addGestureRecognizer(recognizer)
+        }
+    }
+
+    @objc private func touchZoom(_ recognizer: NSMagnificationGestureRecognizer) {
+        if recognizer.state == .began { touchMagnification = 0; navigationWillBegin() }
+        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        zoomCamera(by: Double(recognizer.magnification - touchMagnification))
+        touchMagnification = recognizer.magnification
+    }
+
+    @objc private func touchPan(_ recognizer: NSPanGestureRecognizer) {
+        if recognizer.state == .began { touchTranslation = .zero; navigationWillBegin() }
+        guard recognizer.state == .began || recognizer.state == .changed else { return }
+        let translation = recognizer.translation(in: self)
+        panCamera(x: -Float(translation.x - touchTranslation.x), y: Float(translation.y - touchTranslation.y))
+        touchTranslation = translation
+    }
+
+    func shouldBeginTouchGesture(_ recognizer: NSGestureRecognizer) -> Bool { navigationEnabled }
 
     deinit { orientationTimer?.invalidate() }
 
@@ -255,5 +294,23 @@ class NavigableSCNView: SCNView {
         let next = min(Float(navigationSpan * 100), max(Float(navigationSpan * 0.01), distance * Float(exp(-min(2, max(-2, amount))))))
         defaultCameraController.dolly(toTarget: next - distance)
         needsDisplay = true
+    }
+}
+
+extension NavigableSCNView: NSGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer, shouldAttemptToRecognizeWith event: NSEvent) -> Bool {
+        event.type == .directTouch
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer, shouldReceive touch: NSTouch) -> Bool {
+        touch.type == .direct
+    }
+
+    func gestureRecognizerShouldBegin(_ gestureRecognizer: NSGestureRecognizer) -> Bool {
+        shouldBeginTouchGesture(gestureRecognizer)
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: NSGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: NSGestureRecognizer) -> Bool {
+        true
     }
 }

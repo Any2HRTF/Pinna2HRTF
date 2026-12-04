@@ -16,6 +16,7 @@ final class MeshEditorModel: EditorDocument {
     let scene = SCNScene()
     let workspace = URL(fileURLWithPath: "/private/tmp/pinna-mesh-editor-\(UUID().uuidString)")
     @Published var tool: Tool
+    @Published var touchSelection: SelectionMode?
     @Published var busy = false { didSet { undoManager.isSuspended = busy } }
     @Published private(set) var isSaving = false
     @Published var error: String?
