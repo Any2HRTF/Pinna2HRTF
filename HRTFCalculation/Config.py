@@ -75,7 +75,7 @@ class ScanPreparationConfig(BaseModel):
     prepare_right: bool = True
     target_edge_mm: float = Field(default=0.75, gt=0)
     left_margin_mm: float = Field(default=20.0, ge=0)
-    right_margin_mm: float = Field(default=10.0, ge=0)
+    right_margin_mm: float = Field(default=20.0, ge=0)
     side_min_mm: float = Field(default=30.0, ge=0)
     side_max_mm: float = Field(default=110.0, gt=0)
     crop_polygon_xz: list[tuple[float, float]] = Field(default_factory=lambda: [

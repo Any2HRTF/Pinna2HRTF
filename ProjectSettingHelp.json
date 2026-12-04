@@ -314,7 +314,7 @@
   {
     "id": "scan.right_margin",
     "title": "Right crop margin",
-    "description": "Margin around the right ear crop, in mm. Default: 10 mm.",
+    "description": "Margin around the right ear crop, in mm. Default: 20 mm.",
     "publications": []
   },
   {
