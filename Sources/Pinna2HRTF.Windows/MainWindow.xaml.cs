@@ -2632,7 +2632,7 @@ public partial class MainWindow : Window
         {
             var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(LongRequestTimeoutSeconds), cancellation, placementProjectId);
             var output = result.Output; var error = result.Error;
-            if (result.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Microphone estimation failed: " + output : error.Trim());
+            if (result.ExitCode != 0) throw new InvalidOperationException(string.IsNullOrWhiteSpace(error) ? "Microphone estimation failed: " + output : CommandError(error.Trim()).Message ?? error.Trim());
             using var document = JsonDocument.Parse(File.Exists(landmark) ? File.ReadAllText(landmark) : output);
             var values = document.RootElement.GetProperty("position").EnumerateArray().Select(x => (float)x.GetDouble()).ToArray();
             if (values.Length != 3 || values.Any(x => !float.IsFinite(x))) throw new InvalidDataException("The estimator returned an invalid position.");

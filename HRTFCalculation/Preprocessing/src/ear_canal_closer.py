@@ -14,6 +14,7 @@ August 2024
 
 import argparse
 import json
+import sys
 import numpy as np
 import trimesh
 import shapely
@@ -171,7 +172,7 @@ def ear_canal_closer(ear, mode="legacy"):
     boundaries = _mesh_boundaries(ear)
 
     if len(boundaries) <= 1:
-        print("The ear mesh has one or fewer holes. I assume the ear canal is already closed and skip this step.")
+        print("The ear mesh has one or fewer holes. Treating the ear canal as closed and skipping this step.", file=sys.stderr)
         return ear
 
     if mode == "legacy":

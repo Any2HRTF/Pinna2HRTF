@@ -287,7 +287,7 @@ public partial class MainWindow
         if (right != null) { info.ArgumentList.Add("--right"); info.ArgumentList.Add(right); }
         foreach (var argument in settings) info.ArgumentList.Add(argument);
         var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(180), editorLifetime.Token);
-        if (result.ExitCode != 0) throw new IOException(result.Error.Trim());
+        if (result.ExitCode != 0) throw new IOException(CommandError(result.Error.Trim()).Message ?? result.Error.Trim());
         return JsonSerializer.Deserialize<GeometryValues>(result.Output) ?? throw new IOException("No geometry measurements returned.");
     }
 
