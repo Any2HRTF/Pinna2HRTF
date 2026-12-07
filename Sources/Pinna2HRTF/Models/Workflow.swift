@@ -198,7 +198,8 @@ extension AppStore {
         guard let project = library.selectedProject else { return .needsInput }
         if step == .inputs { return project.saveLocation.isEmpty ? .needsInput : .complete }
         if step == .head || step == .torso {
-            if workflowSides.isEmpty { return .awaiting("preparation") }
+            guard workflowStatus(.prepare) == .complete, !workflowSides.isEmpty else { return .awaiting("preparation") }
+            guard workflowStatus(.earModel) == .complete else { return .awaiting("parametric ear model") }
             let prefixes = step == .head ? ["head.", "attachment."] : ["torso.", "acoustic_torso."]
             let invalid = fieldMessages.keys.contains { id in prefixes.contains { id.hasPrefix($0) } || (step == .head && id == "mesh2hrtf.ear_distance") }
             return invalid ? .needsInput : .complete

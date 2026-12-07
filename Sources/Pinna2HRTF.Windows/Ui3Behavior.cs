@@ -16,7 +16,7 @@ internal sealed class TrackpadGestureState
         var delta = position - previous; var ratio = scale / previousScale;
         previous = position; previousScale = scale;
         if (Math.Abs(Math.Log(ratio)) > .000001) pinching = true;
-        return (pinching ? NavigationAction.Zoom : alt ? NavigationAction.Orbit : NavigationAction.Pan, new(delta.X, delta.Y), ratio);
+        return (pinching ? NavigationAction.Zoom : alt ? NavigationAction.Orbit : NavigationAction.Pan, new(-delta.X, -delta.Y), ratio);
     }
 }
 

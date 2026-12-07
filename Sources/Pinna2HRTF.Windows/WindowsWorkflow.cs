@@ -470,7 +470,8 @@ public partial class MainWindow
                 _ => "Complete"
             };
             foreach (var (page, prefixes) in new[] { (HeadPage, new[] { "head.", "attachment." }), (TorsoPage, new[] { "torso.", "acoustic_torso." }) }) {
-                if (p == null || sides.Length == 0) { workflowStates[page].Text = "Awaiting preparation"; continue; }
+                if (!prepared || sides.Length == 0) { workflowStates[page].Text = "Awaiting preparation"; continue; }
+                if (workflowStates[EarModelPage].Text is not ("Complete" or "Done")) { workflowStates[page].Text = "Waiting"; continue; }
                 var invalid = status?.IssueIds.Any(id => prefixes.Any(prefix => id.StartsWith(prefix, StringComparison.Ordinal)) ||
                     page == HeadPage && id == "mesh2hrtf.ear_distance") == true;
                 workflowStates[page].Text = invalid ? "Needs input" : "Complete";

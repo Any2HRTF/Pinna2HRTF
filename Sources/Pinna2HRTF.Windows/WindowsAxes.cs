@@ -16,16 +16,27 @@ public partial class MainWindow
 
     static (Vector3 Origin, float Length)? RawAxesFrame(Viewport3DX viewport)
     {
-        var model = viewport.Items.OfType<MeshGeometryModel3D>().FirstOrDefault();
-        if (model?.Geometry is not { } geometry) return null;
-        var bounds = geometry.Bound;
-        var extent = bounds.Maximum - bounds.Minimum;
-        var length = Math.Max(extent.X, Math.Max(extent.Y, extent.Z));
-        return float.IsFinite(length) && length > 0 ? (Vector3.Zero, length * 0.7f) : null;
+        var models = viewport.Items.OfType<MeshGeometryModel3D>();
+        var length = 0f;
+        foreach (var model in models)
+        {
+            if (model.Geometry is not { } geometry) continue;
+            var bounds = geometry.Bound;
+            var extent = Vector3.Max(Vector3.Abs(bounds.Minimum), Vector3.Abs(bounds.Maximum));
+            var radius = Math.Max(extent.X, Math.Max(extent.Y, extent.Z));
+            if (float.IsFinite(radius)) length = Math.Max(length, radius);
+        }
+        return float.IsFinite(length) && length > 0 ? (Vector3.Zero, length * 1.5f) : null;
     }
 
     (Vector3 Origin, float Length)? MainAxesFrame() => !scanAlignmentMode && currentMesh is { } mesh
-        ? (mesh.ToDisplay(Vector3.Zero), (float)mesh.MaximumDimension * 0.7f) : null;
+        ? MeshAxesFrame(mesh) : null;
+
+    static (Vector3 Origin, float Length) MeshAxesFrame(MeshData mesh)
+    {
+        var origin = mesh.ToDisplay(Vector3.Zero);
+        return (origin, (origin.Length() + (float)mesh.MaximumDimension) * 1.5f);
+    }
 
     void RefreshViewerAxes() => AxesPreferenceChanged?.Invoke();
 

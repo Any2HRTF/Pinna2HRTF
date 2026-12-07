@@ -151,8 +151,12 @@
   {
     "id": "mesh_grading.skip",
     "title": "Mesh grading",
-    "description": "Coarsens the head mesh away from the active ear before simulation. When off, the stitched head is simulated as is: it can have ten times as many faces, and the calculation becomes much slower and needs much more memory. On by default.",
+    "description": "Uses distance from the active ear and surface curvature to adapt the mesh resolution before simulation. Turn grading off to simulate the stitched mesh at its original resolution, which can substantially increase runtime and memory use. On by default.",
     "publications": [
+      {
+        "title": "Palm et al. (2021)",
+        "url": "https://pub.dega-akustik.de/DAGA_2021/data/articles/000414.pdf"
+      },
       {
         "title": "Ziegelwanger et al. (2016)",
         "url": "https://doi.org/10.1016/j.apacoust.2016.07.005"

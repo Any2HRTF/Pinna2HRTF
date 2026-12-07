@@ -131,10 +131,11 @@ public partial class MainWindow
         ClearAlignmentReference();
         meshViewport.ShowCoordinateSystem = appPreferences.ShowAxes || (scanAlignmentMode && coordinateToggle.IsChecked == true);
         if (!scanAlignmentMode || coordinateToggle.IsChecked != true || currentMesh == null) return;
-        var start=currentMesh.ToDisplay(Vector3.Zero);var length=(float)(750*currentMesh.Scale);
+        var (start, meshLength) = MeshAxesFrame(currentMesh);
+        var length = Math.Max(meshLength, (float)(750 * currentMesh.Scale));
         foreach(var (direction,color) in new[]{(Vector3.UnitX,Colors.Red),(Vector3.UnitY,Colors.Green),(Vector3.UnitZ,Colors.Blue)})
         {
-            var builder=new LineBuilder();builder.AddLine(start,start+direction*length);
+            var builder=new LineBuilder();builder.AddLine(start - direction * length, start + direction * length);
             var line=new LineGeometryModel3D{Geometry=builder.ToLineGeometry3D(),Color=color,Thickness=3,IsHitTestVisible=false};
             alignmentAxes.Add(line);meshViewport.Items.Add(line);
         }

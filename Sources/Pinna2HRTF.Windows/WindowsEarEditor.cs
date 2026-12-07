@@ -158,7 +158,7 @@ public partial class MainWindow
         viewerGrid.Children.Add(controls);
         var resetButton = NavigationHelp.Command("Reset view");
         var resetHost = new Border { CornerRadius = new CornerRadius(5), Background = new SolidColorBrush(Colors.Transparent), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(viewport, frame: () => mesh is { } loaded ? (loaded.ToDisplay(Vector3.Zero), (float)loaded.MaximumDimension * 0.7f) : null), resetButton } } };
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { AxesToggle(viewport, frame: () => mesh is { } loaded ? MeshAxesFrame(loaded) : null), resetButton } } };
         viewerGrid.Children.Add(resetHost);
         Grid.SetColumn(viewerGrid, 0);
         Grid.SetRow(viewerGrid, 0);
