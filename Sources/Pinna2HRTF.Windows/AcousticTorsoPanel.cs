@@ -51,7 +51,7 @@ public partial class MainWindow
 {
     readonly Dictionary<string, TextBox> acousticNumbers = new();
     readonly Dictionary<string, ComboBox> acousticChoices = new();
-    readonly Dictionary<string, CheckBox> acousticFlags = new();
+    readonly Dictionary<string, ToggleSwitch> acousticFlags = new();
     readonly TextBlock acousticGridSummary = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
     StackPanel? acousticPanel;
     FrameworkElement? acousticModelDistanceRow;
@@ -79,7 +79,7 @@ public partial class MainWindow
 
     FrameworkElement AcousticFlag(string label, string key)
     {
-        var box = new CheckBox();
+        var box = new ToggleSwitch();
         acousticFlags[key] = box;
         return AddSettingPanel(label, "acoustic_torso." + key, box);
     }
@@ -103,12 +103,12 @@ public partial class MainWindow
 
     string AcousticControlValue(string key) => acousticChoices.TryGetValue(key, out var choice)
         ? (choice.SelectedItem as ComboBoxItem)?.Tag as string ?? "" : acousticFlags.TryGetValue(key, out var flag)
-        ? (flag.IsChecked == true).ToString().ToLowerInvariant() : acousticNumbers[key].Text;
+        ? flag.IsOn.ToString().ToLowerInvariant() : acousticNumbers[key].Text;
 
     void SetAcousticControl(string key, string value)
     {
         if (acousticChoices.TryGetValue(key, out var choice)) choice.SelectedItem = choice.Items.Cast<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == value);
-        else if (acousticFlags.TryGetValue(key, out var flag)) flag.IsChecked = bool.TryParse(value, out var enabled) && enabled;
+        else if (acousticFlags.TryGetValue(key, out var flag)) flag.IsOn = bool.TryParse(value, out var enabled) && enabled;
         else if (acousticNumbers.TryGetValue(key, out var number)) number.Text = value;
     }
 

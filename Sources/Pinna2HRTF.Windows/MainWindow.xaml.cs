@@ -215,9 +215,9 @@ public partial class MainWindow : Window
     readonly CheckBox prepareRightEarBox = new() { IsChecked = true };
     readonly Button alignScanButton = new() { Content = "Align head scan…" };
     readonly Button applyScanAlignmentButton = new() { Content = "Save alignment", IsEnabled = false };
-    readonly CheckBox adaptiveFmmLengthBox = new();
-    readonly CheckBox normalizeHrtfsBox = new();
-    readonly CheckBox resampleHrirsBox = new();
+    readonly ToggleSwitch adaptiveFmmLengthBox = new();
+    readonly ToggleSwitch normalizeHrtfsBox = new();
+    readonly ToggleSwitch resampleHrirsBox = new();
     readonly ComboBox modelPicker = new();
     readonly TextBlock[] stageStatus = [new(), new(), new(), new(), new()];
 
@@ -941,7 +941,25 @@ public partial class MainWindow : Window
     Grid AddSettingPanel(string label, string id, Control control, string? checkBoxText = null)
     {
         var row = new Grid { Margin = new Thickness(0, 2, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
-        if (control is CheckBox checkBox)
+        if (control is ToggleSwitch toggle)
+        {
+            row.ColumnSpacing = 6;
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center });
+            var info = InfoButton(id);
+            Grid.SetColumn(info, 1);
+            row.Children.Add(info);
+            Grid.SetColumn(toggle, 2);
+            row.Children.Add(toggle);
+            AutomationProperties.SetName(toggle, label);
+            toggle.MinWidth = 0;
+            toggle.OnContent = "";
+            toggle.OffContent = "";
+            toggle.Toggled += SettingChanged;
+        }
+        else if (control is CheckBox checkBox)
         {
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -1223,7 +1241,7 @@ public partial class MainWindow : Window
         scanPathBox.Text = project?.Settings.ScanPreparation.ScanPath ?? "";
         earDistanceBox.Text = "";
         var flagSource = project ?? new ProjectRecord();
-        foreach (var binding in flagSettings.Values) binding.Control.IsChecked = binding.Read(flagSource);
+        foreach (var binding in flagSettings.Values) binding.IsOn = binding.Read(flagSource);
         torsoModePicker.SelectedIndex = project?.Settings.Preprocessing.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
         LoadAcousticControls(project);
         UpdateTorsoControls();
@@ -1258,7 +1276,18 @@ public partial class MainWindow : Window
     sealed record TextSetting(TextBox Control, Func<ProjectRecord, string?> Read,
         Action<ProjectRecord, string> Write, string DefaultValue);
 
-    sealed record FlagSetting(CheckBox Control, Func<ProjectRecord, bool> Read, Action<ProjectRecord, bool> Write);
+    sealed record FlagSetting(Control Control, Func<ProjectRecord, bool> Read, Action<ProjectRecord, bool> Write)
+    {
+        public bool IsOn
+        {
+            get => Control is ToggleSwitch toggle ? toggle.IsOn : ((CheckBox)Control).IsChecked == true;
+            set
+            {
+                if (Control is ToggleSwitch toggle) toggle.IsOn = value;
+                else ((CheckBox)Control).IsChecked = value;
+            }
+        }
+    }
 
     Dictionary<string, FlagSetting> CreateFlagSettings() => new()
     {
@@ -1318,7 +1347,7 @@ public partial class MainWindow : Window
     };
 
     string CurrentSettingValue(string id) => textSettings.TryGetValue(id, out var binding) ? binding.Control.Text
-        : flagSettings.TryGetValue(id, out var flag) ? (flag.Control.IsChecked == true).ToString() : id switch
+        : flagSettings.TryGetValue(id, out var flag) ? flag.IsOn.ToString() : id switch
     {
         "torso.mode" => SelectedTorsoMode,
         "ear.canal_closure" => SelectedCanalClosure,
@@ -1454,7 +1483,7 @@ public partial class MainWindow : Window
     void SetSettingControlValue(string id, string value)
     {
         if (textSettings.TryGetValue(id, out var binding)) { binding.Control.Text = value; return; }
-        if (flagSettings.TryGetValue(id, out var flag)) { flag.Control.IsChecked = bool.TryParse(value, out var isOn) && isOn; UpdatePostprocessingControls(); return; }
+        if (flagSettings.TryGetValue(id, out var flag)) { flag.IsOn = bool.TryParse(value, out var isOn) && isOn; UpdatePostprocessingControls(); return; }
         if (id.StartsWith("acoustic_torso.", StringComparison.Ordinal)) { SetAcousticControl(id["acoustic_torso.".Length..], value); return; }
         switch (id)
         {
@@ -1480,7 +1509,7 @@ public partial class MainWindow : Window
         project.LeftEar = leftEarBox.Text.Trim();
         project.RightEar = rightEarBox.Text.Trim();
         project.SaveLocation = saveLocationBox.Text.Trim();
-        foreach (var binding in flagSettings.Values) binding.Write(project, binding.Control.IsChecked == true);
+        foreach (var binding in flagSettings.Values) binding.Write(project, binding.IsOn);
         UpdatePlacementButtons();
         if (placementSide != null && (project.Settings.Inference.UsePredictionsForPreprocessing || !PlacementIsCurrent())) EndPlacement();
         project.Settings.ScanPreparation.ScanPath = scanPathBox.Text.Trim();
@@ -1515,7 +1544,7 @@ public partial class MainWindow : Window
         RefreshPipelineStatus();
     }
 
-    void UpdatePostprocessingControls() => samplingRateBox.IsEnabled = resampleHrirsBox.IsChecked == true;
+    void UpdatePostprocessingControls() => samplingRateBox.IsEnabled = resampleHrirsBox.IsOn;
 
     void BezierPPMSettingChanged(object sender, RoutedEventArgs e) => _ = ObserveUiTaskAsync(HandleSettingChangeAsync("project.use_bezierppm"), "Change Mesh2PPM", selectedProject);
 

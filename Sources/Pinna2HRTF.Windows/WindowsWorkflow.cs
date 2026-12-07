@@ -17,14 +17,14 @@ public partial class MainWindow
     readonly TextBlock[] workflowStates = Enumerable.Range(0, 8).Select(_ => new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap }).ToArray();
     readonly TextBlock[] workflowReasons = Enumerable.Range(0, 5).Select(_ => new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }).ToArray();
     readonly RadioButtons workflowSource = new() { Header = "Input source", MaxColumns = 1, ItemsSource = new[] { "Full-head scan", "Individual ear meshes" } };
-    static readonly (string Value, string Title)[] EarModelChoices = [("mesh2ppm", "Automatic with Mesh2PPM"), ("manual", "Manual PPM fitting")];
-    readonly ToggleSwitch workflowEarModelSwitch = new();
-    readonly RadioButtons workflowMethod = new() { Header = "Method", MaxColumns = 1 };
+    static readonly (string Value, string Title)[] EarModelChoices = [("none", "Off"), ("mesh2ppm", "Automatic with Mesh2PPM"), ("manual", "Manual PPM fitting")];
+    readonly ComboBox workflowMethod = new();
     readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 };
     FrameworkElement? workflowLevelOffset, workflowSamplingRate;
     readonly StackPanel workflowSpatial = new() { Spacing = 8 };
     readonly StackPanel workflowMeshGrading = new() { Spacing = 3 };
-    readonly CheckBox meshGradingBox = new();
+    readonly ToggleSwitch meshGradingBox = new();
+    readonly Expander workflowMeshGradingExpander = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
     readonly List<(string Side, StackPanel Row, TextBlock Status, Button Inspect, Button Edit, Button Original)> workflowEarRows = [];
     readonly List<(string Side, StackPanel Row, TextBlock Status, Button Fit)> workflowFitRows = [];
     readonly Button workflowCompact = new() { Content = "Show workflow", MaxWidth = 260 };
@@ -170,23 +170,15 @@ public partial class MainWindow
             workflowEarRows.Add((side, row, status, inspect, edit, original));
         }
         var model = workflowPages[EarModelPage];
-        foreach (var (value, title) in EarModelChoices)
-        {
-            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-            label.Children.Add(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center });
-            label.Children.Add(InfoButton("ear_model." + value));
-            workflowMethod.Items.Add(label);
-        }
-        AutomationProperties.SetName(workflowEarModelSwitch, "Parametric ear model");
-        model.Children.Add(AddSettingPanel("Parametric ear model", "ear_model.enabled", workflowEarModelSwitch));
-        model.Children.Add(workflowMethod);
+        workflowMethod.ItemsSource = EarModelChoices.Select(choice => choice.Title).ToArray();
+        AutomationProperties.SetName(workflowMethod, "Parametric ear model");
+        AddSetting(model, "Parametric ear model", "ear_model.enabled", workflowMethod);
         void SelectWorkflowEarModel(string method)
         {
             if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id)) return;
             p.Settings.SelectEarModel(method);
             InvalidateManualPositions(p); Persist(); LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus();
         }
-        workflowEarModelSwitch.Toggled += (_, _) => SelectWorkflowEarModel(workflowEarModelSwitch.IsOn ? EarModelChoices[0].Value : "none");
         workflowMethod.SelectionChanged += (_, _) => { if (workflowMethod.SelectedIndex >= 0) SelectWorkflowEarModel(EarModelChoices[workflowMethod.SelectedIndex].Value); };
         workflowInference.Children.Add(AddSettingPanel("Model", "inference.model", modelPicker));
         model.Children.Add(workflowInference); model.Children.Add(workflowManual);
@@ -229,7 +221,9 @@ public partial class MainWindow
         foreach (var row in new[] { AddSettingPanel("Min edge length", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length", "mesh_grading.max_edge_length", meshMaxEdgeBox),
             AddSettingPanel("Max error", "mesh_grading.max_error", meshMaxErrorBox), AddSettingPanel("Gamma", "mesh_grading.gamma", meshGammaBox), AddSettingPanel("Gamma opposite", "mesh_grading.gamma_opposite", meshGammaOppositeBox) })
             workflowMeshGrading.Children.Add(row);
-        AddExpander(simulation, "Mesh grading", [AddSettingPanel("Mesh grading", "mesh_grading.skip", meshGradingBox, "Grade mesh"), workflowMeshGrading]);
+        workflowMeshGradingExpander.Header = AddSettingPanel("Mesh grading", "mesh_grading.skip", meshGradingBox);
+        workflowMeshGradingExpander.Content = workflowMeshGrading;
+        simulation.Children.Add(workflowMeshGradingExpander);
         var numcalc = workflowPages[CalculationPage];
         numCalcStatusText = WorkflowText(""); numcalc.Children.Add(numCalcStatusText);
         AddSetting(numcalc, "Parallel instances", "numcalc.parallel_instances", maxInstancesBox);
@@ -429,15 +423,13 @@ public partial class MainWindow
             var scanPrepared = !scan || status?.Done(Stage.ScanPreparation) == true;
             workflowSource.SelectedIndex = scan ? 0 : 1;
             var earModel = p == null ? null : CurrentEarModel(p);
-            workflowEarModelSwitch.IsOn = p != null && earModel != "none";
-            workflowMethod.Visibility = workflowEarModelSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
             workflowMethod.SelectedIndex = Array.FindIndex(EarModelChoices, choice => choice.Value == earModel);
             workflowEarInputs.Visibility = scan ? Visibility.Collapsed : Visibility.Visible;
             workflowScanInputs.Visibility = workflowPreparation.Visibility = scan ? Visibility.Visible : Visibility.Collapsed;
             workflowInference.Visibility = earModel == "mesh2ppm" ? Visibility.Visible : Visibility.Collapsed;
             workflowManual.Visibility = earModel == "manual" ? Visibility.Visible : Visibility.Collapsed;
             workflowScroll.IsEnabled = !busy;
-            workflowSource.IsEnabled = workflowEarModelSwitch.IsEnabled = workflowMethod.IsEnabled = !busy;
+            workflowSource.IsEnabled = workflowMethod.IsEnabled = !busy;
             var sides = p == null ? [] : WorkflowSides(p).ToArray();
             foreach (var row in workflowEarRows) {
                 row.Row.Visibility = sides.Contains(row.Side) ? Visibility.Visible : Visibility.Collapsed;
@@ -499,10 +491,11 @@ public partial class MainWindow
             workflowCompact.Content = runAllButton.Content;
             StyleWorkflowRun(runAllButton, stoppable);
             StyleWorkflowRun(workflowCompact, stoppable);
-            if (workflowLevelOffset != null) workflowLevelOffset.Visibility = normalizeHrtfsBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            if (workflowSamplingRate != null) workflowSamplingRate.Visibility = resampleHrirsBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            workflowSpatial.Visibility = spatialUpsamplingBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            workflowMeshGrading.Visibility = meshGradingBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (workflowLevelOffset != null) workflowLevelOffset.Visibility = normalizeHrtfsBox.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            if (workflowSamplingRate != null) workflowSamplingRate.Visibility = resampleHrirsBox.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            workflowSpatial.Visibility = spatialUpsamplingBox.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            workflowMeshGrading.Visibility = meshGradingBox.IsOn ? Visibility.Visible : Visibility.Collapsed;
+            if (!meshGradingBox.IsOn) workflowMeshGradingExpander.IsExpanded = false;
             workflowCompact.Visibility = workflowPaneVisible ? Visibility.Collapsed : Visibility.Visible;
             workflowProgress.Visibility = p != null && runs.ContainsKey(p.Id) ? Visibility.Visible : Visibility.Collapsed;
             pipelineHintText.Text = reason ?? (p == null ? "Select a project" : next.Fit != null ? "Manual fit required" : next.Stage != null ? "Ready" : stoppable ? "Running" : "Next action");

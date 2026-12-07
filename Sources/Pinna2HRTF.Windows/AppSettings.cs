@@ -352,14 +352,16 @@ public partial class MainWindow
                     NumberRow(controls, "Outer crop limit (mm)", "scan.side_max", () => defaults.SideMaxMm, v => defaults.SideMaxMm = v);
                 });
                 var earModels = SettingsSection(panel, "Parametric ear model");
-                var earModelIndex = ChoiceIndex(EarModelChoices, defaults.EarModelMethod);
                 var models = modelPicker.Items.Cast<string>().ToArray();
-                SettingsOption(earModels, "Parametric ear model", defaults.EarModelMethod != "none",
-                    v => defaults.EarModelMethod = v ? EarModelChoices[earModelIndex].Value : "none", controls => {
-                    ChoiceRow(controls, "Method", [.. EarModelChoices.Select(choice => choice.Title)], earModelIndex,
-                        i => { earModelIndex = i; defaults.EarModelMethod = EarModelChoices[i].Value; }, "defaults.ear_model_method");
-                    ChoiceRow(controls, "Mesh2PPM model", models, Array.IndexOf(models, defaults.InferenceModel), i => defaults.InferenceModel = models[i], "inference.model");
+                var inferenceDefaults = new StackPanel();
+                ChoiceRow(earModels, "Method", [.. EarModelChoices.Select(choice => choice.Title)],
+                    ChoiceIndex(EarModelChoices, defaults.EarModelMethod), i => {
+                    defaults.EarModelMethod = EarModelChoices[i].Value;
+                    inferenceDefaults.Visibility = defaults.EarModelMethod == "mesh2ppm" ? Visibility.Visible : Visibility.Collapsed;
                 }, "ear_model.enabled");
+                inferenceDefaults.Visibility = defaults.EarModelMethod == "mesh2ppm" ? Visibility.Visible : Visibility.Collapsed;
+                ChoiceRow(inferenceDefaults, "Mesh2PPM model", models, Array.IndexOf(models, defaults.InferenceModel), i => defaults.InferenceModel = models[i], "inference.model");
+                earModels.Children.Add(inferenceDefaults);
                 var canal = SettingsSection(panel, "Ear canal");
                 ChoiceRow(canal, "Canal closure", [.. CanalClosureChoices.Select(choice => choice.Title)], ChoiceIndex(CanalClosureChoices, defaults.EarCanalCloserMode),
                     i => defaults.EarCanalCloserMode = CanalClosureChoices[i].Value, "ear.canal_closure");
