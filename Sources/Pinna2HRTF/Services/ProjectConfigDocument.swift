@@ -58,13 +58,18 @@ enum ProjectConfigDocument {
         }
         guard process.terminationStatus == 0 else {
             let detail = (try? String(contentsOf: errorURL, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Unknown error"
-            let reply = detail.split(separator: "\n").last.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            let reply = commandError(detail)
             if reply?["error"] as? String == "SettingsRevisionConflict" {
                 throw SettingsRevisionConflict(message: reply?["message"] as? String ?? detail)
             }
             throw CommandFailure(operation: operation, detail: detail, reason: reply?["message"] as? String)
         }
         return try Data(contentsOf: outputURL)
+    }
+
+    static func commandError(_ text: String) -> [String: Any]? {
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last
+        return line.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     }
 
     static func request(_ action: String, _ payload: [String: Any], timeout: TimeInterval = 60) throws -> Data {

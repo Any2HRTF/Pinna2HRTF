@@ -206,8 +206,6 @@ internal static class ProjectDocument
             else if (key is "apply_shadow" or "normalize_reflection_mix") Set("acoustic_torso", key, bool.Parse(value));
             else Set("acoustic_torso", key, value);
         }
-        Set("numcalc", "enabled", false);
-        Set("postprocessing", "enabled", false); Set("postprocessing", "overwrite", true);
         return root;
     }
 

@@ -23,7 +23,7 @@ def worktree_root() -> Path:
         candidates.append(Path(env_root).expanduser())
     if getattr(sys, "frozen", False):
         candidates.append(Path(sys.executable).resolve())
-    candidates.extend([Path.cwd().resolve(), Path(__file__).resolve()])
+    candidates.append(Path(__file__).resolve())
     for candidate in candidates:
         start = candidate if candidate.is_dir() else candidate.parent
         for root in (start, *start.parents):

@@ -61,7 +61,7 @@ extension AppStore {
     private static func measureGeometry(_ arguments: [String], environment: EnvironmentConfig, failure: String) async throws -> GeometryValues {
         let process = try ProcessLauncher.shared.makeProcess(.python(arguments), environment: environment)
         let result = try await ProcessLauncher.shared.runHelperAsync(process, timeout: 180)
-        guard result.status == 0 else { throw HeadGeometrySettings.error(result.text.isEmpty ? failure : result.text) }
+        guard result.status == 0 else { throw HeadGeometrySettings.error(ProjectConfigDocument.commandError(result.text)?["message"] as? String ?? (result.text.isEmpty ? failure : result.text)) }
         return try JSONDecoder().decode(GeometryValues.self, from: result.output)
     }
 

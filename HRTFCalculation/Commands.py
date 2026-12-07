@@ -30,6 +30,14 @@ def run_command(command):
         from .Outputs import serve
         serve()
         return
+    if command == "geometry":
+        from .Geometry import main
+        main()
+        return
+    if command == "ear-canal":
+        from .Preprocessing.src.ear_canal_closer import main
+        main()
+        return
     if command == "fit-worker":
         if sys.argv[1:]:
             argparse.ArgumentParser(prog="Pinna2HRTF fit-worker").parse_args()
