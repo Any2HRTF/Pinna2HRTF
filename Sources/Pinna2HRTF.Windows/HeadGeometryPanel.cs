@@ -19,12 +19,12 @@ public partial class MainWindow
     readonly TextBox headHeightScaleBox = new();
     readonly TextBox headTaperPercentBox = new();
     readonly ComboBox torsoModePicker = new();
-    Expander? torsoShapeExpander;
+    StackPanel? torsoShapeControls;
     readonly TextBox torsoWidthBox = new();
     readonly TextBox torsoDepthBox = new();
     readonly TextBox torsoHeightBox = new();
     string SelectedTorsoMode => (torsoModePicker.SelectedItem as ComboBoxItem)?.Tag as string ?? "off";
-    void UpdateTorsoControls() { if (torsoShapeExpander != null) torsoShapeExpander.Visibility = SelectedTorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed; UpdateAcousticControls(); }
+    void UpdateTorsoControls() { if (torsoShapeControls != null) torsoShapeControls.Visibility = SelectedTorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed; UpdateAcousticControls(); }
     Expander? headShapeExpander;
     DispatcherTimer? headPreviewTimer;
     int headPreviewGeneration;
@@ -212,13 +212,11 @@ public partial class MainWindow
         torsoModePicker.Items.Add(new ComboBoxItem { Content = "Geometric", Tag = "geometric" });
         torsoModePicker.Items.Add(new ComboBoxItem { Content = "Acoustic", Tag = "acoustic" });
         panel.Children.Add(AddSettingPanel("Torso modelling", "torso.mode", torsoModePicker));
-        var torso = new List<FrameworkElement>();
-        torso.Add(AddSettingPanel("Torso width (mm)", "torso.width", torsoWidthBox));
-        torso.Add(AddSettingPanel("Torso depth (mm)", "torso.depth", torsoDepthBox));
-        torso.Add(AddSettingPanel("Torso height (mm)", "torso.height", torsoHeightBox));
-        AddExpander(panel, "Torso shape", torso);
-        torsoShapeExpander = (Expander)panel.Children[^1];
-        torsoShapeExpander.Expanding += (_, _) => RequestHeadPreview(true);
+        torsoShapeControls = new StackPanel { Spacing = 8, Margin = new Thickness(0, 8, 0, 0) };
+        AddSetting(torsoShapeControls, "Torso width (mm)", "torso.width", torsoWidthBox);
+        AddSetting(torsoShapeControls, "Torso depth (mm)", "torso.depth", torsoDepthBox);
+        AddSetting(torsoShapeControls, "Torso height (mm)", "torso.height", torsoHeightBox);
+        panel.Children.Add(torsoShapeControls);
         torsoModePicker.SelectionChanged += async (_, _) => {
             UpdateTorsoControls();
             if (loading) return;

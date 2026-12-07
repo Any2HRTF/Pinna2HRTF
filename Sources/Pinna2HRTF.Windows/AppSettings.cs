@@ -387,11 +387,11 @@ public partial class MainWindow
                 torsoChoice.Items.Add(new ComboBoxItem { Content = "Acoustic", Tag = "acoustic" });
                 torsoChoice.SelectedIndex = defaults.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
                 torsoDefaults.Children.Add(new SettingsCard { Header = DefaultsLabel("Torso modelling", "torso.mode"), Content = torsoChoice });
-                var torsoShape = SettingsAdvanced(torsoDefaults, "Torso shape", controls => {
-                    NumberRow(controls, "Torso width (mm)", "torso.width", () => defaults.TorsoWidthMM, v => defaults.TorsoWidthMM = v);
-                    NumberRow(controls, "Torso depth (mm)", "torso.depth", () => defaults.TorsoDepthMM, v => defaults.TorsoDepthMM = v);
-                    NumberRow(controls, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => defaults.TorsoHeightMM = v);
-                });
+                var torsoShape = new StackPanel { Spacing = torsoDefaults.Spacing };
+                NumberRow(torsoShape, "Torso width (mm)", "torso.width", () => defaults.TorsoWidthMM, v => defaults.TorsoWidthMM = v);
+                NumberRow(torsoShape, "Torso depth (mm)", "torso.depth", () => defaults.TorsoDepthMM, v => defaults.TorsoDepthMM = v);
+                NumberRow(torsoShape, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => defaults.TorsoHeightMM = v);
+                torsoDefaults.Children.Add(torsoShape);
                 torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
                 var acousticDefaults = new StackPanel { Spacing = torsoDefaults.Spacing };
                 AcousticDefaultsPanel(acousticDefaults, defaults.AcousticTorso);

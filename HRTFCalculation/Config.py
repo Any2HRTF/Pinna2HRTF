@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
+DEFAULT_HEAD_TAPER_PERCENT = 20.0
 DEFAULT_EVALUATION_GRID = "ARI_Grid"
 BUNDLED_EVALUATION_GRID_PATH = Path(__file__).resolve().parent / "EvaluationGrids" / DEFAULT_EVALUATION_GRID
 OUTPUT_DIR_REQUIRED = "Set paths.output_dir to a writable project folder. Only settings loaded from a YAML file default to that file's folder."
@@ -138,7 +139,7 @@ class PreprocessingConfig(BaseModel):
     head_radius_scale: float = 1.01
     head_width_scale: float = 1.39
     head_height_scale: float = 1.5
-    head_taper_percent: float = Field(default=0.0, allow_inf_nan=False)
+    head_taper_percent: float = Field(default=DEFAULT_HEAD_TAPER_PERCENT, allow_inf_nan=False)
     torso_mode: Literal["off", "geometric", "acoustic"] = "off"
     torso_width_mm: float = Field(default=459.0, gt=0, allow_inf_nan=False)
     torso_depth_mm: float = Field(default=238.68, gt=0, allow_inf_nan=False)

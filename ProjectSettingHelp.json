@@ -93,7 +93,7 @@
   {
     "id": "head.taper_percent",
     "title": "Head taper (%)",
-    "description": "Changes the head width with height. Positive values widen the head above the ear axis and narrow it below; negative values do the opposite. At ±100 %, the width factor changes by 0.01 per millimetre. Default: 0 %.",
+    "description": "Changes the head width with height. Positive values widen the head above the ear axis and narrow it below; negative values do the opposite. At ±100 %, the width factor changes by 0.01 per millimetre. Default: 20 %.",
     "publications": []
   },
   {

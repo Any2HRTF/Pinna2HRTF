@@ -1,9 +1,10 @@
 import numpy as np
 import trimesh
+from HRTFCalculation.Config import DEFAULT_HEAD_TAPER_PERCENT
 from HRTFCalculation.LiveEvents import emit_live_event
 
 
-def head(ear_distances, export_path, radius_scale=1.01, width_scale=1.39, height_scale=1.5, taper_percent=0.0, subdivisions=7, torso_mode="off", torso_width_mm=459.0, torso_depth_mm=238.68, torso_height_mm=134.2):
+def head(ear_distances, export_path, radius_scale=1.01, width_scale=1.39, height_scale=1.5, taper_percent=DEFAULT_HEAD_TAPER_PERCENT, subdivisions=7, torso_mode="off", torso_width_mm=459.0, torso_depth_mm=238.68, torso_height_mm=134.2):
     radii = {side: abs(distance) for side, distance in ear_distances.items()}
     if not radii:
         raise ValueError("At least one ear mesh is required")
