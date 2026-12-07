@@ -123,6 +123,8 @@ public partial class MainWindow
         var pointerStart = default(global::Windows.Foundation.Point);
         var lasso = new List<global::Windows.Foundation.Point>();
         var lassoMode = LassoMode.Replace;
+        var touchContacts = new Dictionary<uint, global::Windows.Foundation.Point>();
+        var touchNavigating = false;
         MeshGeometryModel3D? meshVisualLocal = null;
         MeshGeometryModel3D? selectionVisual = null;
         MeshGeometryModel3D? planeVisual = null;
@@ -140,9 +142,9 @@ public partial class MainWindow
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var viewerGrid = new Grid();
-        var viewport = new Viewport3DX
+        var viewport = new EarEditorViewport
         {
-            IsRotationEnabled = true, IsPanEnabled = true, IsMoveEnabled = false, IsZoomEnabled = true,
+            IsRotationEnabled = true, IsPanEnabled = true, IsMoveEnabled = false, IsZoomEnabled = true, ManipulationMode = ManipulationModes.None,
             UseDefaultGestures = true, InputController = new MeshInputController(), EnableMouseButtonHitTest = true,
             ShowCoordinateSystem = false, ShowViewCube = false, ModelUpDirection = Vector3.UnitZ,
             BackgroundColor = ColorHelper.FromArgb(255, 237, 243, 242), EffectsManager = new DefaultEffectsManager()
@@ -184,6 +186,22 @@ public partial class MainWindow
             var gestureLabel = new TextBlock { Text = gestureAction, FontSize = 12 }; var gestureKeys = new TextBlock { Text = gestureInput, FontSize = 12, Foreground = mutedTextBrush };
             Grid.SetRow(gestureLabel, gestureRow); Grid.SetRow(gestureKeys, gestureRow); Grid.SetColumn(gestureKeys, 1); gestures.Children.Add(gestureLabel); gestures.Children.Add(gestureKeys);
         }
+        var touchTool = new ComboBox
+        {
+            ItemsSource = new[] { "Navigate", "Select", "Add", "Remove" },
+            SelectedIndex = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(touchTool, "Touch");
+        ToolTipService.SetToolTip(touchTool, "One finger rotates or selects faces. Two fingers pan or pinch to zoom.");
+        var touchControl = new StackPanel
+        {
+            Spacing = 4,
+            Visibility = new global::Windows.Devices.Input.TouchCapabilities().TouchPresent > 0 ? Visibility.Visible : Visibility.Collapsed
+        };
+        touchControl.Children.Add(new TextBlock { Text = "Touch" });
+        touchControl.Children.Add(touchTool);
+        selectionPanel.Children.Add(touchControl);
         var throughToggle = new CheckBox { Content = "Select through mesh" };
         selectionPanel.Children.Add(throughToggle);
         var selectionStatus = new TextBlock { Text = "0 faces selected", FontFamily = new FontFamily("Consolas"), FontSize = 12 };
@@ -293,7 +311,7 @@ public partial class MainWindow
         void UpdateControls()
         {
             var planeMode = planePanel.Visibility == Visibility.Visible;
-            toolTabs.IsEnabled = !isBusy;
+            toolTabs.IsEnabled = touchTool.IsEnabled = !isBusy;
             selectionPanel.Visibility = planeMode ? Visibility.Collapsed : Visibility.Visible;
             planePanel.Visibility = planeMode ? Visibility.Visible : Visibility.Collapsed;
             sizePanel.Visibility = planeMode && !fitPlane ? Visibility.Visible : Visibility.Collapsed;
@@ -517,37 +535,140 @@ public partial class MainWindow
             accelerator.Invoked += async (_, args) => { args.Handled = true; await LoadHistoryAsync(currentIndex + delta); };
             windowRoot.KeyboardAccelerators.Add(accelerator);
         }
+        void ClearLasso()
+        {
+            activePointer = uint.MaxValue;
+            lasso.Clear();
+            lassoCanvas.Children.Clear();
+        }
+
+        void BeginLasso(PointerPoint point, LassoMode mode)
+        {
+            ClearLasso();
+            activePointer = point.PointerId;
+            pointerStart = point.Position;
+            lassoMode = mode;
+            lasso.Add(pointerStart);
+        }
+
+        void ExtendLasso(global::Windows.Foundation.Point point)
+        {
+            if (PointDistance(point, lasso[^1]) < 3) return;
+            lasso.Add(point);
+            var positions = new PointCollection();
+            foreach (var item in lasso) positions.Add(item);
+            lassoCanvas.Children.Clear();
+            lassoCanvas.Children.Add(new Polyline { Stroke = new SolidColorBrush(ColorHelper.FromArgb(235, 25, 115, 125)), StrokeThickness = 2, Points = positions });
+        }
+
+        static double PointDistance(global::Windows.Foundation.Point first, global::Windows.Foundation.Point second) =>
+            Math.Abs(first.X - second.X) + Math.Abs(first.Y - second.Y);
+
+        void EndLasso(PointerPoint point, bool directTouch)
+        {
+            var wasTap = PointDistance(point.Position, pointerStart) < 7 &&
+                (!directTouch || lasso.All(sample => PointDistance(sample, pointerStart) < 7));
+            if (!isBusy && planePanel.Visibility != Visibility.Visible)
+            {
+                if (wasTap) SelectNearestFace(point.Position);
+                else SelectLasso(lasso, lassoMode);
+            }
+            ClearLasso();
+        }
+
+        void MoveTouch(PointerPoint point)
+        {
+            if (!touchContacts.TryGetValue(point.PointerId, out var previous)) return;
+            touchContacts[point.PointerId] = point.Position;
+            if (isBusy || touchContacts.Count > 2) return;
+            if (point.PointerId == activePointer) { ExtendLasso(point.Position); return; }
+            if (viewport.Camera is not PerspectiveCamera camera) return;
+            var pose = new NavigationPose(camera.Position, camera.LookDirection, camera.UpDirection, (float)camera.FieldOfView);
+            var dx = (float)(point.Position.X - previous.X);
+            var dy = (float)(point.Position.Y - previous.Y);
+            if (touchContacts.Count == 2)
+            {
+                var other = touchContacts.First(contact => contact.Key != point.PointerId).Value;
+                var before = Vector2.Distance(new((float)previous.X, (float)previous.Y), new((float)other.X, (float)other.Y));
+                var after = Vector2.Distance(new((float)point.Position.X, (float)point.Position.Y), new((float)other.X, (float)other.Y));
+                pose = CameraNavigation.Pan(pose, dx / 2, dy / 2, (float)viewport.ActualHeight);
+                if (before >= 4 && after >= 4) pose = CameraNavigation.Zoom(pose, after / before);
+            }
+            else if (!touchNavigating && (touchTool.SelectedIndex == 0 || planePanel.Visibility == Visibility.Visible))
+            {
+                pose = CameraNavigation.Orbit(pose, dx, dy);
+            }
+            camera.Position = pose.Position;
+            camera.LookDirection = pose.LookDirection;
+            camera.UpDirection = pose.UpDirection;
+        }
+
+        touchTool.SelectionChanged += (_, _) =>
+        {
+            if (touchContacts.Count == 0) return;
+            if (touchContacts.ContainsKey(activePointer)) ClearLasso();
+            touchNavigating = true;
+        };
         viewport.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, e) =>
         {
-            if (planePanel.Visibility == Visibility.Visible || isBusy) return;
+            if (isBusy) return;
             var point = e.GetCurrentPoint(viewport);
-            if (!point.Properties.IsLeftButtonPressed || !e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu)) return;
-            lassoMode = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) ? LassoMode.Subtract : e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) ? LassoMode.Add : LassoMode.Replace;
-            activePointer = point.PointerId; pointerStart = point.Position; lasso.Clear(); lasso.Add(pointerStart); lassoCanvas.Children.Clear();
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch)
+            {
+                touchControl.Visibility = Visibility.Visible;
+                if (!point.IsInContact || !viewport.CapturePointer(e.Pointer)) return;
+                touchContacts[point.PointerId] = point.Position;
+                if (touchContacts.Count > 1)
+                {
+                    if (touchContacts.ContainsKey(activePointer)) ClearLasso();
+                    touchNavigating = true;
+                }
+                else if (activePointer == uint.MaxValue && planePanel.Visibility != Visibility.Visible && touchTool.SelectedIndex > 0)
+                {
+                    BeginLasso(point, touchTool.SelectedIndex switch { 2 => LassoMode.Add, 3 => LassoMode.Subtract, _ => LassoMode.Replace });
+                }
+                return;
+            }
+            if (planePanel.Visibility == Visibility.Visible || !point.Properties.IsLeftButtonPressed ||
+                !e.KeyModifiers.HasFlag(VirtualKeyModifiers.Menu) || touchContacts.ContainsKey(activePointer)) return;
+            BeginLasso(point, e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) ? LassoMode.Subtract :
+                e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift) ? LassoMode.Add : LassoMode.Replace);
             viewport.CapturePointer(e.Pointer); viewport.Focus(FocusState.Programmatic); e.Handled = true;
         }), true);
         viewport.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler((_, e) =>
         {
-            if (activePointer == uint.MaxValue || e.GetCurrentPoint(viewport).PointerId != activePointer) return;
-            var point = e.GetCurrentPoint(viewport).Position;
-            if (lasso.Count == 0 || Math.Abs(point.X - lasso[^1].X) + Math.Abs(point.Y - lasso[^1].Y) >= 3) lasso.Add(point);
-            if (lasso.Count > 1)
-            {
-                lassoCanvas.Children.Clear(); var points = new PointCollection(); foreach (var item in lasso) points.Add(item); var line = new Polyline { Stroke = new SolidColorBrush(ColorHelper.FromArgb(235, 25, 115, 125)), StrokeThickness = 2, Points = points };
-                lassoCanvas.Children.Add(line);
-            }
+            var point = e.GetCurrentPoint(viewport);
+            if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) { MoveTouch(point); return; }
+            if (point.PointerId != activePointer) return;
+            ExtendLasso(point.Position);
             e.Handled = true;
         }), true);
         viewport.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, e) =>
         {
-            if (activePointer == uint.MaxValue || e.GetCurrentPoint(viewport).PointerId != activePointer) return;
-            var end = e.GetCurrentPoint(viewport).Position; var wasClick = Math.Abs(end.X - pointerStart.X) + Math.Abs(end.Y - pointerStart.Y) < 7;
-            activePointer = uint.MaxValue; viewport.ReleasePointerCapture(e.Pointer); lassoCanvas.Children.Clear();
-            if (wasClick) SelectNearestFace(end);
-            else SelectLasso(lasso, lassoMode);
+            var point = e.GetCurrentPoint(viewport);
+            var directTouch = e.Pointer.PointerDeviceType == PointerDeviceType.Touch;
+            if (directTouch && !touchContacts.Remove(point.PointerId)) return;
+            if (point.PointerId == activePointer) EndLasso(point, directTouch);
+            else if (!directTouch) return;
+            if (touchContacts.Count == 0) touchNavigating = false;
+            viewport.ReleasePointerCapture(e.Pointer);
             e.Handled = true;
         }), true);
-        var navigation = new SharedNavigation(viewport, () => { activePointer = uint.MaxValue; lasso.Clear(); lassoCanvas.Children.Clear(); viewport.ReleasePointerCaptures(); });
+        void CancelPointer(object sender, PointerRoutedEventArgs e)
+        {
+            if (e.Pointer.PointerId == activePointer) ClearLasso();
+            touchContacts.Remove(e.Pointer.PointerId);
+            if (touchContacts.Count == 0) touchNavigating = false;
+        }
+        viewport.PointerCanceled += CancelPointer;
+        viewport.PointerCaptureLost += CancelPointer;
+        var navigation = new SharedNavigation(viewport, () =>
+        {
+            if (activePointer == uint.MaxValue) return;
+            ClearLasso();
+            if (touchContacts.Count == 0) viewport.ReleasePointerCaptures();
+            else touchNavigating = true;
+        });
         editorWindow.Closed += (_, _) => navigation.Dispose();
         resetButton.Visibility = Visibility.Visible;
         undoButton.IsEnabled = false; redoButton.IsEnabled = false;
@@ -719,5 +840,26 @@ public partial class MainWindow
             if ((a.Y > point.Y) != (b.Y > point.Y) && point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
         }
         return inside;
+    }
+}
+
+sealed class EarEditorViewport : Viewport3DX
+{
+    protected override void OnPointerPressed(PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) e.Handled = true;
+        else base.OnPointerPressed(e);
+    }
+
+    protected override void OnPointerMoved(PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) e.Handled = true;
+        else base.OnPointerMoved(e);
+    }
+
+    protected override void OnPointerReleased(PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) e.Handled = true;
+        else base.OnPointerReleased(e);
     }
 }
