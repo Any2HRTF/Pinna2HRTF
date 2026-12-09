@@ -22,13 +22,13 @@ enum ProjectDuplicator {
     }
 
     static func duplicate(_ original: ProjectRecord, name: String, parentFolder: String,
-                          projectRoots: [String]) throws -> ProjectRecord {
+                          projectRoots: [String], resetFrom: Stage? = nil, configData: Data? = nil) throws -> ProjectRecord {
         let destination = try destination(name: name, parentFolder: parentFolder)
         let manual = original.settings.manualPPMFitting
         let inputs = [original.leftEar, original.rightEar, original.scanPreparation.scanPath,
                       manual.leftMeshPath, manual.rightMeshPath, manual.leftParametersPath,
                       manual.rightParametersPath, manual.leftBlendPath, manual.rightBlendPath]
-        let command: [String: Any] = [
+        var command: [String: Any] = [
             "source": original.saveLocation,
             "parent": destination.deletingLastPathComponent().path,
             "name": destination.lastPathComponent,
@@ -36,6 +36,10 @@ enum ProjectDuplicator {
             "empty_project": inputs.allSatisfy { ($0 ?? "").isEmpty },
             "mac_record": try JSONSerialization.jsonObject(with: JSONEncoder().encode(original))
         ]
+        if let resetFrom, let configData {
+            command["reset_from"] = resetFrom.rawValue
+            command["config"] = try JSONSerialization.jsonObject(with: configData)
+        }
         struct Reply: Decodable { let project: ProjectRecord }
         let response = try ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", "duplicate"],
             input: JSONSerialization.data(withJSONObject: command), timeout: 600, operation: "Project duplication")

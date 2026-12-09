@@ -133,6 +133,11 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
             original_data = data
             data = relocate(data, roots, destination)
             if path.suffix != ".json" and isinstance(data, dict):
+                if command.get("reset_from") and relative == "Project Settings.yaml":
+                    settings = data.get("postprocessing") or {}
+                    folder = settings.get("output_sofa_dir")
+                    if folder and Path(folder).is_absolute() and not Path(folder).is_relative_to(destination):
+                        settings["output_sofa_dir"] = None
                 if not isinstance(data.get("preprocessing"), dict):
                     data["preprocessing"] = {}
                 data["preprocessing"]["title"] = name
@@ -154,6 +159,16 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
                 entry.update(stamp(duplicated), Sha256=sha256(duplicated))
             data["Pending"] = None
             manifest.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        if reset_from := command.get("reset_from"):
+            from .Outputs import execute as output_operation, sofa_folder
+            config = relocate(command["config"], roots, staging)
+            folder = sofa_folder(config)
+            result = output_operation({
+                "action": "reset", "root": str(staging), "config": config, "resetting": True,
+                "stage": reset_from, "output_folder": str(folder) if Path(folder).is_relative_to(staging) else "",
+            })
+            if result["errors"]:
+                raise RuntimeError("Could not reset the project copy: " + "; ".join(result["messages"]))
         revision = settings_revision(staging / "Project Settings.yaml")
         if "mac_record" in command:
             record = relocate(command["mac_record"], roots, destination)
@@ -572,6 +587,7 @@ ACTIONS = {
     "defaults": lambda command: {"config": default_settings()},
     "rules": lambda command: importlib.import_module(".SettingsRules", __package__).rules(),
     "check": check_settings,
+    "setting-reset": delegated("SettingsRules", "setting_reset"),
     "head-preview": delegated(".Geometry", "head_preview"),
     "acoustic-torso-status": delegated(".AcousticTorso", "grid_status"),
     "save-defaults": save_project_defaults,

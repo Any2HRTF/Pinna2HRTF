@@ -197,13 +197,14 @@ final class ProjectLibrary: ObservableObject {
         return ProjectDuplicationRequest(project: project, suggestedName: name, parentFolder: parent.path)
     }
 
-    func duplicate(_ request: ProjectDuplicationRequest, name: String, parentFolder: String) async throws -> ProjectRecord {
+    func duplicate(_ request: ProjectDuplicationRequest, name: String, parentFolder: String,
+                   resetFrom: Stage? = nil, configData: Data? = nil) async throws -> ProjectRecord {
         guard !registryStore.savingBlocked else {
             throw ProjectValidation.Failure(message: "Restore the project list before adding a duplicate.")
         }
         let roots = projects.map(\.saveLocation)
         let duplicate = try await Task.detached(priority: .userInitiated) {
-            try ProjectDuplicator.duplicate(request.project, name: name, parentFolder: parentFolder, projectRoots: roots)
+            try ProjectDuplicator.duplicate(request.project, name: name, parentFolder: parentFolder, projectRoots: roots, resetFrom: resetFrom, configData: configData)
         }.value
         add(duplicate)
         return duplicate

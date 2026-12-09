@@ -296,7 +296,7 @@ public partial class MainWindow
         if (ProjectBusy(project.Id)) { LoadSelectedProject(); return; }
         var before = displayedGeometry;
         if (field != "reset" && before != null && text == GeometryDisplay(before.Distance)) return;
-        if (!resetPromptsPending.Add(project.Id)) { LoadSelectedProject(); return; }
+        if (resetPromptsPending.Contains(project.Id)) { LoadSelectedProject(); return; }
         string? desired = null;
         try
         {
@@ -313,21 +313,12 @@ public partial class MainWindow
                 if (selectedProject != project) return;
             }
             LoadSelectedProject();
-            await ReconcileOutputsAsync(project, true);
-            if (selectedProject != project) return;
-            if (Directory.Exists(project.SaveLocation) && HasOutputsFrom(Stage.Preprocessing, project))
-            {
-                var dialog = new ContentDialog { Title = "Reset pipeline outputs?", Content = "Changing geometry resets Preprocessing and all following outputs. The ear distance will be applied to both ears, preserving their difference.", PrimaryButtonText = "Reset and apply", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
-                if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || selectedProject != project) return;
-                if (!await ResetProjectOutputsAsync(project, Stage.Preprocessing) || selectedProject != project) return;
-            }
-            project.Settings.Preprocessing.EarDistance = desired;
-            Persist();
-            RefreshPipelineStatus();
-            RequestHeadPreview(true);
+            if (await ChangeProjectSettingAsync(project, "mesh2hrtf.ear_distance", desired ?? "",
+                target => target.Settings.Preprocessing.EarDistance = desired))
+                RequestHeadPreview(true);
         }
         catch (Exception error) { geometryDescription.Text = error.Message; AppendLog("Geometry: " + error.Message, project.Id); }
-        finally { geometryEditing = false; resetPromptsPending.Remove(project.Id); LoadSelectedProject(); }
+        finally { geometryEditing = false; LoadSelectedProject(); }
     }
 
     ProcessStartInfo CliProcess(params string[] arguments)

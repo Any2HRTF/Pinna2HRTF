@@ -67,7 +67,7 @@ FIELDS = (
     {"id": "acoustic_torso.max_angular_gap_deg", "config": "acoustic_torso.max_angular_gap_deg", "kind": "decimal", "exclusive_minimum": 0, "exclusive_maximum": 90,
      "message": "Use an angular gap greater than 0 and less than 90 degrees.", "stages": SIMULATION_STAGES},
     {"id": "acoustic_torso.delay_model", "config": "acoustic_torso.delay_model", "kind": "text", "choices": ('algazi', 'reijniers'),
-     "message": "Choose a supported acoustic torso option.", "stages": ("postprocessing",)},
+     "message": "Choose a supported acoustic torso option.", "stages": SIMULATION_STAGES},
     {"id": "acoustic_torso.apply_shadow", "config": "acoustic_torso.apply_shadow", "kind": "text", "choices": ("true", "false"),
      "message": "Choose on or off.", "stages": ("postprocessing",)},
     {"id": "acoustic_torso.normalize_reflection_mix", "config": "acoustic_torso.normalize_reflection_mix", "kind": "text", "choices": ("true", "false"),
@@ -251,3 +251,50 @@ def check(config: dict, stage: str | None = None, *, app_frequencies: bool = Fal
     if stage is not None and stage not in STAGES:
         raise ValueError("Unknown stage: " + stage)
     return issues(form_values(config), stage, app_frequencies=app_frequencies)
+
+
+def setting_reset_stage(field: str, old_mode: str, new_mode: str) -> str | None:
+    if field == "preprocessing.torso_mode":
+        return "postprocessing" if (old_mode, new_mode) == ("acoustic", "off") else "preprocessing"
+    if field.startswith("acoustic_torso."):
+        if new_mode != "acoustic":
+            return None
+        return "preprocessing" if field in {"acoustic_torso.delay_model", "acoustic_torso.max_angular_gap_deg"} else "postprocessing"
+    if field.startswith("preprocessing.torso_") and new_mode != "geometric":
+        return None
+    if field.startswith("scan_preparation.") or field in {"paths.left_ear", "paths.right_ear"}:
+        return "scan-preparation"
+    if field.startswith("inference.") or field == "ui.ear_model_method":
+        return "inference"
+    if (field.startswith("preprocessing.") and field != "preprocessing.title") or field == "paths.evaluation_grid":
+        return "preprocessing"
+    if field.startswith("postprocessing."):
+        return "postprocessing"
+    return None
+
+
+def setting_reset(command: dict) -> dict:
+    if "setting" in command:
+        field = command["setting"]
+        config = next((rule["config"] for rule in (*FIELDS, *SWITCHES) if rule["id"] == field), field)
+        config = {
+            "torso.mode": "preprocessing.torso_mode",
+            "ear_model.method": "ui.ear_model_method",
+            "project.use_bezierppm": "inference.enabled",
+            "project.left_ear": "paths.left_ear",
+            "project.right_ear": "paths.right_ear",
+            "postprocessing.output_folder": "postprocessing.output_sofa_dir",
+        }.get(field, config)
+        return {"stage": setting_reset_stage(config, command.get("old_mode", "off"), command.get("new_mode", "off"))}
+    before, after = command["before"], command["after"]
+    old_mode = (before.get("preprocessing") or {}).get("torso_mode", "off")
+    new_mode = (after.get("preprocessing") or {}).get("torso_mode", "off")
+    affected = []
+    for section, values in after.items():
+        previous = before.get(section, {})
+        for key, value in values.items():
+            if previous.get(key) != value:
+                stage = setting_reset_stage(f"{section}.{key}", old_mode, new_mode)
+                if stage:
+                    affected.append(stage)
+    return {"stage": min(affected, key=STAGES.index) if affected else None}

@@ -22,7 +22,10 @@ final class AppStore: ObservableObject {
     @Published var ppmFittingRequest: PPMFittingRequest?
     @Published var ppmFittingError: String?
     @Published var editorRevealRequest = UUID()
-    @Published var projectDuplicationRequest: ProjectDuplicationRequest?
+    @Published var projectDuplicationRequest: ProjectDuplicationRequest? {
+        didSet { if projectDuplicationRequest == nil { duplicateSettingChange = nil } }
+    }
+    private var duplicateSettingChange: (stage: Stage, apply: (inout ProjectRecord) -> Void, completion: (() -> Void)?)?
 
     @Published var earDistanceFocusRequest: UUID?
     @Published private(set) var isShowingProjectAlert = false
@@ -151,13 +154,91 @@ final class AppStore: ObservableObject {
         library.persist()
     }
 
-    func updateSelectedProject(_ update: (inout ProjectRecord) -> Void) {
-        guard let index = library.selectedProjectIndex, !selectedProjectIsRunning else { return }
-        var project = library.projects[index]
-        update(&project)
-        guard project != library.projects[index] else { return }
-        library.projects[index] = project
-        library.persist()
+    func updateSelectedProject(completion: (() -> Void)? = nil, _ update: @escaping (inout ProjectRecord) -> Void) {
+        guard let original = library.selectedProject, !selectedProjectIsRunning else { return }
+        var proposed = original
+        update(&proposed)
+        guard proposed != original else { completion?(); return }
+        guard !original.saveLocation.isEmpty, FileManager.default.fileExists(atPath: original.saveLocation) else {
+            mutateProject(original.id, update)
+            completion?()
+            return
+        }
+        let before = PipelineConfigWriter.mapping(project: original, environment: environment)
+        let after = PipelineConfigWriter.mapping(project: proposed, environment: environment)
+        let relevant = ["paths", "scan_preparation", "inference", "ui", "preprocessing", "acoustic_torso", "postprocessing"]
+        if relevant.allSatisfy({ (before[$0] as? NSDictionary) == (after[$0] as? NSDictionary) }) {
+            mutateProject(original.id, update)
+            completion?()
+            return
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: ["before": before, "after": after]) else { return }
+        runner.beginOutputOperation(original.id)
+        Task { @MainActor in
+            var applied = false
+            defer {
+                runner.endOutputOperation(original.id)
+                if applied { completion?() }
+            }
+            do {
+                struct Impact: Decodable { let stage: Stage? }
+                let impact = try await Task.detached {
+                    let result = try ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", "setting-reset"], input: data, operation: "Check setting change")
+                    return try JSONDecoder().decode(Impact.self, from: result)
+                }.value
+                guard library.selectedProjectID == original.id else { return }
+                guard let stage = impact.stage, let index = Stage.allCases.firstIndex(of: stage) else {
+                    mutateProject(original.id, update)
+                    applied = true
+                    return
+                }
+                let boundary = GeneratedOutputManifest.OutputStage.allCases[index]
+                let outputs = try runner.outputsFor(original, resettingOutputs: true)
+                let hasOutputs = try await Task.detached { try outputs.hasOutputs(from: boundary) }.value
+                guard library.selectedProjectID == original.id else { return }
+                if !hasOutputs {
+                    mutateProject(original.id, update)
+                    applied = true
+                    return
+                }
+                let step = WorkflowStep.allCases.first { $0.stage == stage }?.title ?? stage.title
+                let alert = NSAlert()
+                alert.messageText = "Reset workflow outputs?"
+                alert.informativeText = stage == .postprocessing ? "Changing this setting resets outputs from \(step)."
+                    : "Changing this setting resets outputs from \(step) and all following steps."
+                alert.alertStyle = .warning
+                let reset = alert.addButton(withTitle: "Reset Outputs")
+                reset.hasDestructiveAction = true
+                reset.keyEquivalent = ""
+                alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+                alert.addButton(withTitle: "Duplicate Project…")
+                let choice = await withCheckedContinuation { continuation in
+                    presentProjectAlert(alert) { continuation.resume(returning: $0) }
+                }
+                guard library.selectedProjectID == original.id else { return }
+                if choice == .alertThirdButtonReturn {
+                    duplicateSettingChange = (stage, update, completion)
+                    projectDuplicationRequest = library.duplicateSuggestion(for: original)
+                    return
+                }
+                guard choice == .alertFirstButtonReturn else { return }
+                let result = await Task.detached { outputs.reset(from: boundary) }.value
+                activity.append(result.summary, for: original.id)
+                mutateProject(original.id) { project in
+                    project.reconcileAfterOutputReset()
+                    if result.success { update(&project) }
+                }
+                if result.success {
+                    applied = true
+                    let stages = Stage.allCases.dropFirst(boundary.order)
+                    setStageOutcomes(Array(stages), for: original.id, to: .ready)
+                }
+                if let mesh = viewer.selectedMesh, !FileManager.default.fileExists(atPath: mesh.path) { viewer.resetViewer() }
+                refreshArtifacts()
+            } catch {
+                activity.append("Could not change the setting: \(error.localizedDescription)", for: original.id)
+            }
+        }
     }
 
     func environmentPreferencesDidChange() {
@@ -185,10 +266,14 @@ final class AppStore: ObservableObject {
         let stem = inferenceResourceURL.appendingPathComponent("Local \(name)").path
         let custom = name == Self.customModelName ? AppPreferences.developerModel : nil
         guard let projectID = library.selectedProjectID, name != Self.customModelName || custom != nil else { return }
-        updateSelectedProject { $0.settings.inference.modelConfig = custom?.config ?? stem + ".yaml" }
         Task { @MainActor in
             let checkpoint = await Task.detached { custom?.checkpoint ?? ProjectConfigDocument.bundledModels([(stem + ".yaml", stem + ".pth")])[0].checkpoint }.value
-            if library.selectedProjectID == projectID { updateSelectedProject { $0.settings.inference.modelCheckpoint = checkpoint } }
+            if library.selectedProjectID == projectID {
+                updateSelectedProject {
+                    $0.settings.inference.modelConfig = custom?.config ?? stem + ".yaml"
+                    $0.settings.inference.modelCheckpoint = checkpoint
+                }
+            }
         }
     }
 
@@ -230,8 +315,26 @@ final class AppStore: ObservableObject {
     }
 
     func duplicateProject(_ request: ProjectDuplicationRequest, name: String, parentFolder: String) async throws {
-        let duplicate = try await library.duplicate(request, name: name, parentFolder: parentFolder)
+        let change = duplicateSettingChange
+        let configData = try change.map { _ in
+            try JSONSerialization.data(withJSONObject: PipelineConfigWriter.mapping(project: request.project, environment: environment))
+        }
+        guard !runner.isBusy(request.project.id) else { throw ProjectValidation.Failure(message: "Wait for the project to finish its current operation.") }
+        runner.beginOutputOperation(request.project.id)
+        defer { runner.endOutputOperation(request.project.id) }
+        let duplicate = try await library.duplicate(request, name: name, parentFolder: parentFolder, resetFrom: change?.stage, configData: configData)
         runner.failedStagesByProject[duplicate.id] = []
+        if let change {
+            mutateProject(duplicate.id) { project in
+                project.reconcileAfterOutputReset()
+                if let folder = project.settings.postprocessing.outputFolder, folder.hasPrefix("/"),
+                   !folder.hasPrefix(project.saveLocation + "/") {
+                    project.settings.postprocessing.outputFolder = nil
+                }
+                change.apply(&project)
+            }
+            change.completion?()
+        }
     }
 
     func importProject() {
@@ -425,8 +528,8 @@ final class AppStore: ObservableObject {
             prepareLeft: project.scanPreparation.prepareLeft, prepareRight: project.scanPreparation.prepareRight)
     }
 
-    func setHeadScan(_ path: String) {
-        updateSelectedProject { project in
+    func setHeadScan(_ path: String, align: Bool = false) {
+        updateSelectedProject(completion: align ? { self.beginScanAlignment() } : nil) { project in
             guard project.scanPreparation.scanPath != path else { return }
             project.scanPreparation.scanPath = path
             project.scanPreparation.originalScanPath = nil
@@ -443,8 +546,7 @@ final class AppStore: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.prompt = "Choose"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        setHeadScan(url.path)
-        beginScanAlignment()
+        setHeadScan(url.path, align: true)
     }
 
     private static func samePath(_ lhs: String, _ rhs: String) -> Bool {

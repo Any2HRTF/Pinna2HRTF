@@ -101,22 +101,7 @@ public partial class MainWindow
             if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id)) return;
             var enabled = workflowSource.SelectedIndex == 0;
             if (enabled == p.Settings.ScanPreparation.Enabled) return;
-            if (!resetPromptsPending.Add(p.Id)) { LoadSelectedProject(); return; }
-            try
-            {
-                try { await ReconcileOutputsAsync(p, true); }
-                catch { LoadSelectedProject(); AppendLog("Could not inspect output ownership; input source was not changed.", p.Id); return; }
-                if (selectedProject != p || shutdownCleanupDone || (workflowSource.SelectedIndex == 0) != enabled) return;
-                if (HasOutputsFrom(Stage.ScanPreparation, p))
-                {
-                    LoadSelectedProject();
-                    var dialog = new ContentDialog { Title = "Reset workflow outputs?", Content = "Changing the input source resets generated outputs. Input meshes and project settings are kept.", PrimaryButtonText = "Reset and switch", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
-                    if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary || selectedProject != p || !await ResetProjectOutputsAsync(p, Stage.ScanPreparation) || selectedProject != p) return;
-                }
-                p.Settings.ScanPreparation.Enabled = enabled;
-                Persist(); LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus();
-            }
-            finally { resetPromptsPending.Remove(p.Id); }
+            await ChangeProjectSettingAsync(p, "scan.enabled", enabled.ToString(), target => target.Settings.ScanPreparation.Enabled = enabled);
         };
         var prepare = preparation; prepare.Children.Add(workflowPreparation);
         workflowPreparation.Children.Add(WorkflowGroupHeading("Head scan"));
@@ -130,16 +115,10 @@ public partial class MainWindow
             box.Content = side;
             box.MinWidth = 0;
             AutomationProperties.SetName(box, $"Prepare {side.ToLowerInvariant()} ear");
-            box.Click += (_, _) =>
+            box.Click += async (_, _) =>
             {
                 if (loading || updatingWorkflow || selectedProject is not { } project || ProjectBusy(project.Id)) return;
-                if (side == "Left") project.Settings.ScanPreparation.PrepareLeft = box.IsChecked == true;
-                else project.Settings.ScanPreparation.PrepareRight = box.IsChecked == true;
-                InvalidateManualPositions(project);
-                Persist();
-                LoadSelectedProject();
-                RefreshArtifacts();
-                RefreshPipelineStatus();
+                await HandleSettingChangeAsync(side == "Left" ? "scan.prepare_left" : "scan.prepare_right");
             };
             ears.Children.Add(box);
         }
@@ -173,13 +152,12 @@ public partial class MainWindow
         workflowMethod.ItemsSource = EarModelChoices.Select(choice => choice.Title).ToArray();
         AutomationProperties.SetName(workflowMethod, "Parametric ear model");
         AddSetting(model, "Parametric ear model", "ear_model.enabled", workflowMethod);
-        void SelectWorkflowEarModel(string method)
+        workflowMethod.SelectionChanged += async (_, _) =>
         {
-            if (updatingWorkflow || loading || selectedProject is not { } p || ProjectBusy(p.Id)) return;
-            p.Settings.SelectEarModel(method);
-            InvalidateManualPositions(p); Persist(); LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus();
-        }
-        workflowMethod.SelectionChanged += (_, _) => { if (workflowMethod.SelectedIndex >= 0) SelectWorkflowEarModel(EarModelChoices[workflowMethod.SelectedIndex].Value); };
+            if (updatingWorkflow || loading || selectedProject is not { } p || workflowMethod.SelectedIndex < 0) return;
+            var method = EarModelChoices[workflowMethod.SelectedIndex].Value;
+            if (method != CurrentEarModel(p)) await ChangeProjectSettingAsync(p, "ear_model.method", method, target => target.Settings.SelectEarModel(method));
+        };
         workflowInference.Children.Add(AddSettingPanel("Model", "inference.model", modelPicker));
         model.Children.Add(workflowInference); model.Children.Add(workflowManual);
         foreach (var side in new[] { "left", "right" }) {

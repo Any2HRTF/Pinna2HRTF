@@ -93,21 +93,26 @@ public partial class MainWindow
 
     async Task DuplicateProjectV2Async()
     {
-        var original = selectedProject;
-        if (original == null || runs.ContainsKey(original.Id) || outputOperations.Contains(original.Id)) return;
+        if (selectedProject is { } original) await DuplicateProjectWithSettingsAsync(original);
+    }
+
+    async Task<ProjectRecord?> DuplicateProjectWithSettingsAsync(ProjectRecord original, Stage? resetFrom = null)
+    {
+        if (runs.ContainsKey(original.Id) || outputOperations.Contains(original.Id)) return null;
         var name = new TextBox { Header = "Project name", Text = original.Name + " Copy" };
         var folder = new TextBox { Header = "Parent folder", Text = Path.GetDirectoryName(original.SaveLocation) ?? original.SaveLocation };
         var browse = new Button { Content = "Choose folder…" }; browse.Click += async (_, _) => { var result = await PickFolderAsync(folder.Text); if (result != null) folder.Text = result; };
         var panel = new StackPanel { Spacing = 10 }; panel.Children.Add(name); panel.Children.Add(folder); panel.Children.Add(browse);
         var dialog = new ContentDialog { Title = "Duplicate project", Content = panel, PrimaryButtonText = "Duplicate", CloseButtonText = "Cancel", XamlRoot = Root.XamlRoot };
-        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-        if (!projects.Contains(original) || ProjectBusy(original.Id)) return;
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return null;
+        if (!projects.Contains(original) || ProjectBusy(original.Id)) return null;
         using var reservation = projectOperations.TryReserve(original.Id);
-        if (reservation == null) return;
+        if (reservation == null) return null;
         outputOperations.Add(original.Id);
         try
         {
-            var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original });
+            var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original, reset_from = resetFrom?.Value,
+                config = ProjectDocument.Build(original, environment), project_roots = projects.Select(item => item.SaveLocation).ToArray() });
             var duplicate = JsonSerializer.Deserialize<ProjectRecord>(result.GetProperty("project").GetRawText(), jsonOptions) ?? throw new IOException("The project copy returned no data.");
             var currentFits = await RefreshStatusSnapshotAsync(original, true) is { } status ? new[] { "left", "right" }.Where(status.FitCurrent).ToArray() : Array.Empty<string>();
             await Task.Run(() => {
@@ -116,11 +121,19 @@ public partial class MainWindow
                     if (duplicate.Settings.ManualPPM.For(side) is { } fit)
                         fit.SourceIdentity = MeshIdentity(fit.Source);
             });
+            if (resetFrom != null)
+            {
+                var destination = duplicate.Settings.Postprocessing?.OutputFolder;
+                if (!string.IsNullOrWhiteSpace(destination) && Path.IsPathRooted(destination) && !ContainsPath(duplicate.SaveLocation, destination))
+                    duplicate.Settings.Postprocessing!.OutputFolder = "";
+                ReconcileEditorReferences(duplicate);
+            }
             RecordCreatedFolder(duplicate); duplicate.InputHandling = original.InputHandling;
             projects.Add(duplicate); selectedProject = duplicate; failedStages[duplicate.Id] = [];
             Persist(); LoadSelectedProject(); RefreshProjectList(); RefreshArtifacts(); RefreshPipelineStatus();
+            return duplicate;
         }
-        catch (Exception error) { AppendLog("Could not duplicate project: " + error.Message, original.Id); await ShowProjectRemovalErrorAsync(error.Message); }
+        catch (Exception error) { AppendLog("Could not duplicate project: " + error.Message, original.Id); await ShowProjectRemovalErrorAsync(error.Message); return null; }
         finally { outputOperations.Remove(original.Id); }
     }
 }

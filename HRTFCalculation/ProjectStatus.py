@@ -507,16 +507,16 @@ class ProjectStatus:
 
     def verify_sofa_exports(self):
         import numpy as np
-        from .AcousticTorso import corrected_hrtf_name, validate_grid
+        from .AcousticTorso import corrected_hrtf_name, restored_hrtf_name
         from .Postprocessing.postprocessing import hrir_export_name, native_hrir_rate
-        from .RunConfig import SOLVER_HRTF_ARCHIVE, solver_sofa_files
+        from .RunConfig import SOLVER_HRTF_ARCHIVE, solver_sofa_files, validate_preprocessing_inputs
 
         projects = [self.side_folder(side) for side in self.pipeline_sides]
         try:
             solver_files = list(solver_sofa_files(projects, pattern="HRTF_*.sofa"))
         except ValueError as error:
             return str(error)
-        grid = validate_grid(self.config) if self.config.preprocessing.torso_mode == "acoustic" else None
+        grid = validate_preprocessing_inputs(self.config)
         export_settings = self.config.postprocessing
         checked = set()
 
@@ -524,7 +524,10 @@ class ProjectStatus:
             archived = self.output / SOLVER_HRTF_ARCHIVE / name
             if not is_sofa_container(archived):
                 return f"Missing the full-grid solver HRTF archive: {name}"
-            hrtf_name = corrected_hrtf_name(self.config, name, grid) if grid is not None else name
+            hrtf_name = name
+            if grid is not None:
+                name_for_grid = corrected_hrtf_name if self.config.preprocessing.torso_mode == "acoustic" else restored_hrtf_name
+                hrtf_name = name_for_grid(self.config, name, grid)
             hrtf = self.output_folder / hrtf_name
             if not is_sofa_container(hrtf):
                 return f"Missing the final HRTF: {hrtf_name}"

@@ -1346,6 +1346,9 @@ public partial class MainWindow : Window
     string CurrentSettingValue(string id) => textSettings.TryGetValue(id, out var binding) ? binding.Control.Text
         : flagSettings.TryGetValue(id, out var flag) ? flag.IsOn.ToString() : id switch
     {
+        "project.left_ear" => leftEarBox.Text,
+        "project.right_ear" => rightEarBox.Text,
+        "scan.path" => scanPathBox.Text,
         "torso.mode" => SelectedTorsoMode,
         "ear.canal_closure" => SelectedCanalClosure,
         "attachment.cut_mode" => SelectedEarCut,
@@ -1357,6 +1360,9 @@ public partial class MainWindow : Window
     string StoredSettingValue(ProjectRecord project, string id) => textSettings.TryGetValue(id, out var binding) ? binding.Read(project) ?? ""
         : flagSettings.TryGetValue(id, out var flag) ? flag.Read(project).ToString() : id switch
     {
+        "project.left_ear" => project.LeftEar,
+        "project.right_ear" => project.RightEar,
+        "scan.path" => project.Settings.ScanPreparation.ScanPath,
         "torso.mode" => project.Settings.Preprocessing.TorsoMode,
         "ear.canal_closure" => project.Settings.Preprocessing.EarCanalCloserMode,
         "attachment.cut_mode" => project.Settings.Preprocessing.EarCutMode,
@@ -1418,76 +1424,109 @@ public partial class MainWindow : Window
 
     async Task HandleSettingChangeAsync(string id)
     {
-        if (loading || selectedProject == null) return;
-        if (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal)) RequestHeadPreview(true);
+        if (loading || selectedProject is not { } project) return;
         if (id == "mesh2hrtf.ear_distance") { await EditGeometryAsync("ear", earDistanceBox.Text); return; }
-        var project = selectedProject;
         var desired = CurrentSettingValue(id);
         if (SameSettingValue(id, desired, StoredSettingValue(project, id))) return;
-        if (ProjectBusy(project.Id) || resetPromptsPending.Contains(project.Id)) { LoadSelectedProject(); return; }
-        var resetStage = id == "torso.mode" && desired != "geometric" && StoredSettingValue(project, id) != "geometric"
-            ? Stage.Postprocessing : SettingResetStage(id);
-        if (resetStage == null)
+        await ChangeProjectSettingAsync(project, id, desired, target => ApplySettingToProject(target, id, desired));
+        if (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal)) RequestHeadPreview(true);
+    }
+
+    async Task<bool> ChangeProjectSettingAsync(ProjectRecord project, string id, string desired, Action<ProjectRecord> apply)
+    {
+        if (ProjectBusy(project.Id) || !resetPromptsPending.Add(project.Id))
         {
-            ApplySettingToProject(project, id, desired);
-            ProjectEdited(this, new RoutedEventArgs());
-            return;
+            if (selectedProject == project) LoadSelectedProject();
+            return false;
         }
-        resetPromptsPending.Add(project.Id);
         try
         {
-            try { await ReconcileOutputsAsync(project, true); }
-            catch { LoadSelectedProject(); AppendLog("Could not inspect output ownership; setting was not changed.", project.Id); return; }
-            if (selectedProject != project || shutdownCleanupDone || !SameSettingValue(id, CurrentSettingValue(id), desired) ||
-                SameSettingValue(id, desired, StoredSettingValue(project, id))) return;
-            if (!HasOutputsFrom(resetStage, project))
+            ProjectRecord? target = project;
+            if (Directory.Exists(project.SaveLocation) && !id.StartsWith("numcalc.", StringComparison.Ordinal))
             {
-                ApplySettingToProject(project, id, desired);
-                ProjectEdited(this, new RoutedEventArgs());
-                return;
+                var oldMode = project.Settings.Preprocessing.TorsoMode;
+                var impact = await RequestPythonAsync("project", new {
+                    action = "setting-reset", setting = id, old_mode = oldMode,
+                    new_mode = id == "torso.mode" ? desired : oldMode
+                });
+                var stage = Stage.GetValues().FirstOrDefault(candidate => candidate.Value == impact.GetProperty("stage").GetString());
+                if (selectedProject != project || shutdownCleanupDone) return false;
+                if (stage != null)
+                {
+                    await ReconcileOutputsAsync(project, true);
+                    if (selectedProject != project || shutdownCleanupDone) return false;
+                    if (HasOutputsFrom(stage, project))
+                    {
+                        LoadSelectedProject();
+                        var step = WorkflowTitles[StagePage(stage)];
+                        var dialog = new ContentDialog
+                        {
+                            Title = "Reset workflow outputs?",
+                            Content = stage == Stage.Postprocessing ? $"Changing this setting resets outputs from {step}."
+                                : $"Changing this setting resets outputs from {step} and all following steps.",
+                            PrimaryButtonText = "Reset outputs",
+                            SecondaryButtonText = "Duplicate project…",
+                            CloseButtonText = "Cancel",
+                            DefaultButton = ContentDialogButton.Close,
+                            XamlRoot = Root.XamlRoot
+                        };
+                        var choice = await ShowDialogAsync(dialog);
+                        if (selectedProject != project || shutdownCleanupDone) return false;
+                        if (choice == ContentDialogResult.Primary)
+                        {
+                            if (!await ResetProjectOutputsAsync(project, stage)) return false;
+                        }
+                        else if (choice == ContentDialogResult.Secondary)
+                            target = await DuplicateProjectWithSettingsAsync(project, stage);
+                        else return false;
+                    }
+                }
             }
-            LoadSelectedProject();
-            var dialog = new ContentDialog
-            {
-                Title = "Reset workflow outputs?",
-                Content = $"Changing this setting resets {resetStage.Title} and all following outputs. Input meshes and project settings will be kept.",
-                PrimaryButtonText = "Reset and apply",
-                CloseButtonText = "Cancel",
-                DefaultButton = ContentDialogButton.Close,
-                XamlRoot = Root.XamlRoot
-            };
-            if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-            if (selectedProject != project || !await ResetProjectOutputsAsync(project, resetStage) || selectedProject != project) return;
-            loading = true;
-            SetSettingControlValue(id, desired);
-            loading = false;
-            ApplySettingToProject(project, id, desired);
-            ProjectEdited(this, new RoutedEventArgs());
+            if (target == null || !projects.Contains(target) || ProjectBusy(target.Id)) return false;
+            apply(target);
+            InvalidateManualPositions(target);
+            Persist();
+            if (selectedProject == target) { LoadSelectedProject(); RefreshArtifacts(); }
+            RefreshProjectList();
+            RefreshPipelineStatus();
+            return true;
+        }
+        catch (Exception error)
+        {
+            if (selectedProject == project) LoadSelectedProject();
+            AppendLog("Could not change the setting: " + error.Message, project.Id);
+            return false;
         }
         finally { resetPromptsPending.Remove(project.Id); }
     }
 
     void ApplySettingToProject(ProjectRecord project, string id, string value)
     {
-        if (id != "inference.model" || string.IsNullOrWhiteSpace(value)) return;
-        var resources = Path.Combine(packageRoot, "HRTFCalculation", "Inference", "resources");
-        var config = Path.Combine(resources, value + ".yaml");
-        var checkpoint = Path.Combine(resources, value + ".pth");
-        if (File.Exists(config)) project.Settings.Inference.ModelConfig = config;
-        if (File.Exists(checkpoint)) project.Settings.Inference.ModelCheckpoint = checkpoint;
-    }
-
-    void SetSettingControlValue(string id, string value)
-    {
-        if (textSettings.TryGetValue(id, out var binding)) { binding.Control.Text = value; return; }
-        if (flagSettings.TryGetValue(id, out var flag)) { flag.IsOn = bool.TryParse(value, out var isOn) && isOn; UpdatePostprocessingControls(); return; }
-        if (id.StartsWith("acoustic_torso.", StringComparison.Ordinal)) { SetAcousticControl(id["acoustic_torso.".Length..], value); return; }
+        if (id.StartsWith("postprocessing.", StringComparison.Ordinal)) project.Settings.Postprocessing ??= new();
+        if (textSettings.TryGetValue(id, out var text)) { text.Write(project, value); return; }
+        if (flagSettings.TryGetValue(id, out var flag)) { flag.Write(project, bool.TryParse(value, out var on) && on); return; }
+        if (id.StartsWith("acoustic_torso.", StringComparison.Ordinal))
+        { ProjectDocument.Acoustic(project).Set(id["acoustic_torso.".Length..], value); return; }
         switch (id)
         {
-            case "torso.mode": torsoModePicker.SelectedIndex = value switch { "geometric" => 1, "acoustic" => 2, _ => 0 }; UpdateTorsoControls(); break;
-            case "ear.canal_closure": canalClosurePicker.SelectedIndex = ChoiceIndex(CanalClosureChoices, value); break;
-            case "attachment.cut_mode": earCutPicker.SelectedIndex = ChoiceIndex(EarCutChoices, value); UpdateEarAttachmentControls(); break;
-            case "inference.model": modelPicker.SelectedItem = value; break;
+            case "project.left_ear": project.LeftEar = value.Trim(); return;
+            case "project.right_ear": project.RightEar = value.Trim(); return;
+            case "scan.path":
+                project.Settings.ScanPreparation.ScanPath = value.Trim();
+                project.Settings.ScanPreparation.OriginalScanPath = value.Trim();
+                project.Settings.ScanPreparation.ReviewedLeft = null;
+                project.Settings.ScanPreparation.ReviewedRight = null;
+                return;
+            case "torso.mode": project.Settings.Preprocessing.TorsoMode = value; return;
+            case "ear.canal_closure": project.Settings.Preprocessing.EarCanalCloserMode = value; return;
+            case "attachment.cut_mode": project.Settings.Preprocessing.EarCutMode = value; return;
+            case "inference.model" when !string.IsNullOrWhiteSpace(value):
+                var resources = Path.Combine(packageRoot, "HRTFCalculation", "Inference", "resources");
+                var config = Path.Combine(resources, value + ".yaml");
+                var checkpoint = Path.Combine(resources, value + ".pth");
+                if (File.Exists(config)) project.Settings.Inference.ModelConfig = config;
+                if (File.Exists(checkpoint)) project.Settings.Inference.ModelCheckpoint = checkpoint;
+                return;
         }
     }
 
@@ -2857,7 +2896,7 @@ public partial class MainWindow : Window
                 if (HasSettingDraft(box)) await CommitSettingInputAsync(box);
         var preflightRevision = StatusRevision(project);
         await RefreshStatusSnapshotAsync(project, true);
-        if (shutdownCleanupDone || !projects.Contains(project) || StatusRevision(project) != preflightRevision || !SequenceIsCurrent())
+        if (shutdownCleanupDone || !projects.Contains(project) || resetPromptsPending.Contains(project.Id) || StatusRevision(project) != preflightRevision || !SequenceIsCurrent())
         {
             ClearSequence();
             return;

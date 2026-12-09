@@ -79,35 +79,10 @@ extension AppStore {
                     defer { geometryEditing = false }
                     _ = try await geometry(project, earDistance: desired)
                 }
-                let apply = {
-                    guard self.library.selectedProjectID == project.id else { return }
-                    self.updateSelectedProject { p in
-                        p.settings.preprocessing.earDistance = desired
-                    }
-                    self.viewer.requestHeadPreview()
-                }
-                let output = URL(fileURLWithPath: project.saveLocation)
-                let hasOutputs = ["Intermediates/dummy_head.stl", "Intermediates/Left/graded_head.ply", "Intermediates/Right/graded_head.ply", "Projects/Left", "Projects/Right"].contains { FileManager.default.fileExists(atPath: output.appendingPathComponent($0).path) }
-                if !hasOutputs { apply(); return }
-                let alert = NSAlert()
-                alert.messageText = "Reset generated outputs?"
-                alert.informativeText = "Changing ear distance resets preprocessing and later results. Inputs, predicted ears, and modified files are kept."
-                alert.addButton(withTitle: "Reset and apply"); alert.addButton(withTitle: "Cancel")
-                guard alert.runModal() == .alertFirstButtonReturn else { return }
-                let outputs = try runner.outputsFor(project)
-                geometryEditing = true
-                runner.beginOutputOperation(project.id)
-                Task { @MainActor in
-                    let result = await Task.detached(priority: .userInitiated) { outputs.reset(from: .preprocessing) }.value
-                    self.runner.endOutputOperation(project.id)
-                    self.geometryEditing = false
-                    if result.success {
-                        self.runner.failedStagesByProject[project.id]?.subtract([.preprocessing, .numcalc, .postprocessing])
-                        if let mesh = self.viewer.selectedMesh, !FileManager.default.fileExists(atPath: mesh.path) { self.viewer.resetViewer() }
-                        apply()
-                    }
-                    self.activity.append(result.summary, for: project.id)
-                    self.refreshArtifacts()
+                guard self.library.selectedProjectID == project.id else { return }
+                let distance = desired
+                self.updateSelectedProject(completion: { self.viewer.requestHeadPreview() }) {
+                    $0.settings.preprocessing.earDistance = distance
                 }
             } catch { geometryMessage = error.localizedDescription; activity.append("Geometry: \(error.localizedDescription)") }
         }

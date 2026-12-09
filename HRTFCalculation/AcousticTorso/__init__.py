@@ -24,13 +24,16 @@ def algorithm_identity(names):
 def setup_spec(config):
     grid = evaluation_grid_path(config)
     settings = config.acoustic_torso
-    return {"version": 1, "source": {name: digest(grid / name) for name in ("Nodes.txt", "Elements.txt")},
+    spec = {"version": 1, "source": {name: digest(grid / name) for name in ("Nodes.txt", "Elements.txt")},
             "parameters": {"max_angular_gap_deg": settings.max_angular_gap_deg},
             "algorithm": algorithm_identity(("grid_workflow.py", "torso_reflection_model.py"))}
+    if settings.delay_model != "algazi":
+        spec["delay_model"] = settings.delay_model
+    return spec
 
 
-def grid_path(config):
-    key = json_digest(setup_spec(config))
+def grid_path(config, spec=None):
+    key = json_digest(spec if spec is not None else setup_spec(config))
     root = config.paths.output_dir.resolve()
     destination = root / "Intermediates/AcousticTorsoGrids" / key
     if not destination.resolve().is_relative_to(root) or any(p.is_symlink() for p in (destination, *destination.parents) if p != root and p.is_relative_to(root)):
@@ -38,8 +41,13 @@ def grid_path(config):
     return destination
 
 
-def validate_grid(config):
-    grid = grid_path(config)
+def validate_grid(config, recorded_spec=None):
+    spec = setup_spec(config) if recorded_spec is None else recorded_spec
+    if recorded_spec is not None:
+        requested = evaluation_grid_path(config)
+        if any(digest(requested / name) != spec["source"][name] for name in ("Nodes.txt", "Elements.txt")):
+            raise ValueError("The requested evaluation grid changed after Simulation setup.")
+    grid = grid_path(config, spec)
     receipt_path = grid / "pinna_torso_grid.json"
     if not receipt_path.exists():
         raise ValueError("Run Simulation setup first: the prepared acoustic torso grid is missing.")
@@ -51,33 +59,12 @@ def validate_grid(config):
     expected_files = {*GRID_FILES, "requested/Nodes.txt", "requested/Elements.txt"}
     if set(receipt.get("files", {})) != expected_files:
         raise ValueError("The acoustic torso grid receipt is incomplete. Run Simulation setup again.")
-    if receipt["setup"] != setup_spec(config):
+    if receipt["setup"] != spec:
         raise ValueError("Acoustic torso grid settings changed. Run Simulation setup again.")
     for name, expected in receipt["files"].items():
         if digest(grid / name) != expected:
             raise ValueError("The prepared acoustic torso grid was modified. Restore it or run Simulation setup with a new grid.")
     return grid
-
-
-def grid_covers_reflections(config):
-    import numpy as np
-    from .grid_workflow import _angular_gaps, _query_directions, _reference_coverage, _unit
-
-    nodes = np.loadtxt(evaluation_grid_path(config) / "Nodes.txt", skiprows=1, ndmin=2)
-    if nodes.ndim != 2 or nodes.shape[1] != 4 or len(nodes) == 0 or not np.isfinite(nodes).all():
-        raise ValueError("Invalid evaluation grid nodes")
-    xyz = nodes[:, 1:]
-    radii = np.linalg.norm(xyz, axis=1)
-    if np.any(radii <= 0) or not np.allclose(radii, radii[0], rtol=0, atol=1e-6):
-        raise ValueError("Evaluation grid must have one spherical radius")
-    directions = _unit(xyz)
-    target = _reference_coverage(directions, config.acoustic_torso.max_angular_gap_deg)["target_gap_deg"]
-    return bool(np.all(_angular_gaps(_query_directions(directions), directions) <= target + 1e-9))
-
-
-def uses_requested_grid(config, grid):
-    requested = evaluation_grid_path(config)
-    return all(digest(grid / name) == digest(requested / name) for name in ("Nodes.txt", "Elements.txt"))
 
 
 def prepare_grid(config, logger=print):
@@ -115,8 +102,12 @@ def export_identity(config):
             "algorithm": algorithm_identity(("__init__.py", "apply_torso.py", "sofa_subset.py", "torso_reflection_model.py", "grid_workflow.py"))}
 
 
+def restored_hrtf_name(config, name, grid):
+    return Path(name).stem.replace(grid.name, evaluation_grid_path(config).name) + ".sofa"
+
+
 def corrected_hrtf_name(config, name, grid):
-    return Path(name).stem.replace(grid.name, evaluation_grid_path(config).name) + "_acTorso.sofa"
+    return Path(restored_hrtf_name(config, name, grid)).stem + "_acTorso.sofa"
 
 
 def correct_export(config, source, destination, grid, logger=print):

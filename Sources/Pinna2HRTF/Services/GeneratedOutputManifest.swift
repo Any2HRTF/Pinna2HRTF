@@ -83,6 +83,13 @@ final class GeneratedOutputManifest {
         _ = try perform(["action": "record", "paths": urls.map(\.path)])
     }
 
+    func hasOutputs(from stage: OutputStage) throws -> Bool {
+        guard FileManager.default.fileExists(atPath: root.path) else { return false }
+        let data = try perform(["action": "status"])
+        struct Status: Decodable { let stages: [OutputStage] }
+        return try JSONDecoder().decode(Status.self, from: data).stages.contains { $0.order >= stage.order }
+    }
+
     func reset(from stage: OutputStage? = nil) -> ResetResult {
         guard FileManager.default.fileExists(atPath: root.path) else { return ResetResult(fromStage: stage) }
         do {

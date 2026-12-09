@@ -416,7 +416,14 @@ def execute(command):
             result = store.reset(boundary)
             write_json(store.root / MANIFEST_RELATIVE, store.doc)
             return result
-        return {"stages": sorted({entry["Stage"] for entry in store.doc["Files"].values()}),
+        stages = {entry["Stage"] for relative, entry in store.doc["Files"].items()
+                  if relative.split("/")[0].casefold() not in EDITOR_FOLDERS}
+        external = store.root / ".pinna2hrtf/external-sofa-outputs.json"
+        if store.destination and external.is_file() and not external.is_symlink():
+            owned = json.loads(external.read_text(encoding="utf-8-sig"))
+            if any(Path(name).is_relative_to(store.destination) and Path(name).is_file() for name in owned):
+                stages.add("Postprocessing")
+        return {"stages": sorted(stages),
                 "slurmJobs": [{"side": job["Side"], "jobId": job["JobId"], "state": job["State"], "submitted": job.get("SubmittedUtc")} for job in store.slurm_jobs]}
 
 

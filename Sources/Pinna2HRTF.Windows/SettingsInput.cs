@@ -99,7 +99,7 @@ public partial class MainWindow
                 catch (Exception error) when (error is InvalidDataException or FormatException or OverflowException)
                 { DraftError(box, originalProject, id, error.Message); RefreshPipelineStatus(); return; }
             }
-            if (id.StartsWith("project.", StringComparison.OrdinalIgnoreCase) || id == "scan.path")
+            if (id is "project.name" or "project.save_location")
             {
                 if (ProjectBusy(selectedProject.Id)) LoadSelectedProject();
                 else ProjectEdited(this, new RoutedEventArgs());
