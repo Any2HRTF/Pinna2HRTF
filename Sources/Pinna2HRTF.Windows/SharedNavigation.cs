@@ -20,11 +20,11 @@ internal sealed class SharedNavigation : IInteractionTrackerOwner, IDisposable
     VisualInteractionSource? source;
     readonly TrackpadGestureState gesture = new();
     bool disposed;
-    public SharedNavigation(Viewport3DX viewport, Action? beforeNavigation = null, Action? changed = null)
+    public SharedNavigation(Viewport3DX viewport, Action? beforeNavigation = null, Action? changed = null, bool directTouchHandledByEditor = false)
     {
         this.viewport = viewport; this.beforeNavigation = beforeNavigation; this.changed = changed;
         viewport.UseDefaultGestures = true;
-        viewport.InputController = new MeshInputController();
+        viewport.InputController = new MeshInputController(directTouchHandledByEditor);
         viewport.CameraMode = CameraMode.Inspect;
         viewport.CameraRotationMode = CameraRotationMode.Turntable;
         viewport.ModelUpDirection = Vector3.UnitZ;

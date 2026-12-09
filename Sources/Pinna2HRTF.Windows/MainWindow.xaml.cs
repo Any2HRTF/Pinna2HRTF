@@ -4114,8 +4114,14 @@ sealed class CursorGrid : Grid
     }
 }
 
-sealed class MeshInputController : InputController
+sealed class MeshInputController(bool directTouchHandledByEditor = false) : InputController
 {
+    public override void OnPointerPressed(Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (directTouchHandledByEditor && e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        base.OnPointerPressed(e);
+    }
+
     static bool Pressed(global::Windows.System.VirtualKey key) => (Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(key) & global::Windows.UI.Core.CoreVirtualKeyStates.Down) != 0;
     static NavigationAction Action(Microsoft.UI.Input.PointerPointProperties properties) => NavigationBindings.Mouse(properties.IsMiddleButtonPressed, properties.IsRightButtonPressed,
         Pressed(global::Windows.System.VirtualKey.Shift), Pressed(global::Windows.System.VirtualKey.Control),

@@ -142,10 +142,10 @@ public partial class MainWindow
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var viewerGrid = new Grid();
-        var viewport = new EarEditorViewport
+        var viewport = new Viewport3DX
         {
             IsRotationEnabled = true, IsPanEnabled = true, IsMoveEnabled = false, IsZoomEnabled = true, ManipulationMode = ManipulationModes.None,
-            UseDefaultGestures = true, InputController = new MeshInputController(), EnableMouseButtonHitTest = true,
+            UseDefaultGestures = true, EnableMouseButtonHitTest = true,
             ShowCoordinateSystem = false, ShowViewCube = false, ModelUpDirection = Vector3.UnitZ,
             BackgroundColor = ColorHelper.FromArgb(255, 237, 243, 242), EffectsManager = new DefaultEffectsManager()
         };
@@ -668,7 +668,7 @@ public partial class MainWindow
             ClearLasso();
             if (touchContacts.Count == 0) viewport.ReleasePointerCaptures();
             else touchNavigating = true;
-        });
+        }, directTouchHandledByEditor: true);
         editorWindow.Closed += (_, _) => navigation.Dispose();
         resetButton.Visibility = Visibility.Visible;
         undoButton.IsEnabled = false; redoButton.IsEnabled = false;
@@ -840,26 +840,5 @@ public partial class MainWindow
             if ((a.Y > point.Y) != (b.Y > point.Y) && point.X < (b.X - a.X) * (point.Y - a.Y) / (b.Y - a.Y) + a.X) inside = !inside;
         }
         return inside;
-    }
-}
-
-sealed class EarEditorViewport : Viewport3DX
-{
-    protected override void OnPointerPressed(PointerRoutedEventArgs e)
-    {
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) e.Handled = true;
-        else base.OnPointerPressed(e);
-    }
-
-    protected override void OnPointerMoved(PointerRoutedEventArgs e)
-    {
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) e.Handled = true;
-        else base.OnPointerMoved(e);
-    }
-
-    protected override void OnPointerReleased(PointerRoutedEventArgs e)
-    {
-        if (e.Pointer.PointerDeviceType == PointerDeviceType.Touch) e.Handled = true;
-        else base.OnPointerReleased(e);
     }
 }
