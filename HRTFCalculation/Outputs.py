@@ -237,7 +237,7 @@ class Outputs:
             awaiting_slurm = stage == "Numcalc" and bool(self.slurm_jobs)
             for relative, now in files.items():
                 before = pending["Before"].get(relative)
-                if before and (all(before[k] == now[k] for k in now) or any(owned.get(relative, {}).get(k) != before[k] for k in now)):
+                if before and all(before[k] == now[k] for k in now):
                     continue
                 producer = classify(self.normalized(relative))
                 if stage in ("Scan-Preparation", "Inference", "Postprocessing") and producer != stage:
