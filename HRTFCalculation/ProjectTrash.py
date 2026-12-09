@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .Config import settings_text
 from .Outputs import protected_inputs, sofa_folder
 
 
@@ -16,7 +17,7 @@ def execute(command):
                                                      "Public", "Applications", "Library/Mobile Documents"))
     if os.name != "nt":
         protected.extend(Path(name).resolve() for name in ("/Users", "/Volumes", "/Applications", "/System", "/Library", "/private", "/tmp", "/var"))
-    if path == path.parent or path.is_mount() or any(item.is_relative_to(path) for item in protected):
+    if path == path.parent or os.path.ismount(path) or any(item.is_relative_to(path) for item in protected):
         raise ValueError("The project is saved in a protected location.")
     for other in command.get("other_projects", []):
         root = Path(other.get("save_location") or "").resolve() if other.get("save_location") else None
@@ -26,6 +27,9 @@ def execute(command):
             referenced = Path(dependency).resolve() if dependency else None
             if referenced is not None and (referenced.is_relative_to(path) or referenced.is_dir() and path.is_relative_to(referenced)):
                 raise ValueError(f"The project “{other.get('name', '')}” uses inputs or results in this folder.")
+    revision = command.get("settings_revision")
+    if revision is not None:
+        verify_registered_project(path, revision)
     if not command.get("owned") and not any((path / name).exists() for name in (".pinna2hrtf", "Project Settings.yaml", ".pinna2hrtf_native_run.yaml", ".pinna2hrtf-preprocessing-signature")):
         raise ValueError("The folder has no Pinna2HRTF project data, so it is not moved to Trash.")
     stat = path.stat()
@@ -54,3 +58,23 @@ def execute(command):
     else:
         raise ValueError("System Trash requires macOS or Windows")
     return {"recycled": str(path)}
+
+
+def verify_registered_project(folder: Path, revision: str) -> None:
+    import hashlib
+    import yaml
+
+    settings = folder / "Project Settings.yaml"
+    message = "The saved project settings could not be matched to this folder."
+    if settings.is_symlink() or not settings.is_file():
+        raise ValueError(message)
+    original = settings.read_bytes()
+    if not isinstance(revision, str) or hashlib.sha256(original).hexdigest() != revision.casefold():
+        raise ValueError(message)
+    try:
+        document = yaml.safe_load(settings_text(original))
+        output = document.get("paths", {}).get("output_dir")
+        if not isinstance(output, str) or not Path(output).is_absolute() or Path(output).resolve() != folder:
+            raise ValueError(message)
+    except (AttributeError, OSError, TypeError, yaml.YAMLError) as error:
+        raise ValueError(message) from error

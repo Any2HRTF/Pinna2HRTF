@@ -3,7 +3,7 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
-    sealed record RemovalPlan(string? Root, string? Identity, string Reason)
+    sealed record RemovalPlan(string? Root, string? Identity, string Reason, string? SettingsRevision = null)
     { public bool CanRecycle => Root != null && Identity != null; }
     readonly SemaphoreSlim dialogGate = new(1);
     async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
@@ -22,10 +22,13 @@ public partial class MainWindow
         try
         {
             if (string.IsNullOrWhiteSpace(project.SaveLocation) || !Directory.Exists(project.SaveLocation)) return ListOnly("The saved folder is missing; remove the list entry only.");
-            if (project.FolderProvenance != "Created" || string.IsNullOrEmpty(project.OwnedFolderIdentity))
-                return ListOnly("This folder was imported, referenced, or its ownership is unknown. Its files stay on disk.");
+            if (project.FolderProvenance == "Imported")
+                return ListOnly("This project was imported from an existing folder. Its files stay on disk.");
+            var created = project.FolderProvenance == "Created" && !string.IsNullOrEmpty(project.OwnedFolderIdentity);
+            if (!created && string.IsNullOrWhiteSpace(project.SettingsRevision))
+                return ListOnly("There are no verified project settings for this save location. Its files stay on disk.");
             var candidate = PathIdentity.Read(project.SaveLocation);
-            if (candidate.Id != project.OwnedFolderIdentity) return ListOnly("The folder identity changed. Its files stay on disk.");
+            if (created && candidate.Id != project.OwnedFolderIdentity) return ListOnly("The folder identity changed. Its files stay on disk.");
             var root = Path.GetPathRoot(candidate.Path)!;
             var drive = new DriveInfo(root);
             if (candidate.Path.StartsWith(@"\\") || drive.DriveType != DriveType.Fixed) return ListOnly("Folder recycling is not enabled for this storage location.");
@@ -38,7 +41,8 @@ public partial class MainWindow
             if (PathIdentity.Contains(candidate.Path, runtime) || PathIdentity.Contains(runtime, candidate.Path) ||
                 PathIdentity.Contains(candidate.Path, state) || PathIdentity.Contains(state, candidate.Path) &&
                 !PathIdentity.Contains(Path.Combine(state, "Projects"), candidate.Path)) return ListOnly("The app/runtime location is protected.");
-            return new(candidate.Path, candidate.Id, "Recycling moves every item in this folder, including files that Pinna2HRTF did not generate.");
+            return new(candidate.Path, candidate.Id, "Recycling moves every item in this folder, including files that Pinna2HRTF did not generate.",
+                created ? null : project.SettingsRevision);
         }
         catch (Exception error) { return ListOnly("Folder safety could not be established: " + error.Message); }
     }
@@ -47,7 +51,8 @@ public partial class MainWindow
         if (!plan.CanRecycle) return plan;
         try
         {
-            var reply = await RequestPythonAsync("project", new { action = "recycle-plan", path = plan.Root, owned = true, other_projects = OtherProjects(project, list) });
+            var reply = await RequestPythonAsync("project", new { action = "recycle-plan", path = plan.Root, owned = plan.SettingsRevision == null,
+                settings_revision = plan.SettingsRevision, other_projects = OtherProjects(project, list) });
             return reply.GetProperty("identity").GetString() == plan.Identity ? plan : new(null, null, "The folder identity changed. Its files stay on disk.");
         }
         catch (Exception error) { return new(null, null, error.Message + " Its files stay on disk."); }

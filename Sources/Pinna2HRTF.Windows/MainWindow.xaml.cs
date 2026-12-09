@@ -2095,10 +2095,12 @@ public partial class MainWindow : Window
             {
                 var roots = projects.Select(Clone).ToArray(); var frozen = Clone(project);
                 var rechecked = await SharedFolderPlanAsync(await Task.Run(() => PlanRemoval(frozen)), frozen, roots);
-                if (!rechecked.CanRecycle || rechecked.Root != plan.Root || rechecked.Identity != plan.Identity)
+                if (!rechecked.CanRecycle || rechecked.Root != plan.Root || rechecked.Identity != plan.Identity ||
+                    rechecked.SettingsRevision != plan.SettingsRevision)
                     throw new IOException("The folder changed after confirmation. Remove it from the list instead.");
                 await RequestPythonAsync("project", new {
-                    action = "recycle", path = plan.Root, identity = plan.Identity, owned = true, other_projects = OtherProjects(frozen, roots)
+                    action = "recycle", path = plan.Root, identity = plan.Identity, owned = plan.SettingsRevision == null,
+                    settings_revision = plan.SettingsRevision, other_projects = OtherProjects(frozen, roots)
                 });
             }
 
