@@ -656,6 +656,47 @@ final class AppStore: ObservableObject {
         activity.append("Saved the manual \(request.side.rawValue) PPM fit. Preprocessing will use it until the source ear changes.", for: request.projectID)
     }
 
+    func confirmEarInputChange(_ request: MeshEditorRequest) async -> Bool {
+        guard request.side != nil, let project = library.projects.first(where: { $0.id == request.projectID }) else { return true }
+        guard !runner.isBusy(project.id) else {
+            activity.append("Stop the running pipeline before saving the ear.", for: project.id)
+            return false
+        }
+        do {
+            let outputs = try runner.outputsFor(project, resettingOutputs: true)
+            guard try await Task.detached(operation: { try outputs.hasOutputs(from: .inference) }).value else { return true }
+            let alert = NSAlert()
+            alert.messageText = "Reset workflow outputs?"
+            alert.informativeText = "Changing the ear mesh resets generated ear models, simulation results, and SOFA exports. Prepared ears and saved editor work are kept."
+            alert.alertStyle = .warning
+            let reset = alert.addButton(withTitle: "Reset and Apply")
+            reset.hasDestructiveAction = true
+            reset.keyEquivalent = ""
+            alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+            let choice: NSApplication.ModalResponse
+            if let window = EditorWindowController.window(requestID: request.id), window.attachedSheet == nil {
+                choice = await alert.beginSheetModal(for: window)
+            } else {
+                choice = alert.runModal()
+            }
+            guard choice == .alertFirstButtonReturn, !runner.isBusy(project.id) else { return false }
+            runner.beginOutputOperation(project.id)
+            defer { runner.endOutputOperation(project.id) }
+            let result = await Task.detached { outputs.reset(from: .inference) }.value
+            reportOutputReset(result, for: project.id)
+            mutateProject(project.id) { $0.reconcileAfterOutputReset() }
+            if result.success {
+                runner.failedStagesByProject[project.id]?.subtract(Stage.allCases.dropFirst(GeneratedOutputManifest.OutputStage.inference.order))
+            }
+            if let mesh = viewer.selectedMesh, !FileManager.default.fileExists(atPath: mesh.path) { viewer.resetViewer() }
+            refreshArtifacts()
+            return result.success
+        } catch {
+            activity.append("Could not check workflow outputs: \(error.localizedDescription)", for: project.id)
+            return false
+        }
+    }
+
     func finishMeshEditing(_ request: MeshEditorRequest) {
         guard let index = library.projects.firstIndex(where: { $0.id == request.projectID }) else { return }
         var project = library.projects[index]

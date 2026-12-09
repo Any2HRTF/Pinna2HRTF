@@ -13,6 +13,7 @@ final class MeshEditorModel: EditorDocument {
     let request: MeshEditorRequest
     let undoManager = EditorUndoManager()
     private let saved: (MeshEditorRequest) -> Void
+    private let confirmSave: (MeshEditorRequest) async -> Bool
     let scene = SCNScene()
     let workspace = URL(fileURLWithPath: "/private/tmp/pinna-mesh-editor-\(UUID().uuidString)")
     @Published var tool: Tool
@@ -54,9 +55,11 @@ final class MeshEditorModel: EditorDocument {
     private var targetNode: SCNNode?
     private var markerNodes: [SCNNode] = []
 
-    init(request: MeshEditorRequest, saved: @escaping (MeshEditorRequest) -> Void) {
+    init(request: MeshEditorRequest, saved: @escaping (MeshEditorRequest) -> Void,
+         confirmSave: @escaping (MeshEditorRequest) async -> Bool) {
         self.request = request
         self.saved = saved
+        self.confirmSave = confirmSave
         self.tool = request.isAlignment ? .landmarks : .selection
     }
     deinit { try? FileManager.default.removeItem(at: workspace) }
@@ -205,6 +208,7 @@ final class MeshEditorModel: EditorDocument {
         isSaving = true
         error = nil
         defer { busy = false; isSaving = false }
+        guard await confirmSave(request) else { return false }
         do {
             var command: [String: Any] = ["action": "save", "kind": request.isAlignment ? "alignment" : "ear",
                 "source": versions[currentVersion].path, "original_source": request.originalSource.path,

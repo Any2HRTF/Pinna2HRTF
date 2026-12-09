@@ -12,7 +12,7 @@ struct MeshEditorView: View {
             title: request.title,
             subtitle: request.source.lastPathComponent,
             autosaveName: "MeshEditorWindow",
-            document: MeshEditorModel(request: request, saved: store.finishMeshEditing),
+            document: MeshEditorModel(request: request, saved: store.finishMeshEditing, confirmSave: store.confirmEarInputChange),
             content: { model, actions in
                 MeshEditorView(model: model, actions: actions)
                     .onChange(of: model.canSave) { _, value in
