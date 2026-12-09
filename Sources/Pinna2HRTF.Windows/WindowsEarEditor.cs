@@ -64,7 +64,7 @@ public partial class MainWindow
             return;
         }
 
-        var resultPath = await ShowWindowsEarEditorAsync(source, output, destination, report, generation, side, project);
+        var resultPath = await ShowWindowsEarEditorAsync(source, output, destination, report, generation, side, project, reservation);
         if (resultPath == null) return;
         settings.SetEarEdit(side, resultPath);
         project.Settings.Preprocessing.SourcePositionInputLeft = null;
@@ -83,7 +83,40 @@ public partial class MainWindow
         }
     }
 
-    async Task<string?> ShowWindowsEarEditorAsync(string source, string preparedSource, string destination, string report, string generation, string side, ProjectRecord project)
+    async Task<bool> ConfirmEarInputChangeAsync(ProjectRecord project, IDisposable reservation, XamlRoot dialogRoot, CancellationToken token = default)
+    {
+        var outputs = await OutputsForAsync(project);
+        var stages = await Task.Run(outputs.Reconcile, token);
+        if (token.IsCancellationRequested || shutdownCleanupDone) return false;
+        if (!stages.Any(stage => stage >= OutputStageFor(Stage.Inference))) return true;
+        var dialog = new ContentDialog
+        {
+            Title = "Reset workflow outputs?",
+            Content = "Changing the ear mesh resets generated ear models, simulation results, and SOFA exports. Prepared ears and saved editor work are kept.",
+            PrimaryButtonText = "Reset and apply",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = dialogRoot
+        };
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary && !token.IsCancellationRequested &&
+            await ResetProjectOutputsAsync(project, Stage.Inference, reservation, dialogRoot);
+    }
+
+    async Task UseOriginalEarAsync(ProjectRecord project, string side)
+    {
+        if (ProjectBusy(project.Id) || string.IsNullOrEmpty(project.Settings.ScanPreparation.EarEdit(side))) return;
+        using var reservation = projectOperations.TryReserve(project.Id);
+        if (reservation == null || !await ConfirmEarInputChangeAsync(project, reservation, Root.XamlRoot)) return;
+        project.Settings.ScanPreparation.SetEarEdit(side, null);
+        if (side == "left") project.Settings.Preprocessing.SourcePositionInputLeft = null;
+        else project.Settings.Preprocessing.SourcePositionInputRight = null;
+        statusSnapshots.Remove(project.Id);
+        Persist();
+        if (selectedProject == project) { LoadSelectedProject(); RefreshArtifacts(); }
+        RefreshPipelineStatus();
+    }
+
+    async Task<string?> ShowWindowsEarEditorAsync(string source, string preparedSource, string destination, string report, string generation, string side, ProjectRecord project, IDisposable reservation)
     {
         var tools = EffectiveTools();
         using var session = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
@@ -441,6 +474,7 @@ public partial class MainWindow
             offsetSlider.Maximum = mesh.MaximumDimension / mesh.Scale / 2;
             selectedFaces.Clear();
             meshVisualLocal = new MeshGeometryModel3D { Geometry = mesh.Geometry, Material = new PhongMaterial { AmbientColor = new Color4(0.22f, 0.25f, 0.25f, 1), DiffuseColor = new Color4(0.58f, 0.72f, 0.70f, 1), EmissiveColor = new Color4(0.035f, 0.045f, 0.045f, 1), SpecularColor = new Color4(0.16f, 0.18f, 0.18f, 1), SpecularShininess = 14 }, CullMode = SharpDX.Direct3D11.CullMode.None, RenderWireframe = true, WireframeColor = ColorHelper.FromArgb(240, 15, 30, 36) };
+            mesh.Geometry.UpdateOctree();
             viewport.Items.Add(meshVisualLocal);
             RefreshViewerAxes();
             if (versions.Count == 1)
@@ -695,14 +729,19 @@ public partial class MainWindow
             };
             if (await RunBackendAsync(request) && !session.IsCancellationRequested)
             {
+                isBusy = true;
+                UpdateControls();
                 try
                 {
+                    if (!await ConfirmEarInputChangeAsync(project, reservation, windowRoot.XamlRoot, session.Token)) return;
                     var stagedNote = Path.ChangeExtension(stagedDestination, "json");
                     await PublishEditorFilesAsync(project, new() { [destination] = File.ReadAllBytes(stagedDestination), [Path.ChangeExtension(destination,"json")] = File.ReadAllBytes(stagedNote) }, session.Token,
                         new() { [destination] = File.GetLastWriteTimeUtc(stagedDestination) }, new() { [preparedSource] = originalSha });
-                    savedPath = destination; editorWindow.Close();
+                    savedPath = destination;
                 }
                 catch (Exception error) { if (!session.IsCancellationRequested) { errorText.Text = error.Message; errorText.Visibility = Visibility.Visible; } }
+                finally { isBusy = false; if (!session.IsCancellationRequested) UpdateControls(); }
+                if (savedPath != null) editorWindow.Close();
             }
         }
 
@@ -763,34 +802,29 @@ public partial class MainWindow
 
         void SelectLasso(IReadOnlyList<global::Windows.Foundation.Point> polygon, LassoMode mode)
         {
-            if (mesh == null || polygon.Count < 3) return;
-            var camera = viewport.Camera as PerspectiveCamera; if (camera == null) return;
+            if (mesh == null || meshVisualLocal == null || polygon.Count < 3 ||
+                viewport.Camera is not PerspectiveCamera camera || viewport.ActualWidth <= 0 || viewport.ActualHeight <= 0) return;
             if (mode == LassoMode.Replace) selectedFaces.Clear();
-            var forward = Vector3.Normalize(camera.LookDirection); var right = Vector3.Normalize(Vector3.Cross(forward, camera.UpDirection)); var up = Vector3.Normalize(Vector3.Cross(right, forward));
-            var focal = (float)(viewport.ActualHeight / (2 * Math.Tan(camera.FieldOfView * Math.PI / 360)));
-            var cameraPos = camera.Position;
+            var forward = Vector3.Normalize(camera.LookDirection);
             var positions = mesh.Geometry.Positions!; var indices = mesh.Geometry.Indices!;
             for (var i = 0; i + 2 < indices.Count; i += 3)
             {
                 var a = positions[indices[i]]; var b = positions[indices[i + 1]]; var c = positions[indices[i + 2]];
                 var centroid = (a + b + c) / 3;
-                if (!Project(centroid, out var pixel) || !InsidePolygon(pixel, polygon)) continue;
+                var depth = Vector3.Dot(centroid - camera.Position, forward);
+                if (depth < camera.NearPlaneDistance || depth > camera.FarPlaneDistance) continue;
+                var projected = viewport.Project(centroid);
+                var pixel = new global::Windows.Foundation.Point(projected.X, projected.Y);
+                if (!InsidePolygon(pixel, polygon)) continue;
                 if (!throughMesh)
                 {
-                    var faceNormal = Vector3.Cross(b - a, c - a);
-                    if (Vector3.Dot(faceNormal, cameraPos - centroid) <= 0) continue;
+                    var hit = viewport.FindHits(pixel).FirstOrDefault(candidate => candidate.IsValid && ReferenceEquals(candidate.ModelHit, meshVisualLocal));
+                    if (hit?.TriangleIndices is not { } triangle || triangle.Item1 != indices[i] ||
+                        triangle.Item2 != indices[i + 1] || triangle.Item3 != indices[i + 2]) continue;
                 }
                 if (mode == LassoMode.Subtract) selectedFaces.Remove(i / 3); else selectedFaces.Add(i / 3);
             }
             RefreshSelectionOverlay();
-
-            bool Project(Vector3 p, out global::Windows.Foundation.Point pixel)
-            {
-                var relative = p - cameraPos; var depth = Vector3.Dot(relative, forward);
-                if (depth <= 1e-3f || viewport.ActualWidth <= 0 || viewport.ActualHeight <= 0) { pixel = default; return false; }
-                pixel = new global::Windows.Foundation.Point(viewport.ActualWidth / 2 + focal * Vector3.Dot(relative, right) / depth, viewport.ActualHeight / 2 - focal * Vector3.Dot(relative, up) / depth);
-                return true;
-            }
         }
     }
 

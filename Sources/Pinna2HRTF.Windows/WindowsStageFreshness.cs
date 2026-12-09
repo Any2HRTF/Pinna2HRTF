@@ -14,12 +14,7 @@ public partial class MainWindow
             PrimaryButtonText = "Edit ear", SecondaryButtonText = "Use prepared ear", CloseButtonText = "Cancel" };
         var result = await ShowDialogAsync(dialog);
         if (!projects.Contains(project) || shutdownCleanupDone) return false;
-        if (result == ContentDialogResult.Secondary && !ProjectBusy(project.Id))
-        {
-            if (side == "left") { project.Settings.ScanPreparation.ReviewedLeft = null; project.Settings.Preprocessing.SourcePositionInputLeft = null; }
-            else { project.Settings.ScanPreparation.ReviewedRight = null; project.Settings.Preprocessing.SourcePositionInputRight = null; }
-            Persist(); if (selectedProject == project) { LoadSelectedProject(); RefreshArtifacts(); }
-        }
+        if (result == ContentDialogResult.Secondary) await UseOriginalEarAsync(project, side);
         else if (result == ContentDialogResult.Primary && selectedProject == project) await EditPreparedEarAsync(side);
         RefreshPipelineStatus(); return false;
     }

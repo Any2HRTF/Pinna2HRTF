@@ -144,10 +144,10 @@ public partial class MainWindow
             var inspect = WorkflowButton("Inspect", (_, _) => InspectWorkflowEar(side));
             var edit = WorkflowButton("Edit...", async (_, _) => await EditPreparedEarAsync(side));
             actions.Children.Add(inspect); actions.Children.Add(edit); row.Children.Add(WorkflowEarRow(side, status, actions));
-            var original = WorkflowButton("Use original ear", (_, _) => { if (selectedProject is { } p && !ProjectBusy(p.Id)) {
-                p.Settings.ScanPreparation.SetEarEdit(side, null);
-                InvalidateManualPositions(p); Persist(); RefreshArtifacts(); RefreshPipelineStatus();
-            }}); row.Children.Add(original); prepare.Children.Add(row);
+            var original = WorkflowButton("Use original ear", async (_, _) => {
+                if (selectedProject is { } project)
+                    await ObserveUiTaskAsync(UseOriginalEarAsync(project, side), "Use original ear", project);
+            }); row.Children.Add(original); prepare.Children.Add(row);
             workflowEarRows.Add((side, row, status, inspect, edit, original));
         }
         var model = workflowPages[EarModelPage];

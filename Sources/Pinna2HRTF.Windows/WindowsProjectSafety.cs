@@ -12,7 +12,8 @@ public partial class MainWindow
         try
         {
             if (shutdownCleanupDone || Root.XamlRoot == null) return ContentDialogResult.None;
-            dialog.XamlRoot = Root.XamlRoot; return await dialog.ShowAsync();
+            dialog.XamlRoot ??= Root.XamlRoot;
+            return await dialog.ShowAsync();
         }
         finally { dialogGate.Release(); }
     }

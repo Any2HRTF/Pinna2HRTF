@@ -3261,7 +3261,7 @@ public partial class MainWindow : Window
         finally { resetPromptsPending.Remove(project.Id); }
     }
 
-    async Task<bool> ResetProjectOutputsAsync(ProjectRecord project, Stage? fromStage = null, IDisposable? parent = null)
+    async Task<bool> ResetProjectOutputsAsync(ProjectRecord project, Stage? fromStage = null, IDisposable? parent = null, XamlRoot? dialogRoot = null)
     {
         if (shutdownCleanupDone || runs.ContainsKey(project.Id) || parent == null && ProjectBusy(project.Id)) return false;
         var boundary = fromStage == null ? (GeneratedOutputManifest.OutputStage?)null : OutputStageFor(fromStage);
@@ -3284,7 +3284,7 @@ public partial class MainWindow : Window
         AppendLog(result.Summary(boundary), project.Id);
         if (!result.Success)
             await ShowDialogAsync(new ContentDialog { Title = result.Deleted > 0 ? "Some outputs were kept" : "Outputs weren't reset",
-                Content = result.Summary(boundary), CloseButtonText = "OK", XamlRoot = Root.XamlRoot });
+                Content = result.Summary(boundary), CloseButtonText = "OK", XamlRoot = dialogRoot ?? Root.XamlRoot });
         if (result.Success)
             FailedStages(project.Id).RemoveWhere(s => fromStage == null || OutputStageFor(s) >= boundary);
         knownOutputs.Remove(project.Id);
