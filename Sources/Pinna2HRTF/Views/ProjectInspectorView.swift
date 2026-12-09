@@ -287,6 +287,9 @@ struct ProjectInspectorView: View {
                       defaultName: Defaults.evaluationGrid)
             LabeledTextField("Max frequency", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
             numberRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
+            if let settings = store.library.selectedProject?.settings.preprocessing {
+                FrequencySpacingRow(maximumFrequency: Int(settings.maxFrequency), steps: Int(settings.frequencyStepCount))
+            }
         }
         Section {
             ToggleDisclosureGroup(title: "Mesh grading", helpID: "mesh_grading.skip", isOn: meshGrading) {

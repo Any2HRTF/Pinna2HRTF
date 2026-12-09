@@ -407,8 +407,16 @@ public partial class MainWindow
                 IntegerRow(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", () => defaults.SourceAssignmentFaceCount, v => defaults.SourceAssignmentFaceCount = v);
                 PathRow(simulation, "Evaluation grid", () => appPreferences.EvaluationGrid, v => appPreferences.EvaluationGrid = v,
                     Path.Combine(packageRoot, "HRTFCalculation", "EvaluationGrids", ProjectDocument.DefaultEvaluationGrid), true, "mesh2hrtf.evaluation_grid", grid: true);
-                IntegerRow(simulation, "Highest frequency (Hz)", "mesh2hrtf.max_frequency", () => appPreferences.MaximumFrequency, v => appPreferences.MaximumFrequency = v);
-                IntegerRow(simulation, "Frequency steps (including 0 Hz)", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps, v => appPreferences.FrequencySteps = v);
+                var frequencySpacing = WorkflowText("");
+                void RefreshFrequencySpacing() => UpdateFrequencySpacing(frequencySpacing,
+                    appPreferences.MaximumFrequency.ToString(CultureInfo.InvariantCulture),
+                    appPreferences.FrequencySteps.ToString(CultureInfo.InvariantCulture));
+                IntegerRow(simulation, "Highest frequency (Hz)", "mesh2hrtf.max_frequency", () => appPreferences.MaximumFrequency,
+                    v => { appPreferences.MaximumFrequency = v; RefreshFrequencySpacing(); });
+                IntegerRow(simulation, "Frequency steps (including 0 Hz)", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps,
+                    v => { appPreferences.FrequencySteps = v; RefreshFrequencySpacing(); });
+                RefreshFrequencySpacing();
+                simulation.Children.Add(frequencySpacing);
                 SettingsOption(simulation, "Mesh grading", !defaults.SkipMeshGrading, v => defaults.SkipMeshGrading = !v, controls => {
                     NumberRow(controls, "Minimum edge length (mm)", "mesh_grading.min_edge_length", () => defaults.MeshMinEdgeLength, v => defaults.MeshMinEdgeLength = v);
                     NumberRow(controls, "Maximum edge length (mm)", "mesh_grading.max_edge_length", () => defaults.MeshMaxEdgeLength, v => defaults.MeshMaxEdgeLength = v);

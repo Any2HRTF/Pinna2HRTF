@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using System.Globalization;
 
 namespace Pinna2HRTF.Windows;
 
@@ -21,6 +22,7 @@ public partial class MainWindow
     readonly ComboBox workflowMethod = new();
     readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 };
     FrameworkElement? workflowLevelOffset, workflowSamplingRate;
+    TextBlock? workflowFrequencySpacing;
     readonly StackPanel workflowSpatial = new() { Spacing = 8 };
     readonly StackPanel workflowMeshGrading = new() { Spacing = 3 };
     readonly ToggleSwitch meshGradingBox = new();
@@ -193,6 +195,8 @@ public partial class MainWindow
         simulation.Children.Add(PathSettingPanel("Evaluation grid", "mesh2hrtf.evaluation_grid", evaluationGridBox, BrowseEvaluationGridClicked, directory: true));
         AddSetting(simulation, "Max frequency", "mesh2hrtf.max_frequency", maxFrequencyBox);
         AddSetting(simulation, "Frequency steps (including 0 Hz)", "mesh2hrtf.frequency_steps", frequencyStepsBox);
+        workflowFrequencySpacing = WorkflowText("");
+        simulation.Children.Add(workflowFrequencySpacing);
         foreach (var row in new[] { AddSettingPanel("Min edge length", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length", "mesh_grading.max_edge_length", meshMaxEdgeBox),
             AddSettingPanel("Max error", "mesh_grading.max_error", meshMaxErrorBox), AddSettingPanel("Gamma", "mesh_grading.gamma", meshGammaBox), AddSettingPanel("Gamma opposite", "mesh_grading.gamma_opposite", meshGammaOppositeBox) })
             workflowMeshGrading.Children.Add(row);
@@ -389,11 +393,32 @@ public partial class MainWindow
         else if (action.EditEar != null) _ = ObserveUiTaskAsync(EditPreparedEarAsync(action.EditEar), "Edit ear", selectedProject);
         else if (action.Stage is { } stage && selectedProject is { } target) StartWorkflowSequence(target, [stage]);
     }
+    static void UpdateFrequencySpacing(TextBlock readout, string maximum, string steps)
+    {
+        if (int.TryParse(maximum, NumberStyles.Integer, CultureInfo.InvariantCulture, out var max) && max > 0 &&
+            int.TryParse(steps, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count >= 3 &&
+            SettingsCatalog.ConfigMessage("preprocessing.max_frequency", maximum) == null &&
+            SettingsCatalog.ConfigMessage("preprocessing.frequency_step_count", steps) == null)
+        {
+            var spacing = (double)max / (count - 1);
+            readout.Text = $"Frequency spacing: {spacing:0.######} Hz";
+            readout.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            readout.Text = "";
+            readout.Visibility = Visibility.Collapsed;
+        }
+    }
+
     void RefreshWorkflow()
     {
         updatingWorkflow = true;
         try {
             var p = selectedProject; var scan = p?.Settings.ScanPreparation.Enabled == true; var busy = p == null || ProjectBusy(p.Id);
+            if (workflowFrequencySpacing != null)
+                UpdateFrequencySpacing(workflowFrequencySpacing, p?.Settings.Preprocessing.MaxFrequency ?? "",
+                    p?.Settings.Preprocessing.FrequencyStepCount ?? "");
             var status = p == null ? null : CurrentStatus(p);
             var scanPrepared = !scan || status?.Done(Stage.ScanPreparation) == true;
             workflowSource.SelectedIndex = scan ? 0 : 1;

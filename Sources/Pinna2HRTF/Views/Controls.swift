@@ -112,6 +112,24 @@ struct SettingToggle: View {
     }
 }
 
+struct FrequencySpacingRow: View {
+    let maximumFrequency: Int?
+    let steps: Int?
+
+    var body: some View {
+        if let maximumFrequency, maximumFrequency > 0, let steps, steps >= 3,
+           SettingsCatalog.range("mesh2hrtf.max_frequency").contains(maximumFrequency),
+           SettingsCatalog.range("mesh2hrtf.frequency_steps").contains(steps) {
+            let spacing = Double(maximumFrequency) / Double(steps - 1)
+            LabeledContent("Frequency spacing") {
+                Text("\(spacing.formatted(.number.precision(.fractionLength(0...6)))) Hz")
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 struct FieldWarning: View {
     let message: String
 

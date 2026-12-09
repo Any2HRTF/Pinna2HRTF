@@ -125,6 +125,7 @@ struct SettingsPaneView: View {
             HelpRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps") {
                 NumberStepperField(title: "Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps", value: $frequencySteps, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
             }
+            FrequencySpacingRow(maximumFrequency: maximumFrequency, steps: frequencySteps)
             SimulationDefaultsRows()
         } header: {
             Text("Simulation Setup")
