@@ -77,7 +77,7 @@ public partial class MainWindow : Window
     Dictionary<string, FlagSetting> flagSettings = [];
     bool workspaceReady;
     readonly List<Expander> settingSections = [];
-    readonly List<Element3D> sceneLights = [];
+    Action<bool>? setMeshAnatomicalLighting;
     readonly List<MeshGeometryModel3D> meshVisuals = [];
     ProjectRegistry registry = new();
     EnvironmentConfig currentEnvironment = new();
@@ -867,9 +867,10 @@ public partial class MainWindow : Window
 
     void EnsureSceneLighting()
     {
-        if (!viewportReady || meshViewport.Items == null || sceneLights.Count > 0)
+        if (!viewportReady || meshViewport.Items == null || setMeshAnatomicalLighting != null)
             return;
-        sceneLights.AddRange(EvenMeshLighting.Install(meshViewport));
+        setMeshAnatomicalLighting = EvenMeshLighting.Install(meshViewport);
+        setMeshAnatomicalLighting(placementSide != null);
     }
 
     void LogSplitterDragged(object sender, DragDeltaEventArgs e)
@@ -2619,6 +2620,7 @@ public partial class MainWindow : Window
             return;
         }
         placementSide = side;
+        setMeshAnatomicalLighting?.Invoke(true);
         placementProjectId = project.Id;
         placementMeshPath = mesh;
         placementMeshIdentity = MeshIdentity(mesh);
@@ -2765,6 +2767,7 @@ public partial class MainWindow : Window
         placementMeshIdentity = null;
         calculatingAutomaticPosition = false;
         placementSide = null;
+        setMeshAnatomicalLighting?.Invoke(false);
         pendingMicrophonePosition = null;
         donePositionButton.IsEnabled = false;
         placementBorder.Visibility = Visibility.Collapsed;
