@@ -4,7 +4,7 @@ import codecs
 import os
 import platform
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Literal
 
 import yaml
@@ -365,7 +365,7 @@ class PipelineConfig(BaseModel):
 
 def resolve_path(path: Path, base: Path) -> Path:
     expanded = Path(path).expanduser()
-    if expanded.is_absolute():
+    if expanded.is_absolute() or PureWindowsPath(str(path)).is_absolute() or PurePosixPath(str(path)).is_absolute():
         return expanded
     return (base / expanded).resolve()
 
