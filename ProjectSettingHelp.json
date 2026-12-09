@@ -99,7 +99,7 @@
   {
     "id": "mesh2hrtf.min_frequency",
     "title": "Min frequency",
-    "description": "Fixed at 0 Hz. Mesh2HRTF does not simulate 0 Hz itself, so the simulated frequencies start at one frequency step, which HRIR export needs.",
+    "description": "The apps use 0 Hz. The CLI accepts positive minimum frequencies for HRTF-only exports. NumCalc skips 0 Hz when building the calculated frequency list.",
     "publications": []
   },
   {
@@ -110,8 +110,8 @@
   },
   {
     "id": "mesh2hrtf.frequency_steps",
-    "title": "Frequency steps",
-    "description": "Number of frequencies from 0 Hz to the max frequency. 0 Hz itself is not simulated, so 129 steps give 128 frequencies. Default: 129.",
+    "title": "Frequency steps (including 0 Hz)",
+    "description": "Number of equally spaced points from 0 Hz to the maximum frequency, counting both endpoints. NumCalc skips 0 Hz, so 129 steps give 128 calculated frequencies. Use at least 3 steps to export HRIRs. Default: 129.",
     "publications": [
       {
         "title": "Brinkmann et al. (2023)",

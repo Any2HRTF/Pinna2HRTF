@@ -402,7 +402,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             emit_live_event(f"{side.title()} ear · Creating Mesh2HRTF project")
             logger(f"Creating {side} Mesh2HRTF project")
             mesh2input_main(
-                head=str(graded[side]), title=settings.title, source_type=source_types[side], filepath=str(projects[side]), mesh2hrtf_path=str(mesh2hrtf_path), evaluationGrids=str(evaluation_grid), method=settings.method, pictures=settings.pictures, reference=settings.reference, computeHRIRs=settings.compute_hrirs, unit=settings.unit, speedOfSound=settings.speed_of_sound, densityOfMedium=settings.air_density, materialSearchPaths=settings.material_search_paths, min_frequency=settings.min_frequency, max_frequency=settings.max_frequency, frequency_vector_type=settings.frequency_vector_type, frequency_step_count=settings.frequency_step_count, tolerance=settings.source_assignment_tolerance, source_position=landmarks[side]["position"], source_assignment_mode=settings.source_assignment_mode, source_face_count=settings.source_assignment_face_count,
+                head=str(graded[side]), title=settings.title, source_type=source_types[side], filepath=str(projects[side]), mesh2hrtf_path=str(mesh2hrtf_path), evaluationGrids=str(evaluation_grid), method=settings.method, pictures=settings.pictures, reference=settings.reference, computeHRIRs=settings.exports_hrirs, unit=settings.unit, speedOfSound=settings.speed_of_sound, densityOfMedium=settings.air_density, materialSearchPaths=settings.material_search_paths, min_frequency=settings.min_frequency, max_frequency=settings.max_frequency, frequency_vector_type=settings.frequency_vector_type, frequency_step_count=settings.frequency_step_count, tolerance=settings.source_assignment_tolerance, source_position=landmarks[side]["position"], source_assignment_mode=settings.source_assignment_mode, source_face_count=settings.source_assignment_face_count,
             )
             from ..RunConfig import validate_hrir_frequencies
             validate_hrir_frequencies(projects[side])
@@ -447,9 +447,9 @@ def preprocess():
     parser.add_argument('--ear-canal-closer-mode', choices=['legacy', 'interpolated'], default=defaults.ear_canal_closer_mode)
     parser.add_argument('--ear-distance', type=float, help='Mean ear distance from head center in mm; preserves left/right asymmetry.')
     parser.add_argument('--ear-lateral-offset', type=float, default=defaults.ear_lateral_offset_mm, help="Shift both ears toward the person's left (+Y) by this many mm.")
-    parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency)
+    parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency, help='Minimum in Hz. A positive minimum exports HRTFs only.')
     parser.add_argument('--max-frequency', type=int, default=defaults.max_frequency)
-    parser.add_argument('--frequency-step-count', type=int, default=defaults.frequency_step_count)
+    parser.add_argument('--frequency-step-count', type=int, default=defaults.frequency_step_count, help='Requested frequency points, including 0 Hz when selected. For one positive frequency, use equal min and max.')
     parser.add_argument('--source-face-count', type=int, default=defaults.source_assignment_face_count)
     parser.add_argument('--replace-previous-backup', action='store_true',
                         help='Allow deleting an older export backup that holds only unchanged generated files. Without it you are asked interactively.')
@@ -470,6 +470,8 @@ def preprocess():
         source_assignment_face_count=args.source_face_count,
         skip_mesh_grading=args.skip_mesh_grading,
     )
+    if settings.hrir_frequency_warning:
+        print("Warning: " + settings.hrir_frequency_warning)
     run_preprocessing_pipeline(
         left_path=args.left_path,
         right_path=args.right_path,

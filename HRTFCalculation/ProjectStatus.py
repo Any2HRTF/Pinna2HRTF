@@ -90,6 +90,7 @@ class ProjectStatus:
         self.outcomes = command.get("stage_outcomes") or {}
         self.other_projects = command.get("other_projects") or []
         self.microphone_meshes = command.get("microphone_meshes") or {}
+        self.app_frequencies = "form_values" in command
         self.values = command.get("form_values") or form_values(self.mapping)
         self.save_location = str((self.mapping.get("paths") or {}).get("output_dir") or "")
         base = Path(self.save_location) if self.save_location else Path.cwd()
@@ -295,10 +296,10 @@ class ProjectStatus:
 
     @cached_property
     def issues(self):
-        by_stage = {stage: [(issue["id"], issue["message"]) for issue in setting_issues(self.values, stage)] for stage in STAGES}
+        by_stage = {stage: [(issue["id"], issue["message"]) for issue in setting_issues(self.values, stage, app_frequencies=self.app_frequencies)] for stage in STAGES}
         result = [dict(issue, stages=[stage for stage in STAGES if (issue["id"], issue["message"]) in by_stage[stage]])
-                  for issue in setting_issues(self.values)]
-        if self.config.postprocessing.spatial_upsampling and len(self.pipeline_sides) < 2:
+                  for issue in setting_issues(self.values, app_frequencies=self.app_frequencies)]
+        if self.config.postprocessing.spatial_upsampling and self.config.preprocessing.exports_hrirs and len(self.pipeline_sides) < 2:
             result.append({"id": "postprocessing.spatial_upsampling", "message": "Spatial upsampling requires both left and right ears.",
                            "stages": ["postprocessing"]})
         if self.config.manual_ppm.enabled:
@@ -531,7 +532,7 @@ class ProjectStatus:
             checked.add(hrtf)
             if transfer.GLOBAL_DataType != "TF":
                 return f"Expected a complex transfer function in {hrtf_name}."
-            if not self.config.preprocessing.compute_hrirs:
+            if not self.config.preprocessing.exports_hrirs:
                 continue
             rate = export_settings.sampling_rate if export_settings.resample_hrirs else native_hrir_rate(transfer)
             hrir_name = hrir_export_name(hrtf, rate)

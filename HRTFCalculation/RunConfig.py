@@ -93,6 +93,9 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
     if any(map(wanted, ("inference", "preprocessing", "numcalc", "postprocessing"))) and not config.scan_preparation.enabled \
             and config.paths.left_ear is None and config.paths.right_ear is None:
         raise ValueError("Set paths.left_ear and/or paths.right_ear, or enable scan_preparation.")
+    warning = config.preprocessing.hrir_frequency_warning
+    if warning and any(map(wanted, ("preprocessing", "numcalc", "postprocessing"))):
+        logger("Warning: " + warning)
     prepared = False
     if wanted("scan-preparation"):
         with stage_outputs(config, "scan-preparation", dry_run):
@@ -616,6 +619,8 @@ def collect_sofa_files(projects: list[Path], output_dir: Path) -> None:
 
 
 def inspect_sofa_files(output_dir: Path) -> None:
+    if not any(output_dir.glob("HRIR_*.sofa")):
+        return
     import matplotlib
     matplotlib.use("Agg", force=True)
     import mesh2hrtf as m2h
@@ -632,10 +637,12 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     install_windows_paths()
     emit_live_event("Converting simulation results to SOFA")
     logger(f"Running postprocessing into {config.postprocessing.output_sofa_dir}")
+    if config.postprocessing.spatial_upsampling and not config.preprocessing.exports_hrirs:
+        logger("Warning: Spatial upsampling was skipped because it requires HRIRs.")
     if dry_run:
         return
     output_dir = config.postprocessing.output_sofa_dir
-    if config.postprocessing.spatial_upsampling:
+    if config.postprocessing.spatial_upsampling and config.preprocessing.exports_hrirs:
         from .Postprocessing.spatial_upsampling import resolve_dependencies
         resolve_dependencies(config.postprocessing)
     reused_torso_free_grid = validate_preprocessing_inputs(config)
@@ -816,8 +823,7 @@ def _publish_export(staging, destination, overwrite, project_root=None, retire_p
     return [target for target, _ in installed]
 
 
-def validate_hrir_frequencies(project: Path) -> None:
-    """Reject frequency vectors that cannot map onto the HRIR FFT bins."""
+def hrir_frequency_error(project: Path) -> str | None:
     import numpy as np
 
     with (project / "parameters.json").open(encoding="utf-8") as stream:
@@ -825,11 +831,17 @@ def validate_hrir_frequencies(project: Path) -> None:
     if not parameters.get("computeHRIRs", False):
         return
     frequencies = np.asarray(parameters["frequencies"], dtype=float).reshape(-1)
-    if len(frequencies) < 2 or not np.all(np.isfinite(frequencies)):
-        raise ValueError(f"Invalid HRIR frequency vector in {project}")
+    if len(frequencies) < 2 or not np.all(np.isfinite(frequencies)) or frequencies[0] <= 0:
+        return f"HRIR export needs at least two finite positive frequencies in {project}."
     spacing = np.diff(frequencies)
     if np.any(spacing <= 0) or not np.allclose(spacing, spacing[0], atol=0.1, rtol=0) or not np.isclose(frequencies[0], spacing[0], atol=0.1, rtol=0):
-        raise ValueError(f"HRIR frequencies in {project} must begin at one frequency step and be evenly spaced")
+        return f"HRIR frequencies in {project} must begin at one frequency step and be evenly spaced."
+    return None
+
+
+def validate_hrir_frequencies(project: Path) -> None:
+    if error := hrir_frequency_error(project):
+        raise ValueError(error)
 
 
 def simulation_parameter(projects: list[Path], key: str):
@@ -874,12 +886,12 @@ def _export_postprocessing(config, output_dir, logger):
             hrtf = output_dir / source.name
             shutil.copy2(source, hrtf)
             acoustic_dc = None
-        if config.preprocessing.compute_hrirs:
+        if config.preprocessing.exports_hrirs:
             write_hrir_from_hrtf(hrtf, speed_of_sound, rate, acoustic_dc, mode)
     if config.postprocessing.normalize:
         from .Postprocessing.postprocessing import normalize_sofa_files
         normalize_sofa_files(output_dir, config.postprocessing.level_offset_db)
-    if config.postprocessing.spatial_upsampling:
+    if config.postprocessing.spatial_upsampling and config.preprocessing.exports_hrirs:
         from .Postprocessing.spatial_upsampling import upsample_hrtf_files
         emit_live_event("Spatially upsampling HRTFs with LocaDyn")
         upsample_hrtf_files(output_dir, config.postprocessing, logger)
@@ -936,20 +948,26 @@ def sofa_cli() -> None:
         raise ValueError("Choose different simulation projects for the left and right ears.")
     output_dir.parent.mkdir(parents=True, exist_ok=True)
     with ExitStack() as locks:
-        for project in projects:
-            validate_hrir_frequencies(project)
         roots = {project.parent.parent if project.parent.name == "Projects" else project for project in projects}
         for root in sorted(roots):
             if not locks.enter_context(output_manifest_lock(root)):
                 raise RuntimeError(f"Project outputs are busy: {root}")
             require_no_slurm_jobs(root)
+        frequency_errors = [error for project in projects if (error := hrir_frequency_error(project))]
+        for error in frequency_errors:
+            log_default("Warning: " + error + " Only HRTFs will be exported.")
         with tempfile.TemporaryDirectory(prefix=".pinna-export-", dir=output_dir.parent) as temporary:
             staging = Path(temporary)
             results = []
             for index, project in enumerate(projects):
                 staged_project = staging / str(index)
                 staged_project.mkdir()
-                shutil.copy2(project / "parameters.json", staged_project / "parameters.json")
+                if frequency_errors:
+                    parameters = json.loads((project / "parameters.json").read_text(encoding="utf-8"))
+                    parameters["computeHRIRs"] = False
+                    write_json(staged_project / "parameters.json", parameters)
+                else:
+                    shutil.copy2(project / "parameters.json", staged_project / "parameters.json")
                 for folder in ("ObjectMeshes", "EvaluationGrids", "NumCalc"):
                     shutil.copytree(project / folder, staged_project / folder, copy_function=link_solver_file)
                 m2h.output2hrtf(str(staged_project))

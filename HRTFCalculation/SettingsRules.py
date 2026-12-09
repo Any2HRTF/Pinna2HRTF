@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import math
 
+from .Config import PreprocessingConfig, frequency_plan
+
 STAGES = ("scan-preparation", "inference", "preprocessing", "numcalc", "postprocessing")
 SIMULATION_STAGES = ("preprocessing",)
 SCAN_STAGES = ("scan-preparation", "inference", "preprocessing")
@@ -12,8 +14,8 @@ FIELDS = (
      "message": "Min frequency is fixed at 0 Hz.", "stages": SIMULATION_STAGES},
     {"id": "mesh2hrtf.max_frequency", "config": "preprocessing.max_frequency", "kind": "integer", "minimum": 1, "maximum": 96000,
      "message": "Use 1 to 96000 Hz.", "stages": SIMULATION_STAGES},
-    {"id": "mesh2hrtf.frequency_steps", "config": "preprocessing.frequency_step_count", "kind": "integer", "minimum": 2, "maximum": 8193,
-     "message": "Use 2 to 8193 frequency steps.", "stages": SIMULATION_STAGES},
+    {"id": "mesh2hrtf.frequency_steps", "config": "preprocessing.frequency_step_count", "kind": "integer", "minimum": 3, "maximum": 8193,
+     "message": "Use 3 to 8193 frequency steps.", "stages": SIMULATION_STAGES},
     {"id": "mesh2hrtf.microphone_faces", "config": "preprocessing.source_assignment_face_count", "kind": "integer", "minimum": 1, "maximum": 100,
      "message": "Use 1 to 100 microphone faces.", "stages": SIMULATION_STAGES},
     {"id": "mesh2hrtf.ear_distance", "config": "preprocessing.ear_distance", "kind": "decimal", "exclusive_minimum": 0, "optional": True,
@@ -106,7 +108,7 @@ SWITCHES = (
     {"id": "postprocessing.normalize", "config": "postprocessing.normalize"},
     {"id": "postprocessing.resample_hrirs", "config": "postprocessing.resample_hrirs"},
     {"id": "postprocessing.spatial_upsampling", "config": "postprocessing.spatial_upsampling"},
-    {"id": "mesh2hrtf.compute_hrirs", "config": "preprocessing.compute_hrirs"},
+    {"id": "mesh2hrtf.frequency_vector_type", "config": "preprocessing.frequency_vector_type"},
 )
 
 FREQUENCY_FIELDS = ("mesh2hrtf.min_frequency", "mesh2hrtf.max_frequency", "mesh2hrtf.frequency_steps")
@@ -116,8 +118,6 @@ RELATIONS = (
      "message": "Max frequency must be greater than min frequency.", "stages": SIMULATION_STAGES},
     {"id": "mesh_grading.max_edge_length", "kind": "at_least", "other": "mesh_grading.min_edge_length",
      "message": "Max edge length must be at least the min edge length.", "stages": SIMULATION_STAGES},
-    {"id": "mesh2hrtf.frequency_steps", "kind": "hrir_frequency_count", "fields": FREQUENCY_FIELDS,
-     "message": "HRIRs need at least 2 frequencies above 0 Hz.", "stages": SIMULATION_STAGES},
     {"id": "scan.side_max", "kind": "greater", "other": "scan.side_min", "when": "scan.enabled",
      "message": "Outer crop limit must exceed inner crop limit.", "stages": SCAN_STAGES},
     {"id": "scan.sides", "kind": "any", "fields": ("scan.prepare_left", "scan.prepare_right"), "when": "scan.enabled",
@@ -171,39 +171,37 @@ def enabled(values: dict[str, str], rule: dict) -> bool:
     return ("when" not in rule or on(rule["when"])) and ("unless" not in rule or not on(rule["unless"]))
 
 
-def simulated_frequencies(minimum: int, maximum: int, steps: int) -> list[float]:
-    step = (maximum - minimum) / (steps - 1) if maximum != minimum else 0
-    frequencies = [minimum + index * step for index in range(steps if step else 1)]
-    return frequencies[1:] if frequencies[0] == 0 else frequencies
+def cli_frequency_issues(values: dict[str, str]) -> list[dict]:
+    defaults = PreprocessingConfig()
+    fallback = (defaults.min_frequency, defaults.max_frequency, defaults.frequency_step_count)
+    parsed = [number(values.get(field, str(default)), "integer") for field, default in zip(FREQUENCY_FIELDS, fallback)]
+    for field, value in zip(FREQUENCY_FIELDS, parsed):
+        if value is None:
+            return [{"id": field, "message": "Enter a whole number.", "stages": SIMULATION_STAGES}]
+    vector_type = values.get("mesh2hrtf.frequency_vector_type", defaults.frequency_vector_type)
+    if vector_type not in ("Num steps", "Step size"):
+        return [{"id": "mesh2hrtf.frequency_vector_type", "message": "Use Num steps or Step size.", "stages": SIMULATION_STAGES}]
+    error, _ = frequency_plan(*parsed, vector_type)
+    return [{"id": "mesh2hrtf.frequency_steps", "message": error, "stages": SIMULATION_STAGES}] if error else []
 
-
-def hrir_frequency_problem(values: dict[str, str]) -> bool:
-    if values.get("mesh2hrtf.compute_hrirs", "true").strip().lower() != "true":
-        return False
-    minimum, maximum, steps = (number(values[field], "integer") for field in FREQUENCY_FIELDS)
-    if minimum is None or maximum is None or steps is None or maximum < minimum:
-        return False
-    return len(simulated_frequencies(minimum, maximum, steps)) < 2
-
-
-def issues(values: dict[str, str], stage: str | None = None) -> list[dict]:
-    found = []
+def issues(values: dict[str, str], stage: str | None = None, *, app_frequencies: bool = True) -> list[dict]:
+    found = [] if app_frequencies else cli_frequency_issues(values)
     by_id = {rule["id"]: rule for rule in FIELDS}
     for rule in FIELDS:
+        if not app_frequencies and rule["id"] in FREQUENCY_FIELDS:
+            continue
         if rule["id"] in values and enabled(values, rule):
             message = field_message(rule, values[rule["id"]])
             if message:
                 found.append({"id": rule["id"], "message": message, "stages": rule["stages"]})
     invalid = {issue["id"] for issue in found}
     for rule in RELATIONS:
+        if not app_frequencies and rule["id"] in FREQUENCY_FIELDS:
+            continue
         if not enabled(values, rule) or not enabled(values, by_id.get(rule["id"], {})):
             continue
         if rule["kind"] == "any":
             if not any(values.get(field, "").strip().lower() == "true" for field in rule["fields"]):
-                found.append({"id": rule["id"], "message": rule["message"], "stages": rule["stages"]})
-            continue
-        if rule["kind"].startswith("hrir_frequency"):
-            if all(field in values and field not in invalid for field in rule["fields"]) and hrir_frequency_problem(values):
                 found.append({"id": rule["id"], "message": rule["message"], "stages": rule["stages"]})
             continue
         if rule["id"] in invalid or rule["other"] in invalid or rule["id"] not in values or rule["other"] not in values:
@@ -249,7 +247,7 @@ def form_values(config: dict) -> dict[str, str]:
     return values
 
 
-def check(config: dict, stage: str | None = None) -> list[dict]:
+def check(config: dict, stage: str | None = None, *, app_frequencies: bool = False) -> list[dict]:
     if stage is not None and stage not in STAGES:
         raise ValueError("Unknown stage: " + stage)
-    return issues(form_values(config), stage)
+    return issues(form_values(config), stage, app_frequencies=app_frequencies)

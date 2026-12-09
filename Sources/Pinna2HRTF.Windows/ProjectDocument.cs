@@ -179,6 +179,8 @@ internal static class ProjectDocument
             Set(section, key, ConfigValue(field, p));
         }
         var pre = p.Settings.Preprocessing; var manual = p.Settings.ManualPPM;
+        Set("preprocessing", "frequency_vector_type", "Num steps");
+        Set("preprocessing", "compute_hrirs", true);
         Set("paths", "output_dir", p.SaveLocation);
         Set("paths", "external_deps_dir", environment.ExternalDir);
         Set("paths", "mesh2hrtf_path", environment.Mesh2HrtfPath);

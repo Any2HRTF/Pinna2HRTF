@@ -196,7 +196,6 @@ public partial class MainWindow : Window
     readonly TextBox scanPathBox = new();
     readonly TextBox saveLocationBox = new();
     readonly TextBox evaluationGridBox = new();
-    readonly TextBox minFrequencyBox = new();
     readonly TextBox maxFrequencyBox = new();
     readonly TextBox frequencyStepsBox = new();
     readonly TextBox samplingRateBox = new();
@@ -1318,8 +1317,6 @@ public partial class MainWindow : Window
         ["mesh2hrtf.evaluation_grid"] = new(evaluationGridBox, p => p.Settings.Preprocessing.EvaluationGrid,
             (p, value) => p.Settings.Preprocessing.EvaluationGrid = value.Trim(), ""),
 
-        ["mesh2hrtf.min_frequency"] = new(minFrequencyBox, p => p.Settings.Preprocessing.MinFrequency,
-            (p, value) => p.Settings.Preprocessing.MinFrequency = value.Trim(), SettingsCatalog.Text("preprocessing.min_frequency")),
         ["mesh2hrtf.max_frequency"] = new(maxFrequencyBox, p => p.Settings.Preprocessing.MaxFrequency,
             (p, value) => p.Settings.Preprocessing.MaxFrequency = value.Trim(), SettingsCatalog.Text("preprocessing.max_frequency")),
         ["mesh2hrtf.frequency_steps"] = new(frequencyStepsBox, p => p.Settings.Preprocessing.FrequencyStepCount,

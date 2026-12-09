@@ -407,9 +407,8 @@ public partial class MainWindow
                 IntegerRow(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", () => defaults.SourceAssignmentFaceCount, v => defaults.SourceAssignmentFaceCount = v);
                 PathRow(simulation, "Evaluation grid", () => appPreferences.EvaluationGrid, v => appPreferences.EvaluationGrid = v,
                     Path.Combine(packageRoot, "HRTFCalculation", "EvaluationGrids", ProjectDocument.DefaultEvaluationGrid), true, "mesh2hrtf.evaluation_grid", grid: true);
-                simulation.Children.Add(new SettingsCard { Header = DefaultsLabel("Lowest frequency (Hz)", "mesh2hrtf.min_frequency"), Description = "Fixed for HRIR export", Content = new TextBlock { Text = "0", VerticalAlignment = VerticalAlignment.Center } });
                 IntegerRow(simulation, "Highest frequency (Hz)", "mesh2hrtf.max_frequency", () => appPreferences.MaximumFrequency, v => appPreferences.MaximumFrequency = v);
-                IntegerRow(simulation, "Frequency steps", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps, v => appPreferences.FrequencySteps = v);
+                IntegerRow(simulation, "Frequency steps (including 0 Hz)", "mesh2hrtf.frequency_steps", () => appPreferences.FrequencySteps, v => appPreferences.FrequencySteps = v);
                 SettingsOption(simulation, "Mesh grading", !defaults.SkipMeshGrading, v => defaults.SkipMeshGrading = !v, controls => {
                     NumberRow(controls, "Minimum edge length (mm)", "mesh_grading.min_edge_length", () => defaults.MeshMinEdgeLength, v => defaults.MeshMinEdgeLength = v);
                     NumberRow(controls, "Maximum edge length (mm)", "mesh_grading.max_edge_length", () => defaults.MeshMaxEdgeLength, v => defaults.MeshMaxEdgeLength = v);

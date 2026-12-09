@@ -118,18 +118,12 @@ struct SettingsPaneView: View {
         Section {
             locationPicker("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", path: $evaluationGrid,
                            defaultTitle: "ARI Grid (91 directions)", choose: chooseGrid)
-            HelpRow("Lowest frequency", helpID: "mesh2hrtf.min_frequency") {
-                HStack(spacing: 8) {
-                    Text("Fixed for HRIR export").foregroundStyle(.secondary)
-                    Text("0 Hz").monospacedDigit()
-                }
-            }
             HelpRow("Highest frequency", helpID: "mesh2hrtf.max_frequency") {
                 NumberStepperField(title: "Highest frequency", value: $maximumFrequency,
                                    range: SettingsCatalog.range("mesh2hrtf.max_frequency").clamped(to: 1...Int.max), step: 100, unit: "Hz")
             }
-            HelpRow("Frequency steps", helpID: "mesh2hrtf.frequency_steps") {
-                NumberStepperField(title: "Frequency steps", value: $frequencySteps, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
+            HelpRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps") {
+                NumberStepperField(title: "Frequency steps (including 0 Hz)", value: $frequencySteps, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
             }
             SimulationDefaultsRows()
         } header: {

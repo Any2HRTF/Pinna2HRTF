@@ -218,7 +218,7 @@ EDITABLE_SETTINGS = {
     ),
     "preprocessing": (
         "title", "ear_distance", "ear_lateral_offset_mm", "min_frequency", "max_frequency",
-        "frequency_step_count", "source_assignment_face_count", "source_position_input_left",
+        "frequency_step_count", "frequency_vector_type", "compute_hrirs", "source_assignment_face_count", "source_position_input_left",
         "source_position_input_right", "mesh_min_edge_length", "mesh_max_edge_length",
         "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading", "head_radius_scale",
         "head_width_scale", "head_height_scale", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
@@ -451,7 +451,7 @@ def new_project_workflow(values: dict) -> dict:
     for section, entries in settings.items():
         checked[section].update(entries)
     checked["scan_preparation"]["enabled"] = True
-    for issue in check(checked):
+    for issue in check(checked, app_frequencies=True):
         if issue["id"] not in {"scan.path", "ear_model.method"}:
             raise ValueError("New-project defaults: " + issue["message"])
     config = PipelineConfig.model_validate(settings)

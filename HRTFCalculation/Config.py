@@ -170,10 +170,10 @@ class PreprocessingConfig(BaseModel):
     source_type_right: str = "Right ear"
     title: str = "HRTF Simulation"
     method: str = "ML-FMM BEM"
-    min_frequency: int = 0
-    max_frequency: int = 24000
-    frequency_vector_type: str = "Num steps"
-    frequency_step_count: int = Field(default=129, ge=2)
+    min_frequency: int = Field(default=0, ge=0)
+    max_frequency: int = Field(default=24000, gt=0)
+    frequency_vector_type: Literal["Num steps", "Step size"] = "Num steps"
+    frequency_step_count: int = Field(default=129, ge=1)
     compute_hrirs: bool = True
     pictures: bool = False
     reference: bool = True
@@ -188,6 +188,45 @@ class PreprocessingConfig(BaseModel):
     source_position_right: tuple[float, float, float] | None = None
     source_position_input_left: tuple[float, float, float] | None = None
     source_position_input_right: tuple[float, float, float] | None = None
+
+    @model_validator(mode="after")
+    def validate_frequency_plan(self):
+        error, _ = frequency_plan(self.min_frequency, self.max_frequency, self.frequency_step_count, self.frequency_vector_type)
+        if error:
+            raise ValueError(error)
+        return self
+
+    @property
+    def hrir_frequency_warning(self) -> str | None:
+        return frequency_plan(self.min_frequency, self.max_frequency, self.frequency_step_count, self.frequency_vector_type)[1]
+
+    @property
+    def exports_hrirs(self) -> bool:
+        return self.compute_hrirs and self.hrir_frequency_warning is None
+
+
+def frequency_plan(minimum: int, maximum: int, value: int, vector_type: str) -> tuple[str | None, str | None]:
+    if minimum < 0 or maximum <= 0 or maximum < minimum:
+        return "Choose a nonnegative minimum and a positive maximum at least as large as the minimum.", None
+    if value < 1:
+        return "Use a positive frequency step count or step size.", None
+    if maximum == minimum:
+        count = 1
+    elif vector_type == "Step size":
+        intervals, remainder = divmod(maximum - minimum, value)
+        if remainder:
+            return "The frequency step size must divide the frequency range exactly.", None
+        count = intervals + 1
+    elif value < 2:
+        return "Use at least two frequency steps for a range, or set both endpoints to the same positive frequency.", None
+    else:
+        count = value
+    if minimum > 0:
+        return None, "HRIR export requires a minimum frequency of 0 Hz. Only HRTFs will be exported."
+    if count < 3:
+        return None, "HRIR export requires at least two calculated frequencies above 0 Hz. Only HRTFs will be exported."
+    return None, None
+
 
 class NumCalcConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -290,8 +329,8 @@ class PipelineConfig(BaseModel):
 
     @model_validator(mode="after")
     def acoustic_hrir_output(self):
-        if self.preprocessing.torso_mode == "acoustic" and not self.preprocessing.compute_hrirs:
-            raise ValueError("Acoustic torso modelling requires preprocessing.compute_hrirs: true.")
+        if self.preprocessing.torso_mode == "acoustic" and not self.preprocessing.exports_hrirs:
+            raise ValueError("Acoustic torso modelling requires HRIR export. Use a minimum frequency of 0 Hz and at least two calculated frequencies above 0 Hz.")
         return self
 
     def resolved(self, base_dir: Path | None = None) -> "PipelineConfig":

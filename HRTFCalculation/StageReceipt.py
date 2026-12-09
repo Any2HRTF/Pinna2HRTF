@@ -112,7 +112,7 @@ def read_receipt(config, stage):
 
 def spatial_upsampling_current(config):
     settings = config.postprocessing
-    if not settings.spatial_upsampling:
+    if not settings.spatial_upsampling or not config.preprocessing.exports_hrirs:
         return True
     from .Postprocessing.spatial_upsampling import dense_name
     root = Path(settings.output_sofa_dir)
