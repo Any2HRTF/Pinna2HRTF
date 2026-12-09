@@ -77,7 +77,7 @@ public partial class MainWindow : Window
     Dictionary<string, FlagSetting> flagSettings = [];
     bool workspaceReady;
     readonly List<Expander> settingSections = [];
-    Action<bool>? setMeshAnatomicalLighting;
+    readonly List<Element3D> sceneLights = [];
     readonly List<MeshGeometryModel3D> meshVisuals = [];
     ProjectRegistry registry = new();
     EnvironmentConfig currentEnvironment = new();
@@ -867,10 +867,9 @@ public partial class MainWindow : Window
 
     void EnsureSceneLighting()
     {
-        if (!viewportReady || meshViewport.Items == null || setMeshAnatomicalLighting != null)
+        if (!viewportReady || meshViewport.Items == null || sceneLights.Count > 0)
             return;
-        setMeshAnatomicalLighting = EvenMeshLighting.Install(meshViewport);
-        setMeshAnatomicalLighting(placementSide != null);
+        sceneLights.AddRange(EvenMeshLighting.Install(meshViewport));
     }
 
     void LogSplitterDragged(object sender, DragDeltaEventArgs e)
@@ -2334,7 +2333,19 @@ public partial class MainWindow : Window
             RemoveMeshVisuals();
             currentMesh = loaded;
             UpdateAlignmentAxes();
-            meshVisual = new MeshGeometryModel3D { Geometry = currentMesh.Geometry, Material = new PhongMaterial { AmbientColor = new Color4(0.18f, 0.22f, 0.22f, 1), DiffuseColor = new Color4(0.48f, 0.68f, 0.66f, 1), EmissiveColor = new Color4(0.035f, 0.045f, 0.045f, 1), SpecularColor = new Color4(0.12f, 0.14f, 0.14f, 1), SpecularShininess = 12 }, CullMode = SharpDX.Direct3D11.CullMode.None };
+            var isEarSurface = placementSide != null || artifact.Title.Contains(" ear", StringComparison.OrdinalIgnoreCase);
+            meshVisual = new MeshGeometryModel3D
+            {
+                Geometry = currentMesh.Geometry, CullMode = SharpDX.Direct3D11.CullMode.None,
+                Material = new PhongMaterial
+                {
+                    EnableFlatShading = isEarSurface,
+                    AmbientColor = new Color4(0.18f, 0.22f, 0.22f, 1),
+                    DiffuseColor = new Color4(0.48f, 0.68f, 0.66f, 1),
+                    EmissiveColor = new Color4(0.035f, 0.045f, 0.045f, 1),
+                    SpecularColor = new Color4(0.12f, 0.14f, 0.14f, 1), SpecularShininess = 12
+                }
+            };
             meshVisual.RenderWireframe = false;
             meshVisual.WireframeColor = ColorHelper.FromArgb(65, 31, 56, 56);
             meshViewport.Items.Add(meshVisual);
@@ -2602,7 +2613,6 @@ public partial class MainWindow : Window
             return;
         }
         placementSide = side;
-        setMeshAnatomicalLighting?.Invoke(true);
         placementProjectId = project.Id;
         placementMeshPath = mesh;
         placementMeshIdentity = MeshIdentity(mesh);
@@ -2749,7 +2759,6 @@ public partial class MainWindow : Window
         placementMeshIdentity = null;
         calculatingAutomaticPosition = false;
         placementSide = null;
-        setMeshAnatomicalLighting?.Invoke(false);
         pendingMicrophonePosition = null;
         donePositionButton.IsEnabled = false;
         placementBorder.Visibility = Visibility.Collapsed;
