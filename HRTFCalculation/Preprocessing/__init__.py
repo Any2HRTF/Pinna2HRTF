@@ -241,6 +241,9 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             raise RuntimeError("Cancelled: the older export backups were left unchanged.")
     approved_backups = {str(path): fingerprint for path, _, fingerprint in to_replace}
 
+    from .src.head_stitcher import head_stitcher
+    from .src.material_assign_and_mesh2input import main as mesh2input_main
+
     def is_input(path):
         resolved = path.resolve()
         return any(resolved == selected or resolved in selected.parents for selected in protected)
@@ -371,7 +374,6 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             else:
                 result = cut_eararea(head_mesh, ear_mesh, ear_cut_clearance_scale=settings.ear_cut_clearance_scale, side=side, mode=settings.ear_cut_mode)
             result.export(cut[side])
-        from .src.head_stitcher import head_stitcher
         for side, ear in ears.items():
             if ear is None:
                 continue
@@ -398,7 +400,6 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
         export_staging = Path(tempfile.mkdtemp(prefix=f".{left_project.name}-staging-", dir=left_project.parent))
         left_project = export_staging / "Left"
         right_project = export_staging / "Right"
-        from .src.material_assign_and_mesh2input import main as mesh2input_main
         projects = {"left": left_project, "right": right_project}
         source_types = {"left": settings.source_type_left, "right": settings.source_type_right}
         for side, ear in ears.items():

@@ -96,6 +96,8 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
     warning = config.preprocessing.hrir_frequency_warning
     if warning and any(map(wanted, ("preprocessing", "numcalc", "postprocessing"))):
         logger("Warning: " + warning)
+    if os.name == "nt" and wanted("preprocessing") and not dry_run:
+        import bpy
     prepared = False
     if wanted("scan-preparation"):
         with stage_outputs(config, "scan-preparation", dry_run):
