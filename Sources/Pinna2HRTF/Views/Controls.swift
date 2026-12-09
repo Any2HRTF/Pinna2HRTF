@@ -167,6 +167,18 @@ struct LabeledTextField: View {
     var validationError: String?
     var note: String?
     @Environment(\.fieldMessages) private var fieldMessages
+    @State private var draft: String?
+    @FocusState private var focused: Bool
+
+    private var editedText: Binding<String> {
+        Binding(get: { draft ?? text }, set: { draft = $0 })
+    }
+
+    private func commit() {
+        guard let value = draft else { return }
+        draft = nil
+        if value != text { text = value }
+    }
 
     init(_ title: String, helpID: String, text: Binding<String>, fieldEnabled: Bool = true, validationError: String? = nil, note: String? = nil) {
         self.title = title
@@ -188,13 +200,17 @@ struct LabeledTextField: View {
                     if let note {
                         Text(note).foregroundStyle(.secondary)
                     }
-                    TextField(title, text: $text)
+                    TextField(title, text: editedText)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(isNumber ? .trailing : .leading)
                         .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
                         .padding(.vertical, 3)
                         .disabled(!fieldEnabled)
+                        .focused($focused)
+                        .onSubmit(commit)
+                        .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+                        .onChange(of: text) { _, _ in draft = nil }
                 }
                 if fieldEnabled, let error = validationError ?? fieldMessages[helpID] {
                     FieldWarning(error)
