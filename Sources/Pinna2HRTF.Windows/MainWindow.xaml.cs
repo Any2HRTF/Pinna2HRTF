@@ -2253,24 +2253,6 @@ public partial class MainWindow : Window
         return list.DistinctBy(x => Path.GetFullPath(x.Path), StringComparer.OrdinalIgnoreCase).ToList();
     }
 
-    void InspectWorkflowEar(string side)
-    {
-        if (selectedProject is not { } project || placementSide != null || scanAlignmentMode ||
-            CurrentStatus(project)?.SourceEar(side) is not string path) return;
-        var artifact = artifacts.FirstOrDefault(item => SamePath(item.Path, path));
-        if (artifact == null)
-        {
-            RememberSelectedArtifact(path);
-            RefreshArtifacts();
-            return;
-        }
-
-        refreshingArtifacts = true;
-        try { artifactPicker.SelectedItem = artifact; }
-        finally { refreshingArtifacts = false; }
-        OpenArtifact(artifact);
-    }
-
     void SelectAlignmentArtifact(Artifact artifact)
     {
         var listed = artifacts.FirstOrDefault(item => SamePath(item.Path, artifact.Path));

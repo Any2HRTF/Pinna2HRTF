@@ -27,7 +27,7 @@ public partial class MainWindow
     readonly StackPanel workflowMeshGrading = new() { Spacing = 3 };
     readonly ToggleSwitch meshGradingBox = new();
     readonly Expander workflowMeshGradingExpander = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-    readonly List<(string Side, StackPanel Row, TextBlock Status, Button Inspect, Button Edit, Button Original)> workflowEarRows = [];
+    readonly List<(string Side, StackPanel Row, TextBlock Status, Button Edit, Button Original)> workflowEarRows = [];
     readonly List<(string Side, StackPanel Row, TextBlock Status, Button Fit)> workflowFitRows = [];
     readonly Button workflowCompact = new() { Content = "Show workflow", MaxWidth = 260 };
     readonly ProgressBar workflowProgress = new() { IsIndeterminate = true, Visibility = Visibility.Collapsed };
@@ -141,14 +141,13 @@ public partial class MainWindow
             var row = new StackPanel { Spacing = 6 };
             var status = WorkflowText("");
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            var inspect = WorkflowButton("Inspect", (_, _) => InspectWorkflowEar(side));
             var edit = WorkflowButton("Edit...", async (_, _) => await EditPreparedEarAsync(side));
-            actions.Children.Add(inspect); actions.Children.Add(edit); row.Children.Add(WorkflowEarRow(side, status, actions));
+            actions.Children.Add(edit); row.Children.Add(WorkflowEarRow(side, status, actions));
             var original = WorkflowButton("Use original ear", async (_, _) => {
                 if (selectedProject is { } project)
                     await ObserveUiTaskAsync(UseOriginalEarAsync(project, side), "Use original ear", project);
             }); row.Children.Add(original); prepare.Children.Add(row);
-            workflowEarRows.Add((side, row, status, inspect, edit, original));
+            workflowEarRows.Add((side, row, status, edit, original));
         }
         var model = workflowPages[EarModelPage];
         workflowMethod.ItemsSource = EarModelChoices.Select(choice => choice.Title).ToArray();
@@ -434,7 +433,6 @@ public partial class MainWindow
             foreach (var row in workflowEarRows) {
                 row.Row.Visibility = sides.Contains(row.Side) ? Visibility.Visible : Visibility.Collapsed;
                 var ready = p != null && scanPrepared && status?.SourceEar(row.Side) != null;
-                row.Inspect.IsEnabled = row.Edit.IsEnabled = ready && !busy;
                 var saved = p != null && p.Settings.ScanPreparation.EarEdit(row.Side) != null;
                 row.Original.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
                 row.Status.Text = saved ? status?.EarEditCurrent(row.Side) == true ? "Saved edit in use" : "Saved edit outdated" : ready ? "Ready - editing optional" : "Prepare or choose an ear first";

@@ -174,12 +174,6 @@ struct ProjectInspectorView: View {
         let editOutdated = hasEdit && store.selectedProjectStatus.map { !$0.currentEarEdits.contains(side) } == true
         return LabeledContent {
             HStack(spacing: 6) {
-                Button("Inspect") {
-                    if let url = store.selectedProjectStatus?.sourceEar(side) {
-                        store.viewer.openArtifact(Artifact(title: "\(side.title) ear", url: url))
-                    }
-                }
-                .disabled(!fittable)
                 Button("Edit…") { store.beginEarEditing(side) }
                     .disabled(!fittable)
                 if hasEdit {
