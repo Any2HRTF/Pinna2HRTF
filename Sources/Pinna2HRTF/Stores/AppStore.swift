@@ -223,7 +223,7 @@ final class AppStore: ObservableObject {
                 }
                 guard choice == .alertFirstButtonReturn else { return }
                 let result = await Task.detached { outputs.reset(from: boundary) }.value
-                activity.append(result.summary, for: original.id)
+                reportOutputReset(result, for: original.id)
                 mutateProject(original.id) { project in
                     project.reconcileAfterOutputReset()
                     if result.success { update(&project) }
@@ -435,7 +435,7 @@ final class AppStore: ObservableObject {
 
     private func showProjectRemovalError(_ message: String) {
         let alert = NSAlert()
-        alert.messageText = "The project couldn’t be moved to the Trash."
+        alert.messageText = "Could not remove project"
         alert.informativeText = message
         alert.alertStyle = .warning
         alert.addButton(withTitle: "OK")
@@ -443,10 +443,10 @@ final class AppStore: ObservableObject {
     }
 
     func offerSettingsReload(for projectID: UUID) {
-        guard let project = library.projects.first(where: { $0.id == projectID }) else { return }
+        guard library.projects.contains(where: { $0.id == projectID }) else { return }
         let alert = NSAlert()
-        alert.messageText = "The settings for “\(project.name)” changed on disk."
-        alert.informativeText = "Reload them to continue. Changes made here since they were loaded are replaced."
+        alert.messageText = "Project settings changed"
+        alert.informativeText = "Project Settings.yaml changed after it was loaded. Reload it to continue."
         alert.addButton(withTitle: "Reload")
         alert.addButton(withTitle: "Cancel")
         presentProjectAlert(alert) { [self] response in
@@ -516,7 +516,7 @@ final class AppStore: ObservableObject {
         }
         guard !source.isEmpty else { meshEditorError = "Choose a full-head scan first."; return }
         guard FileManager.default.fileExists(atPath: source) else {
-            missingOriginalScan = URL(fileURLWithPath: source).lastPathComponent; return
+            missingOriginalScan = source; return
         }
         if let conflict = outputLocationConflict(for: project) {
             meshEditorError = conflict; return
@@ -769,10 +769,10 @@ final class AppStore: ObservableObject {
 
     private func confirmResetOutputs(then reset: @escaping () -> Void) {
         let alert = NSAlert()
-        alert.messageText = "Reset generated outputs?"
-        alert.informativeText = "Generated results are removed. Inputs, edits, fits, microphone positions, settings and logs are kept."
+        alert.messageText = "Reset workflow outputs?"
+        alert.informativeText = "Remove generated outputs from all stages? Input meshes, microphone positions, settings and project logs will be kept."
         alert.alertStyle = .warning
-        alert.addButton(withTitle: "Reset").hasDestructiveAction = true
+        alert.addButton(withTitle: "Reset Outputs").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
         presentProjectAlert(alert) { response in
             if response == .alertFirstButtonReturn { reset() }
@@ -801,12 +801,23 @@ final class AppStore: ObservableObject {
                     viewer.resetViewer()
                     refreshArtifacts()
                 }
-                activity.append(result.summary, for: project.id)
+                reportOutputReset(result, for: project.id)
                 completion?(result.success)
             }
         } catch {
-            activity.append("Could not reset outputs: \(error.localizedDescription)", for: project.id)
+            reportOutputReset(.init(failure: error.localizedDescription), for: project.id)
             completion?(false)
         }
+    }
+
+    private func reportOutputReset(_ result: GeneratedOutputManifest.ResetResult, for projectID: UUID) {
+        activity.append(result.summary, for: projectID)
+        guard !result.success else { return }
+        let alert = NSAlert()
+        alert.messageText = result.deleted > 0 ? "Some outputs were kept" : "Outputs weren’t reset"
+        alert.informativeText = result.summary
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        presentProjectAlert(alert) { _ in }
     }
 }

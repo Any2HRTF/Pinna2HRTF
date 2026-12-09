@@ -48,8 +48,8 @@ enum InputHandling: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .copy: "Copy inputs"
-        case .reference: "Reference inputs"
+        case .copy: "Copy into project"
+        case .reference: "Reference original files"
         }
     }
 }

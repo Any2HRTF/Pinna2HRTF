@@ -49,11 +49,11 @@ struct ContentView: View {
             if let request = store.ppmFittingRequest { PPMFittingView.present(request, store: store) }
         }
         .onChange(of: store.editorRevealRequest) { EditorWindowController.revealOpenEditors() }
-        .alert("Original Scan Not Found", isPresented: Binding(get: { store.missingOriginalScan != nil }, set: { if !$0 { store.missingOriginalScan = nil } })) {
+        .alert("Original head scan needed", isPresented: Binding(get: { store.missingOriginalScan != nil }, set: { if !$0 { store.missingOriginalScan = nil } })) {
             Button("Choose Scan…") { store.missingOriginalScan = nil; store.chooseHeadScanAndAlign() }
             Button("Cancel", role: .cancel) { store.missingOriginalScan = nil }
         } message: {
-            Text("“\(store.missingOriginalScan ?? "")” was moved or deleted. Choose the full-head scan to align it again.")
+            Text("Could not find the original scan: \(store.missingOriginalScan ?? "")")
         }
         .alert("Cannot Edit Mesh", isPresented: Binding(get: { store.meshEditorError != nil }, set: { if !$0 { store.meshEditorError = nil } })) {
             Button("OK") { store.meshEditorError = nil }

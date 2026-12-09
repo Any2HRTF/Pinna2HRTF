@@ -52,19 +52,17 @@ extension ProjectRecord {
 extension Stage {
     var workflowRunTitle: String {
         switch self {
-        case .scanPreparation: "Prepare Ears"
+        case .scanPreparation: "Run Preparation"
         case .inference: "Run Mesh2PPM"
-        case .preprocessing: "Set Up Simulation"
-        case .numcalc: "Calculate"
-        case .postprocessing: "Export SOFA"
+        case .preprocessing: "Run Simulation Setup"
+        case .numcalc: "Run Calculation"
+        case .postprocessing: "Run SOFA Export"
         }
     }
 }
 
 enum WorkflowStatus: Equatable {
-    case complete, failed, stopped, running, ready, needsInput, needsRerun, chooseMethod
-    case needsFit(Int, Int)
-    case awaiting(String)
+    case complete, failed, stopped, running, ready, needsInput, needsRerun, chooseMethod, needsFit, awaitingPreparation, waiting
 
     var title: String {
         switch self {
@@ -76,8 +74,9 @@ enum WorkflowStatus: Equatable {
         case .needsInput: "Needs input"
         case .needsRerun: "Needs rerun"
         case .chooseMethod: "Choose method"
-        case .needsFit(let fitted, let total): "Needs fit · \(fitted)/\(total)"
-        case .awaiting(let step): "Awaiting \(step)"
+        case .needsFit: "Needs fit"
+        case .awaitingPreparation: "Awaiting preparation"
+        case .waiting: "Waiting"
         }
     }
 
@@ -96,7 +95,7 @@ enum WorkflowStatus: Equatable {
         case .failed: .red
         case .stopped, .needsInput, .needsRerun, .needsFit, .chooseMethod: .orange
         case .ready, .running: .accentColor
-        case .awaiting: .secondary
+        case .awaitingPreparation, .waiting: .secondary
         }
     }
 }
@@ -122,17 +121,12 @@ extension AppStore {
     var workflowSides: [EarSide] { library.selectedProject?.includedEars ?? [] }
 
     var workflowInputIssue: String? {
-        guard let p = library.selectedProject else { return "Create or select a project" }
-        if p.saveLocation.isEmpty { return "Choose save location" }
-        if p.scanPreparation.enabled {
-            if p.scanPreparation.scanPath.isEmpty { return "Choose full-head scan" }
-            if !FileManager.default.fileExists(atPath: p.scanPreparation.scanPath) { return "Locate missing head scan" }
-        }
-        if workflowSides.isEmpty { return p.scanPreparation.enabled ? "Select ears to prepare" : "Choose an ear mesh" }
-        if !p.scanPreparation.enabled {
-            for side in workflowSides where !FileManager.default.fileExists(atPath: p[ear: side]) {
-                return "Locate missing \(side.rawValue) ear"
-            }
+        guard let p = library.selectedProject else { return "Create or Select a Project" }
+        if p.saveLocation.isEmpty { return "Choose Save Location" }
+        if p.scanPreparation.enabled && !FileManager.default.fileExists(atPath: p.scanPreparation.scanPath) { return "Choose Full-Head Scan" }
+        if workflowSides.isEmpty { return p.scanPreparation.enabled ? "Select Ears to Prepare" : "Choose an Ear Mesh" }
+        if !p.scanPreparation.enabled && workflowSides.contains(where: { !FileManager.default.fileExists(atPath: p[ear: $0]) }) {
+            return "Locate Missing Ear Mesh"
         }
         return nil
     }
@@ -156,7 +150,7 @@ extension AppStore {
         if let side = workflowSides.first(where: { side in selectedValidationIssues.contains { $0.id == "ear_edit.\(side.rawValue)" } }) {
             return .init(title: "Edit \(side.title) Ear", step: .prepare, editEar: side)
         }
-        if earModelMethod == nil { return .init(title: "Choose Ear Model Method", step: .earModel) }
+        if earModelMethod == nil { return .init(title: "Choose a Parametric Ear Model Method", step: .earModel) }
         if earModelMethod == .manual,
            let side = workflowSides.first(where: { !(selectedProjectStatus?.validFitSides.contains($0) ?? false) }) {
             return .init(title: "Fit \(side.title) Ear", step: .earModel, fit: side)
@@ -198,8 +192,8 @@ extension AppStore {
         guard let project = library.selectedProject else { return .needsInput }
         if step == .inputs { return project.saveLocation.isEmpty ? .needsInput : .complete }
         if step == .head || step == .torso {
-            guard workflowStatus(.prepare) == .complete, !workflowSides.isEmpty else { return .awaiting("preparation") }
-            guard workflowStatus(.earModel) == .complete else { return .awaiting("parametric ear model") }
+            guard workflowStatus(.prepare) == .complete, !workflowSides.isEmpty else { return .awaitingPreparation }
+            guard workflowStatus(.earModel) == .complete else { return .waiting }
             let prefixes = step == .head ? ["head.", "attachment."] : ["torso.", "acoustic_torso."]
             let invalid = fieldMessages.keys.contains { id in prefixes.contains { id.hasPrefix($0) } || (step == .head && id == "mesh2hrtf.ear_distance") }
             return invalid ? .needsInput : .complete
@@ -216,13 +210,13 @@ extension AppStore {
         }
         if step == .earModel {
             if workflowInputIssue != nil || (project.scanPreparation.enabled && !(selectedProjectStatus?.completed.contains(.scanPreparation) ?? false)) {
-                return .awaiting("preparation")
+                return .awaitingPreparation
             }
             if earModelMethod == nil { return .chooseMethod }
             if earModelMethod == EarModelMethod.none { return .complete }
             if earModelMethod == .manual {
-                let count = workflowSides.filter { selectedProjectStatus?.validFitSides.contains($0) ?? false }.count
-                return !workflowSides.isEmpty && count == workflowSides.count ? .complete : .needsFit(count, workflowSides.count)
+                let fitted = workflowSides.allSatisfy { selectedProjectStatus?.validFitSides.contains($0) ?? false }
+                return !workflowSides.isEmpty && fitted ? .complete : .needsFit
             }
             if let state = runStatus(.inference) { return state }
             if selectedProjectStatus?.completed.contains(.inference) == true { return .complete }
@@ -233,25 +227,24 @@ extension AppStore {
         if step.rawValue >= WorkflowStep.simulation.rawValue && preprocessingNeedsRerun(for: project) { return .needsRerun }
         if selectedProjectStatus?.completed.contains(stage) ?? false { return .complete }
         if canRun(stage: stage) { return .ready }
-        if let awaited = awaitedStep(before: stage) { return .awaiting(awaited.title.prefix(1).lowercased() + awaited.title.dropFirst()) }
+        if waitsForEarlierStep(stage) { return .waiting }
         return .needsInput
     }
 
-    func awaitedStep(before stage: Stage) -> WorkflowStep? {
-        guard let project = library.selectedProject else { return nil }
+    private func waitsForEarlierStep(_ stage: Stage) -> Bool {
+        guard let project = library.selectedProject else { return false }
         let completed = selectedProjectStatus?.completed ?? []
         switch stage {
         case .postprocessing:
-            return completed.contains(.numcalc) ? nil : .calculate
+            return !completed.contains(.numcalc)
         case .numcalc:
-            return completed.contains(.preprocessing) ? nil : .simulation
+            return !completed.contains(.preprocessing)
         case .preprocessing:
-            if project.scanPreparation.enabled && !completed.contains(.scanPreparation) { return .prepare }
-            if earModelMethod == .mesh2ppm && !completed.contains(.inference) { return .earModel }
-            if earModelMethod == .manual && !workflowSides.allSatisfy({ selectedProjectStatus?.validFitSides.contains($0) ?? false }) { return .earModel }
-            return nil
+            if project.scanPreparation.enabled && !completed.contains(.scanPreparation) { return true }
+            if earModelMethod == .mesh2ppm && !completed.contains(.inference) { return true }
+            return earModelMethod == .manual && !workflowSides.allSatisfy({ selectedProjectStatus?.validFitSides.contains($0) ?? false })
         case .scanPreparation, .inference:
-            return nil
+            return false
         }
     }
 }

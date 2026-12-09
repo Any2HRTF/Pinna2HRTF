@@ -121,7 +121,7 @@ struct PipelineCommands: Commands {
             .keyboardShortcut("r", modifiers: [.command])
             .disabled(commands?.canRunProject != true)
 
-            Menu("Run Stage") {
+            Menu("Run") {
                 ForEach(Stage.allCases) { stage in
                     Button(stage.menuTitle) {
                         commands?.runStage(stage)
@@ -171,8 +171,8 @@ struct ProjectInspectorCommands: Commands {
 private extension Stage {
     var menuTitle: String {
         switch self {
-        case .scanPreparation: "Ear Preparation"
-        case .inference: "Mesh2PPM"
+        case .scanPreparation: "Preparation"
+        case .inference: "Parametric Ear Model"
         case .preprocessing: "Simulation Setup"
         case .numcalc: "Calculation"
         case .postprocessing: "SOFA Export"

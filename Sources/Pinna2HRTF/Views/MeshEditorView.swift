@@ -59,7 +59,7 @@ struct MeshEditorView: View {
                         Button("Keep Largest Component") {
                             Task { await model.edit("largest", actionName: "Keep Largest Component") }
                         }
-                        .help("Remove loose fragments")
+                        .help("Remove loose fragments. Applies to the whole mesh.")
                     }
                     gestureSection
                 }
@@ -139,7 +139,7 @@ struct MeshEditorView: View {
                     Text("Remove").tag(MeshEditorModel.SelectionMode?.some(.subtract))
                 }
                 .pickerStyle(.segmented)
-                .help("What a one-finger drag on the display does")
+                .help("One finger rotates or selects faces. Two fingers pan or pinch to zoom.")
             }
             HStack {
                 Button("Invert Selection") { model.invertSelection() }
@@ -182,7 +182,7 @@ struct MeshEditorView: View {
     }
 
     private var planeSection: some View {
-        Section("Cutting Plane") {
+        Section("Plane Settings") {
             LabeledContent("Normal") {
                 HStack(spacing: 6) {
                     TextField("X", value: $model.planeNormalX, format: .number.grouping(.never).locale(.posix)).accessibilityLabel("Plane normal X")
@@ -216,17 +216,17 @@ struct MeshEditorView: View {
             Slider(value: $model.planeOffset, in: -model.span/2...model.span/2)
                 .labelsHidden()
                 .accessibilityLabel("Cutting plane offset")
-            Toggle("Fit preview to mesh", isOn: $model.fitPlanePreview)
+            Toggle("Fit plane preview to mesh", isOn: $model.fitPlanePreview)
             if !model.fitPlanePreview {
-                LabeledContent("Preview width (mm)") {
-                    TextField("Preview width (mm)", value: $model.planePreviewWidth, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
+                LabeledContent("Width (mm)") {
+                    TextField("Width (mm)", value: $model.planePreviewWidth, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 80)
                 }
-                LabeledContent("Preview height (mm)") {
-                    TextField("Preview height (mm)", value: $model.planePreviewHeight, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
+                LabeledContent("Height (mm)") {
+                    TextField("Height (mm)", value: $model.planePreviewHeight, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
@@ -234,7 +234,7 @@ struct MeshEditorView: View {
                 }
             }
             Toggle("Flip kept side", isOn: $model.flipPlane)
-            Button("Apply Cut") {
+            Button("Apply Open Cut") {
                 guard let normal = model.normal else { return }
                 let origin = model.planeOrigin
                 Task {
@@ -242,7 +242,7 @@ struct MeshEditorView: View {
                                                                          "origin": [origin.x, origin.y, origin.z]])
                 }
             }
-            .help("Removes the faces on the red side")
+            .help("The red side is removed.")
             .disabled(model.normal == nil || !model.planeOffset.isFinite)
         }
         .onChange(of: model.planeNormalX) { model.refreshOverlays() }

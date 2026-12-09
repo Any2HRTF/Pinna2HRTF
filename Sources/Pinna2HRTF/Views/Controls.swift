@@ -130,8 +130,22 @@ extension Locale {
     static let posix = Locale(identifier: "en_US_POSIX")
 }
 
+struct FieldCheck {
+    var formValues: () -> [String: String] = { [:] }
+    var scope: () -> UUID? = { nil }
+
+    func message(for id: String, draft: String) async -> String? {
+        guard SettingsCatalog.rules.fields.contains(where: { $0.id == id }) else { return nil }
+        var values = formValues()
+        values[id] = draft
+        let checked = values
+        return await Task.detached { SettingsCatalog.fieldMessages(checked)[id] }.value
+    }
+}
+
 extension EnvironmentValues {
     @Entry var fieldMessages: [String: String] = [:]
+    @Entry var fieldCheck = FieldCheck()
 }
 
 extension View {
@@ -145,6 +159,7 @@ private struct FieldValidation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.fieldMessages, messages)
+            .environment(\.fieldCheck, FieldCheck(formValues: { values }))
             .task(id: values) {
                 guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
                 let values = values
@@ -164,10 +179,11 @@ struct LabeledTextField: View {
     let helpID: String
     let fieldEnabled: Bool
     @Binding var text: String
-    var validationError: String?
     var note: String?
     @Environment(\.fieldMessages) private var fieldMessages
+    @Environment(\.fieldCheck) private var fieldCheck
     @State private var draft: String?
+    @State private var draftMessage: String?
     @FocusState private var focused: Bool
 
     private var editedText: Binding<String> {
@@ -176,16 +192,30 @@ struct LabeledTextField: View {
 
     private func commit() {
         guard let value = draft else { return }
-        draft = nil
-        if value != text { text = value }
+        guard value != text else { revert(); return }
+        let stored = $text
+        let check = fieldCheck
+        let scope = check.scope()
+        Task {
+            let message = await check.message(for: helpID, draft: value)
+            guard draft == value, check.scope() == scope else { return }
+            draftMessage = message
+            guard message == nil else { return }
+            draft = nil
+            if stored.wrappedValue != value { stored.wrappedValue = value }
+        }
     }
 
-    init(_ title: String, helpID: String, text: Binding<String>, fieldEnabled: Bool = true, validationError: String? = nil, note: String? = nil) {
+    private func revert() {
+        draft = nil
+        draftMessage = nil
+    }
+
+    init(_ title: String, helpID: String, text: Binding<String>, fieldEnabled: Bool = true, note: String? = nil) {
         self.title = title
         self.helpID = helpID
         self.fieldEnabled = fieldEnabled
         self._text = text
-        self.validationError = validationError
         self.note = note
     }
 
@@ -209,10 +239,15 @@ struct LabeledTextField: View {
                         .disabled(!fieldEnabled)
                         .focused($focused)
                         .onSubmit(commit)
+                        .onKeyPress(.escape) {
+                            guard draft != nil else { return .ignored }
+                            revert()
+                            return .handled
+                        }
                         .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
-                        .onChange(of: text) { _, _ in draft = nil }
+                        .onChange(of: text) { _, _ in revert() }
                 }
-                if fieldEnabled, let error = validationError ?? fieldMessages[helpID] {
+                if fieldEnabled, let error = draftMessage ?? fieldMessages[helpID] {
                     FieldWarning(error)
                 }
             }
@@ -225,28 +260,84 @@ struct LabeledTextField: View {
 
 struct NumberStepperField: View {
     let title: String
+    var helpID: String?
     @Binding var value: Int
     let range: ClosedRange<Int>
     var step = 1
-    var unit: String?
+    @Environment(\.fieldMessages) private var fieldMessages
+    @Environment(\.fieldCheck) private var fieldCheck
+    @State private var draft: String?
+    @State private var draftMessage: String?
+    @State private var pendingStep: Task<Void, Never>?
+    @FocusState private var focused: Bool
+
+    private var draftNumber: Int? { draft.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } }
+
+    private var steppedValue: Binding<Int> {
+        Binding(get: { draftNumber ?? value }, set: { newValue in
+            draft = String(newValue)
+            pendingStep?.cancel()
+            pendingStep = Task {
+                guard (try? await Task.sleep(for: .milliseconds(800))) != nil else { return }
+                commit()
+            }
+        })
+    }
+
+    private func commit() {
+        pendingStep?.cancel()
+        guard let text = draft else { return }
+        guard draftNumber != value else { revert(); return }
+        let stored = $value
+        let check = fieldCheck
+        let scope = check.scope()
+        let bounds = range
+        Task {
+            var message: String?
+            if let helpID { message = await check.message(for: helpID, draft: text.trimmingCharacters(in: .whitespaces)) }
+            guard draft == text, check.scope() == scope else { return }
+            draftMessage = message
+            guard message == nil else { return }
+            draft = nil
+            if let number = Int(text.trimmingCharacters(in: .whitespaces)) {
+                stored.wrappedValue = min(max(number, bounds.lowerBound), bounds.upperBound)
+            }
+        }
+    }
+
+    private func revert() {
+        pendingStep?.cancel()
+        draft = nil
+        draftMessage = nil
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
-            TextField(title, value: $value, format: .number.grouping(.never).locale(.posix))
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.trailing)
-                .frame(width: FieldWidth.number)
-                .onChange(of: value) { _, newValue in
-                    let bounded = min(max(newValue, range.lowerBound), range.upperBound)
-                    if bounded != newValue { value = bounded }
-                }
-            Text(unit ?? " ")
-                .foregroundStyle(.secondary)
-                .frame(width: 20, alignment: .leading)
-                .accessibilityHidden(unit == nil)
-            Stepper(title, value: $value, in: range, step: step)
-                .labelsHidden()
+        VStack(alignment: .trailing, spacing: 4) {
+            HStack(spacing: 6) {
+                TextField(title, text: Binding(get: { draft ?? String(value) }, set: { draft = $0 }))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: FieldWidth.number)
+                    .focused($focused)
+                    .onSubmit(commit)
+                    .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+                Stepper(title, value: steppedValue, in: range, step: step)
+                    .labelsHidden()
+            }
+            .onKeyPress(.escape) {
+                guard draft != nil else { return .ignored }
+                revert()
+                return .handled
+            }
+            if let helpID, let message = draftMessage ?? fieldMessages[helpID] {
+                FieldWarning(message)
+            }
+        }
+        .onChange(of: value) { _, newValue in
+            revert()
+            let bounded = min(max(newValue, range.lowerBound), range.upperBound)
+            if bounded != newValue { value = bounded }
         }
     }
 }
@@ -325,11 +416,13 @@ struct PathField: View {
 }
 
 struct ModelPicker: View {
+    let title: String
     @Binding var selection: String
     let options: [String]
     let helpID: String
 
-    init(selection: Binding<String>, options: [String], helpID: String) {
+    init(_ title: String = "Model", selection: Binding<String>, options: [String], helpID: String) {
+        self.title = title
         self._selection = selection
         self.options = options
         self.helpID = helpID
@@ -345,7 +438,7 @@ struct ModelPicker: View {
                 }
             }
         } label: {
-            SettingLabel(title: "Model", helpID: helpID)
+            SettingLabel(title: title, helpID: helpID)
         }
         .pickerStyle(.menu)
     }

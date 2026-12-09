@@ -109,7 +109,7 @@ struct ProjectDefaultsActions: View {
             Button("Save Defaults…", action: save)
             Button("Load Defaults…", action: load)
             Button("Reset to Defaults…", action: reset)
-                .help("Existing projects keep their settings.")
+                .help("Reset Project Defaults. Existing projects keep their settings.")
         }
         .alert("Couldn’t Update Project Defaults", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -151,21 +151,21 @@ struct ProjectDefaultsActions: View {
             switch result {
             case .failure(let failure): error = failure.localizedDescription
             case .success(let defaults):
-                guard confirm("Load Project Defaults from “\(url.lastPathComponent)”?", button: "Load") else { return }
+                guard confirm("Load Project Defaults?", message: "Replace Project Defaults with \(url.lastPathComponent)? Existing projects, notifications and tool settings will stay unchanged.", button: "Load") else { return }
                 ProjectDefaultsFile.apply(defaults)
             }
         }
     }
 
     private func reset() {
-        guard confirm("Reset Project Defaults?", button: "Reset") else { return }
+        guard confirm("Reset Project Defaults?", message: "Restore the default location, input handling and workflow settings for new projects? Existing projects, notifications and tool settings will stay unchanged.", button: "Reset") else { return }
         ProjectDefaultsFile.reset()
     }
 
-    private func confirm(_ title: String, button: String) -> Bool {
+    private func confirm(_ title: String, message: String, button: String) -> Bool {
         let alert = NSAlert()
         alert.messageText = title
-        alert.informativeText = "Existing projects, notifications and tool settings stay unchanged."
+        alert.informativeText = message
         alert.addButton(withTitle: button)
         alert.addButton(withTitle: "Cancel")
         return alert.runModal() == .alertFirstButtonReturn

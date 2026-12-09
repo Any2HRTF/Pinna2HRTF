@@ -50,7 +50,7 @@
       </figure>
 
       <h2 id="1-align-the-scan">1. Align the scan</h2>
-      <p>Before preparing ears, use <strong>Align scan…</strong>. On each side, pick the lowest point on the lower orbital rim (the bone just below the eye), left then right. Then pick the left and right ear-canal entrances, and finally the nose tip, its most forward point. “Left” and “right” refer to the person in the scan. Use the landmark pictures as a guide.</p>
+      <p>Before preparing ears, use <strong>Align head scan…</strong>. On each side, pick the lowest point on the lower orbital rim (the bone just below the eye), left then right. Then pick the left and right ear-canal entrances, and finally the nose tip, its most forward point. “Left” and “right” refer to the person in the scan. Use the landmark pictures as a guide.</p>
       <p>After the fifth pick, the app previews the aligned scan with the five landmarks and a faint reference plane. Select a landmark picture to adjust just that pick. Save to create a separate aligned copy.</p>
       <p>The orbital and ear-canal landmarks define the Frankfurt horizontal plane, which passes through both ear-canal entrances and the midpoint of the two points below the eyes. The aligned frame uses X forward toward the eyes, Y toward the person’s left, and Z upward. Y runs from the right to the left ear-canal entrance; X is the direction from the ear-canal midpoint to the orbital midpoint with its Y component removed; Z completes the right-handed frame. The origin lies on the line through both ear-canal entrances, at the nose tip’s left–right position: starting from the ear-canal midpoint <var>m</var>, it moves only along Y by the nose tip’s Y offset, <var>o</var> = <var>m</var> + ((<var>n</var> − <var>m</var>) · Ŷ) Ŷ for nose tip <var>n</var>. X and Z of the origin stay at the ear-canal midpoint. The nose tip therefore sets the head’s midsagittal plane, and ears that sit asymmetrically on the head keep different distances from it. The nose tip must lie in front of the ear canals and, from left to right, between them; otherwise the alignment is refused. The reply and the saved <code>MeshEdits/AlignedScan.json</code> record the method <code>frankfurt_nose</code>. Alignments saved by earlier versions used four landmarks and the ear-canal midpoint as origin (<code>frankfurt_plane</code>); they remain valid. If your scan is already aligned outside the app, you can skip this step.</p>
       <figure>
@@ -65,7 +65,7 @@
       <h2 id="2-prepare-and-inspect-the-ears">2. Prepare and inspect the ears</h2>
       <ol>
         <li>Choose the scan and set its crop rotation. Frankfurt-plane alignment in the app sets this to zero. For scans aligned elsewhere, verify orientation; a Z rotation of 90 or 270 degrees may be needed.</li>
-        <li>Select left, right, or both ears with the checkboxes beside <strong>Align scan</strong>, then run <strong>Scan Preparation</strong>. Changing the selection does not require a new alignment.</li>
+        <li>Select left, right, or both ears with the checkboxes beside <strong>Align head scan</strong>, then run <strong>Scan Preparation</strong>. Changing the selection does not require a new alignment.</li>
         <li>Inspect each prepared mesh in Preview. The default crop polygon and margins are calibrated for edited, aligned scans; they do not automatically locate the ear. Check the crop placement for every scan.</li>
       </ol>
       <details><summary>How preparation processes and validates the mesh</summary>
@@ -89,7 +89,7 @@
 
       <h3>Preview a cutting plane</h3>
       <p>Choose <strong>Cutting Plane</strong>, then an X, Y, or Z preset, or enter an arbitrary normal. Adjust the offset and kept side. The cyan rectangle shows the plane; red marks the part to remove. The preview automatically fits the cross-section. You can also set the width and height of the preview rectangle.</p>
-      <p>Position the plane to preserve the pinna and the intended attachment boundary. Choose <strong>Apply cut</strong> to inspect the result; use Undo if it removes anatomy you need.</p>
+      <p>Position the plane to preserve the pinna and the intended attachment boundary. Choose <strong>Apply open cut</strong> to inspect the result; use Undo if it removes anatomy you need.</p>
       <figure>
         <a href="../assets/screenshots/ear-cutting-plane.png" data-light-href="../assets/screenshots/ear-cutting-plane.png" data-dark-href="../assets/screenshots/ear-cutting-plane-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-cutting-plane-dark.png"><img src="../assets/screenshots/ear-cutting-plane.png" alt="Cutting Plane: inspect the red removal region and adjust the plane before applying a cut." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
         <figcaption>Cutting Plane: inspect the red removal region and adjust the plane before applying a cut.</figcaption>

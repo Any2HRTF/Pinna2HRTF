@@ -16,6 +16,8 @@ struct ProjectInspectorView: View {
                     Form { stageContent }
                         .formStyle(.grouped)
                         .environment(\.fieldMessages, store.fieldMessages)
+                        .environment(\.fieldCheck, FieldCheck(formValues: { store.library.selectedProject.map(ProjectValidation.formValues) ?? [:] },
+                                                               scope: { store.library.selectedProjectID }))
                         .disabled(store.selectedProjectIsRunning)
                         .safeAreaInset(edge: .bottom, spacing: 0) { WorkflowFooter(store: store) }
                         .modifier(FooterScrollEdge())
@@ -78,24 +80,24 @@ struct ProjectInspectorView: View {
 
     @ViewBuilder var prepareSections: some View {
         Section {
-            Picker("Input", selection: binding(\.scanPreparation.enabled, default: false)) {
+            Picker("Input source", selection: binding(\.scanPreparation.enabled, default: false)) {
                 Text("Full-head scan").tag(true)
-                Text("Ear meshes").tag(false)
+                Text("Individual ear meshes").tag(false)
             }
             .pickerStyle(.radioGroup)
         }
         Section {
             if store.library.selectedProject?.scanPreparation.enabled == true {
-                PathField("Head scan", helpID: "scan.path", text: Binding(get: { store.library.selectedProject?.scanPreparation.scanPath ?? "" }, set: { store.setHeadScan($0) }), mode: .file)
+                PathField("Full-head scan", helpID: "scan.path", text: Binding(get: { store.library.selectedProject?.scanPreparation.scanPath ?? "" }, set: { store.setHeadScan($0) }), mode: .file)
             } else {
-                PathField("Left ear", helpID: "project.left_ear", text: binding(\.leftEar, default: ""), mode: .file)
-                PathField("Right ear", helpID: "project.right_ear", text: binding(\.rightEar, default: ""), mode: .file)
+                PathField("Left ear (optional)", helpID: "project.left_ear", text: binding(\.leftEar, default: ""), mode: .file)
+                PathField("Right ear (optional)", helpID: "project.right_ear", text: binding(\.rightEar, default: ""), mode: .file)
             }
         }
         if store.library.selectedProject?.scanPreparation.enabled == true {
             Section("Head Scan") {
                 LabeledContent("Alignment") {
-                    Button("Align Scan…") { store.beginScanAlignment() }
+                    Button("Align Head Scan…") { store.beginScanAlignment() }
                 }
                 LabeledContent("Prepare") {
                     HStack(spacing: 12) {
@@ -107,7 +109,7 @@ struct ProjectInspectorView: View {
                     .toggleStyle(.checkbox)
                 }
                 DisclosureGroup("Ear Cropping & Remeshing") {
-                    LabeledTextField("Target edge (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
+                    LabeledTextField("Target edge length (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
                     LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
                     LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
                     LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: binding(\.scanPreparation.sideMinMM, default: ""))
@@ -181,7 +183,7 @@ struct ProjectInspectorView: View {
                 Button("Edit…") { store.beginEarEditing(side) }
                     .disabled(!fittable)
                 if hasEdit {
-                    Button("Use Original") {
+                    Button("Use Original Ear") {
                         store.updateSelectedProject { $0.scanPreparation.setEarEdit(nil, side: side) }
                     }
                     .help("Discard the saved edit for the \(side.rawValue) ear")
@@ -191,7 +193,7 @@ struct ProjectInspectorView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(side.title) ear")
-                if editOutdated { FieldWarning("Edit outdated") }
+                if editOutdated { FieldWarning("Saved edit outdated") }
             }
         }
     }
@@ -206,7 +208,7 @@ struct ProjectInspectorView: View {
                         .disabled(!canFitManually(side))
                 }
             } label: {
-                Text("\(side.title) fit")
+                Text("\(side.title) ear")
             }
         }
         if let issue = store.selectedValidationIssues.first(where: { $0.id.hasPrefix("manual_ppm") }) {
@@ -283,14 +285,14 @@ struct ProjectInspectorView: View {
         Section("Frequencies") {
             PathField("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", text: text(\.settings.preprocessing.evaluationGrid), mode: .directory,
                       defaultName: Defaults.evaluationGrid)
-            LabeledTextField("Max frequency (Hz)", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
+            LabeledTextField("Max frequency", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
             numberRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
         }
         Section {
             ToggleDisclosureGroup(title: "Mesh grading", helpID: "mesh_grading.skip", isOn: meshGrading) {
-                LabeledTextField("Min edge length (mm)", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
-                LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""))
-                LabeledTextField("Max error (mm)", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
+                LabeledTextField("Min edge length", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
+                LabeledTextField("Max edge length", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""))
+                LabeledTextField("Max error", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
                 LabeledTextField("Gamma", helpID: "mesh_grading.gamma", text: binding(\.settings.preprocessing.meshGamma, default: ""))
                 LabeledTextField("Gamma opposite", helpID: "mesh_grading.gamma_opposite", text: binding(\.settings.preprocessing.meshGammaOpposite, default: ""))
             }
@@ -306,7 +308,7 @@ struct ProjectInspectorView: View {
         Section {
             LabeledTextField("Parallel instances", helpID: "numcalc.parallel_instances", text: binding(\.settings.numcalc.maxInstances, default: ""))
             LabeledTextField("CPU limit (%)", helpID: "numcalc.cpu_limit", text: binding(\.settings.numcalc.maxCPULoad, default: ""))
-            SettingToggle(title: "Adaptive FMM expansion", helpID: "numcalc.adaptive_fmm", isOn: binding(\.settings.numcalc.adaptiveFmmLength, default: true))
+            SettingToggle(title: "Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: binding(\.settings.numcalc.adaptiveFmmLength, default: true))
         }
     }
 
@@ -322,14 +324,14 @@ struct ProjectInspectorView: View {
             }
         }
         Section {
-            SettingToggle(title: "Spatial upsampling", helpID: "postprocessing.spatial_upsampling", isOn: postprocessing(\.spatialUpsampling))
+            SettingToggle(title: "Spatially upsample HRTFs", helpID: "postprocessing.spatial_upsampling", isOn: postprocessing(\.spatialUpsampling))
             if postprocessing(\.spatialUpsampling).wrappedValue {
-                numberRow("Subdivision level", helpID: "postprocessing.spatial_subdivisions", value: postprocessing(\.spatialSubdivisions), range: SettingsCatalog.range("postprocessing.spatial_subdivisions"))
+                numberRow("Subdivision level (0–5)", helpID: "postprocessing.spatial_subdivisions", value: postprocessing(\.spatialSubdivisions), range: SettingsCatalog.range("postprocessing.spatial_subdivisions"))
                 SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: postprocessing(\.spatialNormalize))
             }
         }
         Section {
-            PathField("Output folder", helpID: "postprocessing.output_folder", text: text(\.settings.postprocessing.outputFolder), mode: .directory,
+            PathField("SOFA output folder", helpID: "postprocessing.output_folder", text: text(\.settings.postprocessing.outputFolder), mode: .directory,
                       defaultName: store.selectedProjectStatus?.outputFolder?.lastPathComponent, defaultPath: store.selectedProjectStatus?.outputFolder?.path)
             LabeledContent("Results") {
                 Button("Open Output Folder") {
@@ -341,10 +343,7 @@ struct ProjectInspectorView: View {
 
     private func numberRow(_ title: String, helpID: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
         LabeledContent {
-            VStack(alignment: .trailing, spacing: 4) {
-                NumberStepperField(title: title, value: value, range: range)
-                if let error = store.fieldMessages[helpID] { FieldWarning(error) }
-            }
+            NumberStepperField(title: title, helpID: helpID, value: value, range: range)
         } label: {
             SettingLabel(title: title, helpID: helpID)
         }
@@ -360,10 +359,8 @@ struct ProjectInspectorView: View {
     }
 
     func manualPPMStatus(for side: EarSide) -> String {
-        guard let project = store.library.selectedProject,
-              project.settings.manualPPMFitting.meshPath(for: side) != nil else { return "Not fitted" }
         guard let status = store.selectedProjectStatus else { return "Checking…" }
-        return status.validFitSides.contains(side) ? "Fitted" : "Refit needed"
+        return status.validFitSides.contains(side) ? "Current fit saved" : "Current fit required"
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<ProjectRecord, Value>, default fallback: Value, previewsHead: Bool = false) -> Binding<Value> {

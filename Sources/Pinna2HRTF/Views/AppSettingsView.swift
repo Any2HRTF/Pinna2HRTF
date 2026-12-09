@@ -99,7 +99,7 @@ struct SettingsPaneView: View {
 
     @ViewBuilder private var projects: some View {
         Section {
-            locationPicker("Location", helpID: "defaults.project_location", path: $projectDirectory,
+            locationPicker("Project location", helpID: "defaults.project_location", path: $projectDirectory,
                            defaultTitle: "Projects", choose: { chooseDirectory(selection: $projectDirectory) })
             HelpRow("Input files", helpID: "defaults.input_handling") {
                 Picker("Input files", selection: $inputHandling) {
@@ -111,30 +111,30 @@ struct SettingsPaneView: View {
                 .fixedSize()
             }
         } header: {
-            Text("Project Files")
+            Text("Project Setup")
         }
         ProjectDefaultsSections(store: store)
         HeadTorsoDefaultsSections()
         Section {
             locationPicker("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", path: $evaluationGrid,
                            defaultTitle: "ARI Grid (91 directions)", choose: chooseGrid)
-            HelpRow("Highest frequency", helpID: "mesh2hrtf.max_frequency") {
-                NumberStepperField(title: "Highest frequency", value: $maximumFrequency,
-                                   range: SettingsCatalog.range("mesh2hrtf.max_frequency").clamped(to: 1...Int.max), step: 100, unit: "Hz")
+            HelpRow("Highest frequency (Hz)", helpID: "mesh2hrtf.max_frequency") {
+                NumberStepperField(title: "Highest frequency (Hz)", helpID: "mesh2hrtf.max_frequency", value: $maximumFrequency,
+                                   range: SettingsCatalog.range("mesh2hrtf.max_frequency").clamped(to: 1...Int.max), step: 100)
             }
             HelpRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps") {
-                NumberStepperField(title: "Frequency steps (including 0 Hz)", value: $frequencySteps, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
+                NumberStepperField(title: "Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps", value: $frequencySteps, range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
             }
             SimulationDefaultsRows()
         } header: {
-            Text("Simulation")
+            Text("Simulation Setup")
         }
         Section {
             HelpRow("Parallel NumCalc instances", helpID: "numcalc.parallel_instances") {
-                NumberStepperField(title: "Parallel NumCalc instances", value: $maxInstances, range: SettingsCatalog.range("numcalc.parallel_instances"))
+                NumberStepperField(title: "Parallel NumCalc instances", helpID: "numcalc.parallel_instances", value: $maxInstances, range: SettingsCatalog.range("numcalc.parallel_instances"))
             }
-            HelpRow("CPU load limit", helpID: "numcalc.cpu_limit") {
-                NumberStepperField(title: "CPU load limit", value: $maxCPULoad, range: SettingsCatalog.range("numcalc.cpu_limit"), unit: "%")
+            HelpRow("CPU load limit (%)", helpID: "numcalc.cpu_limit") {
+                NumberStepperField(title: "CPU load limit (%)", helpID: "numcalc.cpu_limit", value: $maxCPULoad, range: SettingsCatalog.range("numcalc.cpu_limit"))
             }
             AdaptiveFMMDefaultToggle()
         } header: {
@@ -150,9 +150,9 @@ struct SettingsPaneView: View {
         Section {
             Toggle("Allow notifications", isOn: $notifyAll)
         }
-        Section("Notify Me When") {
-            Toggle("A stage completes", isOn: $notifyCompletion)
-            Toggle("A stage fails", isOn: $notifyFailure)
+        Section {
+            Toggle("When a workflow step completes", isOn: $notifyCompletion)
+            Toggle("When a workflow step fails", isOn: $notifyFailure)
         }
         .disabled(!notifyAll)
     }

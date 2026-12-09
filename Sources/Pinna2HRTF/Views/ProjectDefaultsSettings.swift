@@ -67,27 +67,27 @@ struct ProjectDefaultsSections: View {
 
     var body: some View {
         Section {
-            HelpRow("Input", helpID: "defaults.input_source") {
-                Picker("Input", selection: defaults.flag("full_head_scan")) {
-                    Text("Ear meshes").tag(false)
+            HelpRow("Input source", helpID: "defaults.input_source") {
+                Picker("Input source", selection: defaults.flag("full_head_scan")) {
+                    Text("Individual ear meshes").tag(false)
                     Text("Full-head scan").tag(true)
                 }
                 .labelsHidden()
                 .fixedSize()
             }
-            HelpRow("Ears from scan", helpID: "defaults.prepared_ears") {
-                Picker("Ears from scan", selection: scanEars) {
-                    Text("Left and Right").tag("both")
-                    Text("Left").tag("left")
-                    Text("Right").tag("right")
+            HelpRow("Ears to prepare from a full-head scan", helpID: "defaults.prepared_ears") {
+                Picker("Ears to prepare from a full-head scan", selection: scanEars) {
+                    Text("Left and right").tag("both")
+                    Text("Left only").tag("left")
+                    Text("Right only").tag("right")
                 }
                 .labelsHidden()
                 .fixedSize()
             }
             DisclosureGroup("Ear Cropping & Remeshing", isExpanded: $scanExpanded) {
-                defaults.numberField("Target edge (mm)", key: "target_edge_mm")
-                defaults.numberField("Left margin (mm)", key: "left_margin_mm")
-                defaults.numberField("Right margin (mm)", key: "right_margin_mm")
+                defaults.numberField("Target edge length (mm)", key: "target_edge_mm")
+                defaults.numberField("Left crop margin (mm)", key: "left_margin_mm")
+                defaults.numberField("Right crop margin (mm)", key: "right_margin_mm")
                 defaults.numberField("Inner crop limit (mm)", key: "side_min_mm")
                 defaults.numberField("Outer crop limit (mm)", key: "side_max_mm")
             }
@@ -108,7 +108,7 @@ struct ProjectDefaultsSections: View {
                     .fixedSize()
                 }
                 if earModel.wrappedValue == .mesh2ppm {
-                    ModelPicker(selection: inferenceModel, options: store.modelOptions, helpID: "inference.model")
+                    ModelPicker("Mesh2PPM model", selection: inferenceModel, options: store.modelOptions, helpID: "inference.model")
                 }
             }
         } header: {
@@ -141,13 +141,13 @@ struct SimulationDefaultsRows: View {
 
     var body: some View {
         HelpRow("Microphone faces", helpID: "mesh2hrtf.microphone_faces") {
-            NumberStepperField(title: "Microphone faces", value: defaults.integer("source_assignment_face_count", fallback: SettingsCatalog.range("mesh2hrtf.microphone_faces").lowerBound),
+            NumberStepperField(title: "Microphone faces", helpID: "mesh2hrtf.microphone_faces", value: defaults.integer("source_assignment_face_count", fallback: SettingsCatalog.range("mesh2hrtf.microphone_faces").lowerBound),
                                range: SettingsCatalog.range("mesh2hrtf.microphone_faces"))
         }
         ToggleDisclosureGroup(title: "Mesh grading", helpID: "mesh_grading.skip", isOn: meshGrading) {
-            defaults.numberField("Min edge length (mm)", key: "mesh_min_edge_length")
-            defaults.numberField("Max edge length (mm)", key: "mesh_max_edge_length")
-            defaults.numberField("Max error (mm)", key: "mesh_max_error")
+            defaults.numberField("Minimum edge length (mm)", key: "mesh_min_edge_length")
+            defaults.numberField("Maximum edge length (mm)", key: "mesh_max_edge_length")
+            defaults.numberField("Maximum error (mm)", key: "mesh_max_error")
             defaults.numberField("Gamma", key: "mesh_gamma")
             defaults.numberField("Gamma opposite", key: "mesh_gamma_opposite")
         }
@@ -207,7 +207,7 @@ struct AdaptiveFMMDefaultToggle: View {
     @AppStorage(AppPreferences.workflow) private var workflowJSON = ""
 
     var body: some View {
-        HelpToggle("Adaptive FMM expansion", helpID: "numcalc.adaptive_fmm", isOn: WorkflowDefaults(workflowJSON).flag("adaptive_fmm_length"))
+        HelpToggle("Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: WorkflowDefaults(workflowJSON).flag("adaptive_fmm_length"))
     }
 }
 
@@ -226,8 +226,8 @@ struct ExportDefaultsSections: View {
             }
             ToggleDisclosureGroup(title: "Spatially upsample HRTFs", helpID: "postprocessing.spatial_upsampling", isOn: defaults.flag("spatial_upsampling")) {
                 LabeledContent {
-                    NumberStepperField(title: "Subdivision level", value: defaults.integer("spatial_subdivisions", fallback: 0), range: SettingsCatalog.range("postprocessing.spatial_subdivisions"))
-                } label: { SettingLabel(title: "Subdivision level", helpID: "postprocessing.spatial_subdivisions") }
+                    NumberStepperField(title: "Subdivision level (0–5)", helpID: "postprocessing.spatial_subdivisions", value: defaults.integer("spatial_subdivisions", fallback: 0), range: SettingsCatalog.range("postprocessing.spatial_subdivisions"))
+                } label: { SettingLabel(title: "Subdivision level (0–5)", helpID: "postprocessing.spatial_subdivisions") }
                 SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: defaults.flag("spatial_normalize"))
             }
         } header: { Text("SOFA Export") }

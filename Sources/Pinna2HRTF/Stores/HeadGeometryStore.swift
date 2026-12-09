@@ -119,9 +119,9 @@ extension AppStore {
                 if HeadGeometrySettings.needsWarning(values.distance) {
                     let alert = NSAlert()
                     alert.messageText = "Ear meshes are close to the head center"
-                    alert.informativeText = "Ear distance: \(values.distance) mm. This creates a very small head. Continue or adjust the distance?"
-                    alert.addButton(withTitle: "Adjust distance")
-                    alert.addButton(withTitle: "Continue")
+                    alert.informativeText = "The ear distance from the head center is \(String(format: "%.2f", locale: .posix, values.distance)) mm. This will produce a very small head. You can proceed anyway or cancel to adjust the distance."
+                    alert.addButton(withTitle: "Cancel and Adjust")
+                    alert.addButton(withTitle: "Proceed Anyway")
                     guard alert.runModal() == .alertSecondButtonReturn else {
                         earDistanceFocusRequest = UUID()
                         return

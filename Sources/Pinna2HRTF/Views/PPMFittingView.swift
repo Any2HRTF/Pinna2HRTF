@@ -90,7 +90,7 @@ struct PPMFittingView: View {
                 }
                 .monospacedDigit()
                 .help("Nearest-vertex RMSE in both directions")
-                DisclosureGroup("Details") {
+                DisclosureGroup("Distance Details") {
                     ForEach(model.metrics) { metric in
                         LabeledContent(metric.label) {
                             Text(metric.value, format: .number.precision(.fractionLength(3)).grouping(.never).locale(.posix)) + Text(" mm")

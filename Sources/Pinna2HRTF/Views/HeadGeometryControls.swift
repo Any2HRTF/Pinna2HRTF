@@ -16,8 +16,9 @@ struct HeadGeometryControls: View {
         }
         editStart = distance
     }
-    func commit() {
-        if distance != editStart { store.editGeometry(ear: true, text: distance) }
+    func commit(_ text: String) {
+        distance = text
+        if text != editStart { store.editGeometry(ear: true, text: text) }
         focused = false
         sync()
     }
@@ -28,8 +29,8 @@ struct HeadGeometryControls: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            LabeledTextField("Ear distance (mm)", helpID: "mesh2hrtf.ear_distance", text: $distance)
-                .focused($focused).onSubmit { commit() }
+            LabeledTextField("Ear distance from head center (mm)", helpID: "mesh2hrtf.ear_distance", text: Binding(get: { distance }, set: commit))
+                .focused($focused)
                 .id("ear-distance")
             LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: $offset)
             HStack(alignment: .top, spacing: 12) {
@@ -42,7 +43,7 @@ struct HeadGeometryControls: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                Button("Reset") { store.editGeometry(ear: true, text: "", reset: true); sync() }
+                Button("Reset from Meshes") { store.editGeometry(ear: true, text: "", reset: true); sync() }
                     .fixedSize()
                     .help("Recalculate from the ear meshes")
             }
@@ -52,6 +53,6 @@ struct HeadGeometryControls: View {
         .task(id: store.earDistanceFocusRequest) { focusRequested() }
         .onChange(of: store.geometryValues) { sync() }
         .onChange(of: store.library.selectedProjectID) { focused = false; sync() }
-        .onChange(of: focused) { _, value in if value { editStart = distance } else { commit() } }
+        .onChange(of: focused) { _, value in if value { editStart = distance } else { sync() } }
     }
 }

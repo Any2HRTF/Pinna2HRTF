@@ -16,7 +16,8 @@ final class GeneratedOutputManifest {
         var success: Bool { errors == 0 && failure == nil }
         var summary: String {
             if let failure { return "Could not reset outputs: \(failure)" }
-            var lines = ["Outputs reset (\(fromStage?.rawValue ?? "all")): deleted \(deleted), kept modified \(modified), kept input files \(protectedInputs), kept non-empty folders \(nonEmpty), errors \(errors)."]
+            let scope = fromStage.map { ($0 == .numcalc ? "NumCalc" : $0 == .scanPreparation ? "ScanPreparation" : $0.rawValue) + " onward" } ?? "all"
+            var lines = ["Outputs reset (\(scope)): deleted \(deleted), kept modified \(modified), kept input files \(protectedInputs), kept non-empty folders \(nonEmpty), errors \(errors)."]
             if !kept.isEmpty { lines.append("Kept modified files: " + kept.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", ")) }
             return (lines + messages).joined(separator: "\n")
         }
