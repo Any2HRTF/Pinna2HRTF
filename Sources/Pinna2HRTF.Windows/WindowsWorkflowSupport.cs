@@ -54,7 +54,7 @@ public partial class MainWindow
         catch (JsonException) { return (null, null); }
     }
 
-    void AddV2TextSettings(Dictionary<string, TextSetting> settings)
+    void AddScanAndExportTextSettings(Dictionary<string, TextSetting> settings)
     {
         settings["postprocessing.spatial_subdivisions"] = new(spatialSubdivisionsBox, p => p.Settings.Postprocessing?.SpatialSubdivisions, (p,v) => (p.Settings.Postprocessing ??= new()).SpatialSubdivisions = v, SettingsCatalog.Text("postprocessing.spatial_subdivisions"));
         settings["scan.rotation"] = new(scanRotationBox, p => p.Settings.ScanPreparation.RotationDegrees, (p,v) => p.Settings.ScanPreparation.RotationDegrees = v, SettingsCatalog.Text("scan_preparation.rotation_degrees"));
@@ -91,7 +91,7 @@ public partial class MainWindow
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary && await ResetProjectOutputsAsync(p, Stage.Preprocessing, parent);
     }
 
-    async Task DuplicateProjectV2Async()
+    async Task DuplicateSelectedProjectAsync()
     {
         if (selectedProject is { } original) await DuplicateProjectWithSettingsAsync(original);
     }

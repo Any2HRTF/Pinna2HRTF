@@ -310,7 +310,7 @@ public partial class MainWindow : Window
         appPreferences = new AppPreferences();
         foreach (var pair in CreateTextSettings()) textSettings.Add(pair.Key, pair.Value);
         flagSettings = CreateFlagSettings();
-        AddV2TextSettings(textSettings);
+        AddScanAndExportTextSettings(textSettings);
         AddHeadShapeTextSettings(textSettings);
         AddAttachmentTextSettings(textSettings);
         AddAcousticTextSettings(textSettings);
@@ -2057,7 +2057,7 @@ public partial class MainWindow : Window
         RefreshArtifacts();
     }
 
-    void DuplicateProject() => _ = ObserveUiTaskAsync(DuplicateProjectV2Async(), "Duplicate project", selectedProject);
+    void DuplicateProject() => _ = ObserveUiTaskAsync(DuplicateSelectedProjectAsync(), "Duplicate project", selectedProject);
 
     ProjectRecord NewProject(int index)
     {

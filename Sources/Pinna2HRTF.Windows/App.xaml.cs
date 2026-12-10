@@ -12,7 +12,7 @@ public partial class App : Application
     Window? window;
     private AppInstance? keyInstance;
     private string instanceKey = "";
-    private const string InstanceKeyBase = "Pinna2HRTF.MacImitation.Instance";
+    private const string InstanceKeyBase = "Pinna2HRTF.Instance";
     internal const string AppDataFolder = "Pinna2HRTF";
     private bool closedCleanupCompleted;
 
@@ -32,8 +32,8 @@ public partial class App : Application
             System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
         }
         var instanceName = InstanceKeyBase;
-        var reviewProfile = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA");
-        if (!string.IsNullOrWhiteSpace(reviewProfile)) instanceName += ".Review." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(reviewProfile).ToLowerInvariant())))[..16];
+        var profileOverride = Environment.GetEnvironmentVariable("PINNA2HRTF_APP_DATA");
+        if (!string.IsNullOrWhiteSpace(profileOverride)) instanceName += ".Profile." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(profileOverride).ToLowerInvariant())))[..16];
         instanceKey = instanceName;
         _ = SetProcessDpiAwarenessContext(PerMonitorV2);
         UnhandledException += (_, error) =>
