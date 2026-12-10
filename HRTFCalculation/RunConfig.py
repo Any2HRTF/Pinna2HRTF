@@ -175,6 +175,8 @@ PREPROCESSING_INPUT_RECEIPT = ".pinna2hrtf-preprocessing-inputs-v1.json"
 
 
 def preprocessing_input_signature(config: PipelineConfig) -> dict:
+    from .MicrophonePlacement import is_stale, placement_key, read_placements
+
     settings = config.preprocessing.model_dump(mode="json")
     for key in ("enabled", "title", "pictures", "write_intermediates"):
         settings.pop(key, None)
@@ -190,6 +192,7 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         settings["acoustic_torso_grid"] = setup_spec(config)
     grid = evaluation_grid_path(config)
     grid_hashes = {name: cached_sha256(grid / name) for name in ("Nodes.txt", "Elements.txt")}
+    placements = read_placements(config.paths.output_dir)
     ears = {}
     for side, source in zip(("left", "right"), preprocessing_input_paths(config, lambda _: None)):
         if source is None:
@@ -198,6 +201,9 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         other = "right" if side == "left" else "left"
         effective.pop("source_position_" + other, None)
         effective.pop("source_position_input_" + other, None)
+        input_position_key = placement_key(side)
+        if is_stale(placements, side, effective[input_position_key], source):
+            effective[input_position_key] = None
         ears[side] = {"mesh_sha256": cached_sha256(source), "settings": effective, "grid": grid_hashes}
     return {"format": "pinna2hrtf-preprocessing-inputs-v2", "ears": ears}
 

@@ -536,20 +536,23 @@ def load(command: dict) -> dict:
     with settings_lock(path, create=False):
         raw = path.read_bytes()
         config = config_from_text(settings_text(raw), path.parent)
-        placements = read_placements(config.paths.output_dir)
-    notices = []
-    ignore_stale_placements(config, notices.append, placements)
-    mapping = config.model_dump(mode="json")
     saved = settings_mapping(raw)
     as_saved = command.get("as_saved")
+    folder = command.get("folder")
+    if folder:
+        old_root = saved.get("paths", {}).get("output_dir", "")
+        new_root = Path(folder).absolute() if as_saved else Path(folder).resolve()
+        relocated = relocate(config.model_dump(mode="json"), (old_root,) if old_root else (), new_root)
+        relocated["paths"]["output_dir"] = str(new_root)
+        config = PipelineConfig.model_validate(relocated)
+    notices = []
+    ignore_stale_placements(config, notices.append)
+    mapping = config.model_dump(mode="json")
     if as_saved:
         mapping = {section: {key: None if value is None else mapping[section][key] for key, value in values.items() if key in mapping[section]}
                    for section, values in saved.items() if isinstance(values, dict) and section in mapping}
-    if command.get("folder"):
-        old_root = saved.get("paths", {}).get("output_dir", "")
-        new_root = str(Path(command["folder"]).absolute() if as_saved else Path(command["folder"]).resolve())
-        mapping = relocate(mapping, (old_root,) if old_root else (), new_root)
-        mapping.setdefault("paths", {})["output_dir"] = new_root
+    if folder:
+        mapping.setdefault("paths", {})["output_dir"] = str(new_root)
     if as_saved and isinstance(mapping.get("inference"), dict):
         mapping["inference"].update(bundled_models(mapping["inference"]))
     return {"config": mapping, "warnings": notices, "revision": hashlib.sha256(raw).hexdigest()}
