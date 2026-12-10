@@ -13,7 +13,7 @@ public partial class App : Application
     private AppInstance? keyInstance;
     private string instanceKey = "";
     private const string InstanceKeyBase = "Pinna2HRTF.MacImitation.Instance";
-    internal const string AppDataFolder = "Pinna2HRTF-v2-review-macimitation";
+    internal const string AppDataFolder = "Pinna2HRTF";
     private bool closedCleanupCompleted;
 
     [DllImport("user32.dll")]
