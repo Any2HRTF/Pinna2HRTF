@@ -86,7 +86,7 @@
   },
   {
     "id": "head.height_factor",
-    "title": "Height factor",
+    "title": "Height scaling factor",
     "description": "Head height relative to the ear-to-ear radius. Default: 1.5.",
     "publications": []
   },

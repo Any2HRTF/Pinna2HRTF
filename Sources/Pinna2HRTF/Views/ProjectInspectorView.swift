@@ -220,7 +220,7 @@ struct ProjectInspectorView: View {
             HeadGeometryControls(store: store, offset: preprocessingField("head.ear_offset", previewsHead: true))
             LabeledTextField("Ear-to-ear radius factor", helpID: "head.radius_factor", text: preprocessingField("head.radius_factor", previewsHead: true))
             LabeledTextField("Front-to-back factor", helpID: "head.width_factor", text: preprocessingField("head.width_factor", previewsHead: true))
-            LabeledTextField("Height factor", helpID: "head.height_factor", text: preprocessingField("head.height_factor", previewsHead: true))
+            LabeledTextField("Height scaling factor", helpID: "head.height_factor", text: preprocessingField("head.height_factor", previewsHead: true))
             LabeledTextField("Head taper (%)", helpID: "head.taper_percent", text: preprocessingField("head.taper_percent", previewsHead: true))
         }
         earAttachmentSection

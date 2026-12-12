@@ -369,7 +369,7 @@ public partial class MainWindow
                 SettingsAdvanced(headDefaults, "Head shape", controls => {
                     NumberRow(controls, "Ear-to-ear radius factor", "head.radius_factor", () => defaults.HeadRadiusFactor, v => defaults.HeadRadiusFactor = v);
                     NumberRow(controls, "Front-to-back factor", "head.width_factor", () => defaults.HeadWidthFactor, v => defaults.HeadWidthFactor = v);
-                    NumberRow(controls, "Height factor", "head.height_factor", () => defaults.HeadHeightFactor, v => defaults.HeadHeightFactor = v);
+                    NumberRow(controls, "Height scaling factor", "head.height_factor", () => defaults.HeadHeightFactor, v => defaults.HeadHeightFactor = v);
                     NumberRow(controls, "Head taper (%)", "head.taper_percent", () => defaults.HeadTaperPercent, v => defaults.HeadTaperPercent = v);
                 });
                 SettingsAdvanced(headDefaults, "Ear attachment", controls => {

@@ -195,7 +195,7 @@ public partial class MainWindow
         var shape = new List<FrameworkElement>();
         shape.Add(AddSettingPanel("Ear-to-ear radius factor", "head.radius_factor", headRadiusFactorBox));
         shape.Add(AddSettingPanel("Front-to-back factor", "head.width_factor", headWidthFactorBox));
-        shape.Add(AddSettingPanel("Height factor", "head.height_factor", headHeightFactorBox));
+        shape.Add(AddSettingPanel("Height scaling factor", "head.height_factor", headHeightFactorBox));
         shape.Add(AddSettingPanel("Head taper (%)", "head.taper_percent", headTaperPercentBox));
         AddExpander(panel, "Head shape", shape);
         headShapeExpander = (Expander)panel.Children[^1];
