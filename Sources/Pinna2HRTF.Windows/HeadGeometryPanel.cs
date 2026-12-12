@@ -14,9 +14,9 @@ public partial class MainWindow
 {
     readonly TextBox earDistanceBox = new();
     readonly TextBox earOffsetBox = new();
-    readonly TextBox headRadiusScaleBox = new();
-    readonly TextBox headWidthScaleBox = new();
-    readonly TextBox headHeightScaleBox = new();
+    readonly TextBox headRadiusFactorBox = new();
+    readonly TextBox headWidthFactorBox = new();
+    readonly TextBox headHeightFactorBox = new();
     readonly TextBox headTaperPercentBox = new();
     readonly ComboBox torsoModePicker = new();
     StackPanel? torsoShapeControls;
@@ -42,9 +42,9 @@ public partial class MainWindow
         settings["torso.height"] = new(torsoHeightBox, p => p.Settings.Preprocessing.TorsoHeightMM, (p, v) => p.Settings.Preprocessing.TorsoHeightMM = v.Trim(), SettingsCatalog.Text("preprocessing.torso_height_mm"));
 
         settings["head.ear_offset"] = new(earOffsetBox, p => p.Settings.Preprocessing.EarLateralOffsetMM, (p, v) => p.Settings.Preprocessing.EarLateralOffsetMM = v.Trim(), SettingsCatalog.Text("preprocessing.ear_lateral_offset_mm"));
-        settings["head.radius_scale"] = new(headRadiusScaleBox, p => p.Settings.Preprocessing.HeadRadiusScale, (p, v) => p.Settings.Preprocessing.HeadRadiusScale = v.Trim(), SettingsCatalog.Text("preprocessing.head_radius_scale"));
-        settings["head.width_scale"] = new(headWidthScaleBox, p => p.Settings.Preprocessing.HeadWidthScale, (p, v) => p.Settings.Preprocessing.HeadWidthScale = v.Trim(), SettingsCatalog.Text("preprocessing.head_width_scale"));
-        settings["head.height_scale"] = new(headHeightScaleBox, p => p.Settings.Preprocessing.HeadHeightScale, (p, v) => p.Settings.Preprocessing.HeadHeightScale = v.Trim(), SettingsCatalog.Text("preprocessing.head_height_scale"));
+        settings["head.radius_factor"] = new(headRadiusFactorBox, p => p.Settings.Preprocessing.HeadRadiusFactor, (p, v) => p.Settings.Preprocessing.HeadRadiusFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_radius_factor"));
+        settings["head.width_factor"] = new(headWidthFactorBox, p => p.Settings.Preprocessing.HeadWidthFactor, (p, v) => p.Settings.Preprocessing.HeadWidthFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_width_factor"));
+        settings["head.height_factor"] = new(headHeightFactorBox, p => p.Settings.Preprocessing.HeadHeightFactor, (p, v) => p.Settings.Preprocessing.HeadHeightFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_height_factor"));
         settings["head.taper_percent"] = new(headTaperPercentBox, p => p.Settings.Preprocessing.HeadTaperPercent, (p, v) => p.Settings.Preprocessing.HeadTaperPercent = v.Trim(), SettingsCatalog.Text("preprocessing.head_taper_percent"));
     }
 
@@ -193,9 +193,9 @@ public partial class MainWindow
         footer.Children.Add(reset);
         panel.Children.Add(footer);
         var shape = new List<FrameworkElement>();
-        shape.Add(AddSettingPanel("Ear-to-ear radius factor", "head.radius_scale", headRadiusScaleBox));
-        shape.Add(AddSettingPanel("Front-to-back factor", "head.width_scale", headWidthScaleBox));
-        shape.Add(AddSettingPanel("Height factor", "head.height_scale", headHeightScaleBox));
+        shape.Add(AddSettingPanel("Ear-to-ear radius factor", "head.radius_factor", headRadiusFactorBox));
+        shape.Add(AddSettingPanel("Front-to-back factor", "head.width_factor", headWidthFactorBox));
+        shape.Add(AddSettingPanel("Height factor", "head.height_factor", headHeightFactorBox));
         shape.Add(AddSettingPanel("Head taper (%)", "head.taper_percent", headTaperPercentBox));
         AddExpander(panel, "Head shape", shape);
         headShapeExpander = (Expander)panel.Children[^1];

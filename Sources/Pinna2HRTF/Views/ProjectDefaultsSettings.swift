@@ -161,9 +161,9 @@ struct HeadTorsoDefaultsSections: View {
 
     var body: some View {
         Section("Head Model") {
-            defaults.numberField("Ear-to-ear radius factor", key: "head_radius_scale")
-            defaults.numberField("Front-to-back factor", key: "head_width_scale")
-            defaults.numberField("Height factor", key: "head_height_scale")
+            defaults.numberField("Ear-to-ear radius factor", key: "head_radius_factor")
+            defaults.numberField("Front-to-back factor", key: "head_width_factor")
+            defaults.numberField("Height factor", key: "head_height_factor")
             defaults.numberField("Head taper (%)", key: "head_taper_percent")
         }
         Section {

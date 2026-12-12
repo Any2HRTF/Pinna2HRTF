@@ -100,8 +100,8 @@ def head_preview(command):
         ear.apply_translation(geometry["translations"][side])
         ear.export(folder / f"{side}.stl")
         result[side] = str(folder / f"{side}.stl")
-    head(geometry["head_ear_distances"], folder / "head.stl", radius_scale=settings.head_radius_scale, width_scale=settings.head_width_scale,
-         height_scale=settings.head_height_scale, taper_percent=settings.head_taper_percent,
+    head(geometry["head_ear_distances"], folder / "head.stl", radius_factor=settings.head_radius_factor, width_factor=settings.head_width_factor,
+         height_factor=settings.head_height_factor, taper_percent=settings.head_taper_percent,
          subdivisions=4, torso_mode="geometric" if settings.torso_mode == "geometric" else "off", torso_width_mm=settings.torso_width_mm,
          torso_depth_mm=settings.torso_depth_mm, torso_height_mm=settings.torso_height_mm)
     result["head"] = str(folder / "head.stl")

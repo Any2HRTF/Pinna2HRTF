@@ -73,19 +73,19 @@
     "publications": []
   },
   {
-    "id": "head.radius_scale",
+    "id": "head.radius_factor",
     "title": "Ear-to-ear radius factor",
     "description": "Multiplies the head radius measured from the ear meshes. Default: 1.01.",
     "publications": []
   },
   {
-    "id": "head.width_scale",
+    "id": "head.width_factor",
     "title": "Front-to-back factor",
     "description": "Front-to-back head size relative to the ear-to-ear radius. Default: 1.39.",
     "publications": []
   },
   {
-    "id": "head.height_scale",
+    "id": "head.height_factor",
     "title": "Height factor",
     "description": "Head height relative to the ear-to-ear radius. Default: 1.5.",
     "publications": []

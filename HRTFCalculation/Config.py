@@ -136,9 +136,9 @@ class PreprocessingConfig(BaseModel):
 
     enabled: bool = True
     write_intermediates: bool = True
-    head_radius_scale: float = 1.01
-    head_width_scale: float = 1.39
-    head_height_scale: float = 1.5
+    head_radius_factor: float = 1.01
+    head_width_factor: float = 1.39
+    head_height_factor: float = 1.5
     head_taper_percent: float = Field(default=DEFAULT_HEAD_TAPER_PERCENT, allow_inf_nan=False)
     torso_mode: Literal["off", "geometric", "acoustic"] = "off"
     torso_width_mm: float = Field(default=459.0, gt=0, allow_inf_nan=False)

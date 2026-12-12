@@ -410,9 +410,9 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
         head(
             geometry["head_ear_distances"],
             dummy_head,
-            radius_scale=settings.head_radius_scale,
-            width_scale=settings.head_width_scale,
-            height_scale=settings.head_height_scale,
+            radius_factor=settings.head_radius_factor,
+            width_factor=settings.head_width_factor,
+            height_factor=settings.head_height_factor,
             taper_percent=settings.head_taper_percent,
             torso_mode="geometric" if settings.torso_mode == "geometric" else "off",
             torso_width_mm=settings.torso_width_mm,
