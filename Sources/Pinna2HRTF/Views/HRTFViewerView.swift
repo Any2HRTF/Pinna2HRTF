@@ -58,12 +58,6 @@ struct HRTFViewerView: View {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
         .frame(width: 170)
-        if let title = model.plane.offsetTitle {
-            LabeledContent(title) {
-                TextField(title, value: $model.offset, format: .number).labelsHidden().frame(width: 52)
-                Text("°")
-            }
-        }
         Picker("Display", selection: $model.display) {
             ForEach(HRTFDisplay.allCases) { Text($0.title).tag($0) }
         }
@@ -94,15 +88,6 @@ struct HRTFViewerView: View {
 
     private var options: some View {
         Form {
-            if model.sources.count > 1 {
-                Picker("SOFA file", selection: Binding(get: { model.source.path }, set: { model.source = URL(fileURLWithPath: $0) })) {
-                    ForEach(model.sources, id: \.path) { Text($0.label).tag($0.path) }
-                }
-            }
-            LabeledContent("Plane tolerance") {
-                TextField("Plane tolerance", value: $model.tolerance, format: .number).labelsHidden().frame(width: 52)
-                Text("°")
-            }
             Toggle("Logarithmic frequency axis", isOn: $model.logFrequency).disabled(model.display != .magnitude)
             Picker("Smoothing", selection: $model.smoothing) {
                 Text("Off").tag(0)
@@ -116,7 +101,7 @@ struct HRTFViewerView: View {
             }
             Toggle("Normalize to maximum", isOn: $model.normalize)
             Toggle("Lock color scale", isOn: $model.lockScale)
-                .help("Keep the color range when changing the plane, display or file")
+                .help("Keep the color range when changing the plane or display")
         }
         .formStyle(.grouped)
         .frame(width: 340)

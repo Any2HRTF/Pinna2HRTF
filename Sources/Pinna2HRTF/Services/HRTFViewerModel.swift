@@ -7,17 +7,11 @@ struct HRTFSelection: Equatable {
     let ear: String
 }
 
-struct HRTFSource: Decodable, Hashable {
-    let path: String
-    let label: String
-}
-
 struct HRTFCatalog: Decodable {
-    let sources: [HRTFSource]
     let frequencyRange: [Double]
     let colormap: String
 
-    enum CodingKeys: String, CodingKey { case sources, colormap, frequencyRange = "frequency_range" }
+    enum CodingKeys: String, CodingKey { case colormap, frequencyRange = "frequency_range" }
 }
 
 struct HRTFPlot: Decodable {
@@ -34,10 +28,9 @@ struct HRTFPlot: Decodable {
 }
 
 enum HRTFPlane: String, CaseIterable, Identifiable {
-    case median, horizontal, sagittal
+    case median, horizontal
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var offsetTitle: String? { self == .horizontal ? "Elevation" : self == .sagittal ? "Lateral angle" : nil }
 }
 
 enum HRTFDisplay: String, CaseIterable, Identifiable {
@@ -69,11 +62,8 @@ enum HRTFFrequencyRange: String, CaseIterable, Identifiable {
 @MainActor
 final class HRTFViewerModel: ObservableObject {
     let ear: String
-    @Published var source: URL
-    @Published var sources: [HRTFSource] = []
+    let source: URL
     @Published var plane: HRTFPlane = .median
-    @Published var offset = 0.0
-    @Published var tolerance = 2.0
     @Published var display: HRTFDisplay = .magnitude
     @Published var frequencyRange: HRTFFrequencyRange = .full
     @Published var minimumFrequency = 1000.0
@@ -97,7 +87,7 @@ final class HRTFViewerModel: ObservableObject {
     }
 
     var request: [String: Any] {
-        var command: [String: Any] = ["source": source.path, "ear": ear, "plane": plane.rawValue, "offset": offset, "tolerance": tolerance,
+        var command: [String: Any] = ["source": source.path, "ear": ear, "plane": plane.rawValue,
                                       "display": display.rawValue, "log_frequency": logFrequency, "smoothing": smoothing,
                                       "range": dynamicRange, "normalize": normalize]
         let bounds = frequencyRange == .custom ? (minimumFrequency, maximumFrequency) : frequencyRange.bounds
@@ -119,7 +109,6 @@ final class HRTFViewerModel: ObservableObject {
     func open() async {
         do {
             let catalog = try await Self.call(["action": "inspect", "source": source.path], as: HRTFCatalog.self)
-            sources = catalog.sources
             let bytes = stride(from: 0, to: catalog.colormap.count - 5, by: 6).map { offset -> Color in
                 let start = catalog.colormap.index(catalog.colormap.startIndex, offsetBy: offset)
                 let value = Int(catalog.colormap[start..<catalog.colormap.index(start, offsetBy: 6)], radix: 16) ?? 0

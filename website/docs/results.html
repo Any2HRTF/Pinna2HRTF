@@ -84,12 +84,12 @@
       </figure>
 
       <h2 id="view-hrtf-plots">View HRTFs</h2>
-      <p>After SOFA export, choose Left HRTF or Right HRTF from <strong>Preview</strong>. The viewer draws the magnitude spectra of the directions in one plane, sorted by angle, in the style of the SOFA Toolbox MagMedian and MagHorizontal plots. It updates as you change:</p>
+      <p>After SOFA export, choose Left HRTF or Right HRTF from <strong>Preview</strong>. The viewer draws the directions within 2° of the median or horizontal plane, sorted by angle, in the style of the SOFA Toolbox MagMedian and MagHorizontal plots. It updates as you change:</p>
       <ul>
-        <li><strong>Plane</strong>: Median, Horizontal at a chosen elevation, or Sagittal at a chosen lateral angle. In the median plane, rear directions appear as elevations above 90°.</li>
-        <li><strong>Display</strong>: Magnitude Spectrum, or Energy–Time Curve for the impulse responses.</li>
+        <li><strong>Plane</strong>: Median or Horizontal. In the median plane, rear directions appear as elevations above 90°.</li>
+        <li><strong>Display</strong>: Magnitude Spectrum from the HRTF file, or Energy–Time Curve from the HRIR file.</li>
         <li><strong>Frequency</strong>: Full Range, 1–18 kHz, 4–16 kHz, or a custom range.</li>
-        <li><strong>Options</strong>: the SOFA file (HRTF, HRIR or upsampled), plane tolerance (default 2°), logarithmic frequency axis, 1/12-, 1/6- or 1/3-octave smoothing, dynamic range (default 50 dB), normalization to the maximum, and Lock color scale for comparing planes and files on one scale.</li>
+        <li><strong>Options</strong>: logarithmic frequency axis, 1/12-, 1/6- or 1/3-octave smoothing, dynamic range (default 50 dB), normalization to the maximum, and Lock color scale for comparing planes and files on one scale.</li>
       </ul>
       <p>Hover over the plot to read frequency, angle and level. Click a direction to show its spectrum below the plot. <strong>Export PNG…</strong> saves the current view as a figure.</p>
       <figure>

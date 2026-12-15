@@ -24,7 +24,8 @@ PARULA = bytes.fromhex(
     "fdcb32fdcd31fdce31fcd030fbd22ffbd32efad52ef9d62df9d82cf8d92bf7db2af7dd2af6de29f6e028f5e128f5e327"
     "f5e526f5e626f5e825f5e924f5eb23f5ec22f5ee21f6ef20f6f11ff6f21ef7f41cf7f51bf8f71af8f818f9f916f9fb15"
 )
-PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)", "sagittal": "Polar angle (deg)"}
+PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)"}
+PLANE_TOLERANCE_DEGREES = 2
 PLOT_IMAGES = ("HRIR_*_3D_*_plane.jpeg", "HRTF_*_plane.png")
 
 
@@ -34,32 +35,13 @@ def remove_plot_images(folder):
             image.unlink()
 
 
-def impulse_responses(sofa):
-    if hasattr(sofa, "Data_IR"):
-        impulses = np.asarray(sofa.Data_IR, dtype=float)
-        delay = np.broadcast_to(np.rint(np.asarray(sofa.Data_Delay, dtype=float)).astype(int), impulses.shape[:2])
-        return impulses, float(np.asarray(sofa.Data_SamplingRate).reshape(-1)[0]), delay
-    frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
-    spectra = np.asarray(sofa.Data_Real) + 1j * np.asarray(sofa.Data_Imag)
-    rate = frequencies.max() * 2
-    if np.sum(np.diff(np.diff(frequencies))):
-        length = rate / min(np.diff(frequencies).min(), frequencies[0])
-        length = int(2 * (np.floor(length / 2 + 1.5) - 1))
-        bins, size = np.rint(frequencies * length / rate).astype(int), length // 2 + 1
-    else:
-        length, bins, size = 2 * (len(frequencies) - 1), np.arange(len(frequencies)), len(frequencies)
-    full = np.zeros(spectra.shape[:2] + (size,), dtype=complex)
-    full[..., bins] = spectra
-    mirrored = np.conj(full[..., 1:-1 if length % 2 == 0 else None][..., ::-1])
-    impulses = np.real(np.fft.ifft(np.concatenate([full, mirrored], axis=-1), length, axis=-1))
-    return impulses, rate, np.zeros(impulses.shape[:2], dtype=int)
-
-
-def spectra(sofa):
-    if hasattr(sofa, "Data_IR"):
-        impulses, rate, _ = impulse_responses(sofa)
-        return np.abs(np.fft.rfft(impulses, axis=-1)), np.fft.rfftfreq(impulses.shape[-1], 1 / rate)
-    return np.abs(np.asarray(sofa.Data_Real) + 1j * np.asarray(sofa.Data_Imag)), np.asarray(sofa.N, dtype=float).reshape(-1)
+def impulse_response_file(hrtf):
+    hrtf = Path(hrtf)
+    grid = hrtf.stem.removeprefix("HRTF_")
+    candidates = sorted(hrtf.parent.glob(f"HRIR_{grid}_*Hz.sofa")) or sorted(hrtf.parent.glob(f"HRIR_{grid}.sofa"))
+    if not candidates:
+        raise ValueError(f"No HRIR file for {hrtf.name}. Run SOFA export again.")
+    return candidates[0]
 
 
 def source_positions(sofa):
@@ -70,24 +52,18 @@ def source_positions(sofa):
     return position
 
 
-def plane_directions(position, plane, offset=0.0, tolerance=2.0):
+def plane_directions(position, plane):
     azimuth, elevation = position[:, 0].copy(), position[:, 1].copy()
+    tolerance = PLANE_TOLERANCE_DEGREES
     if plane == "horizontal":
         azimuth[azimuth > 180] -= 360
-        selected = np.flatnonzero((elevation < offset + tolerance) & (elevation > offset - tolerance))
+        selected = np.flatnonzero((elevation < tolerance) & (elevation > -tolerance))
         angle = azimuth[selected]
     elif plane == "median":
         back = np.abs(azimuth) > 90
         elevation[back], azimuth[back] = 180 - elevation[back], 180 - azimuth[back]
         selected = np.flatnonzero((azimuth < tolerance) & (azimuth > -tolerance))
         angle = elevation[selected]
-    elif plane == "sagittal":
-        a, e = np.radians(azimuth), np.radians(elevation)
-        lateral = np.degrees(np.arcsin(np.clip(np.sin(a) * np.cos(e), -1, 1)))
-        polar = np.degrees(np.arctan2(np.sin(e), np.cos(a) * np.cos(e)))
-        polar[polar < -90] += 360
-        selected = np.flatnonzero((lateral < offset + tolerance) & (lateral > offset - tolerance))
-        angle = polar[selected]
     else:
         raise ValueError(f"Unknown plane: {plane}")
     order = np.argsort(angle, kind="stable")
@@ -99,7 +75,6 @@ def smooth(power, frequencies, fraction):
         return power
     low, high = frequencies * 2 ** (-0.5 / fraction), frequencies * 2 ** (0.5 / fraction)
     weights = ((frequencies[None, :] >= low[:, None]) & (frequencies[None, :] <= high[:, None])).astype(float)
-    weights[frequencies <= 0] = np.eye(len(frequencies))[frequencies <= 0]
     return power @ (weights / weights.sum(axis=1, keepdims=True)).T
 
 
@@ -111,54 +86,56 @@ def receiver(sofa, ear):
     return index
 
 
-def plot(command):
-    sofa = sf.read_sofa(str(command["source"]), verify=False)
-    ear = receiver(sofa, command.get("ear", "left"))
-    plane = command.get("plane", "median")
-    rows, angle = plane_directions(source_positions(sofa), plane, float(command.get("offset", 0)), float(command.get("tolerance", 2)))
+def selected_directions(sofa, command):
+    rows, angle = plane_directions(source_positions(sofa), command.get("plane", "median"))
     if len(rows) == 0:
-        raise ValueError("No directions lie within the tolerance of this plane.")
-    if command.get("display", "magnitude") == "etc":
-        impulses, rate, delay = impulse_responses(sofa)
-        selected = impulses[rows, ear]
-        if not hasattr(sofa, "Data_IR"):
-            selected = np.roll(selected, int(round(rate / 1000)) - int(np.argmax((selected ** 2).sum(axis=0))), axis=-1)
-        length = selected.shape[-1]
-        shift = delay[rows, ear] - delay[rows, ear].min()
-        level = np.full((len(rows), length + shift.max()), -np.inf)
-        for row, start in enumerate(shift):
-            with np.errstate(divide="ignore"):
-                level[row, start:start + length] = 20 * np.log10(np.abs(selected[row]))
-        axis, axis_label = np.arange(level.shape[1]) * 1000 / rate, "Time (ms)"
-    else:
-        magnitude, frequencies = spectra(sofa)
-        low, high = float(command.get("min_frequency", 0)), float(command.get("max_frequency", np.inf))
-        power = smooth(magnitude[rows, ear] ** 2, frequencies, int(command.get("smoothing", 0)))
-        keep = (frequencies >= low) & (frequencies <= high)
-        if command.get("log_frequency"):
-            keep &= frequencies > 0
-        if keep.sum() < 2:
-            raise ValueError("The frequency range contains fewer than two frequencies.")
+        raise ValueError(f"No directions lie within {PLANE_TOLERANCE_DEGREES}° of this plane.")
+    return rows, angle, receiver(sofa, command.get("ear", "left"))
+
+
+def energy_time_curve(command):
+    sofa = sf.read_sofa(str(impulse_response_file(command["source"])), verify=False)
+    rows, angle, ear = selected_directions(sofa, command)
+    impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, ear]
+    delay = np.broadcast_to(np.rint(np.asarray(sofa.Data_Delay, dtype=float)).astype(int), np.asarray(sofa.Data_IR).shape[:2])[rows, ear]
+    rate = float(np.asarray(sofa.Data_SamplingRate).reshape(-1)[0])
+    length, shift = impulses.shape[-1], delay - delay.min()
+    level = np.full((len(rows), length + shift.max()), -np.inf)
+    for row, start in enumerate(shift):
         with np.errstate(divide="ignore"):
-            level = 10 * np.log10(power[:, keep])
-        axis, axis_label = frequencies[keep], "Frequency (Hz)"
+            level[row, start:start + length] = 20 * np.log10(np.abs(impulses[row]))
+    return np.arange(level.shape[1]) * 1000 / rate, "Time (ms)", angle, level
+
+
+def magnitude_spectrum(command):
+    sofa = sf.read_sofa(str(command["source"]), verify=False)
+    rows, angle, ear = selected_directions(sofa, command)
+    frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
+    magnitude = np.abs(np.asarray(sofa.Data_Real)[rows, ear] + 1j * np.asarray(sofa.Data_Imag)[rows, ear])
+    power = smooth(magnitude ** 2, frequencies, int(command.get("smoothing", 0)))
+    keep = (frequencies >= float(command.get("min_frequency", 0))) & (frequencies <= float(command.get("max_frequency", np.inf)))
+    if keep.sum() < 2:
+        raise ValueError("The frequency range contains fewer than two frequencies.")
+    with np.errstate(divide="ignore"):
+        level = 10 * np.log10(power[:, keep])
+    return frequencies[keep], "Frequency (Hz)", angle, level
+
+
+def plot(command):
+    axis, axis_label, angle, level = (energy_time_curve if command.get("display", "magnitude") == "etc" else magnitude_spectrum)(command)
     peak = level[np.isfinite(level)].max()
     if command.get("normalize", True):
         level, peak = level - peak, 0.0
     level = np.maximum(level, peak - float(command.get("range", 50)))
     return {"x": axis.tolist(), "y": angle.tolist(), "values": np.round(level, 3).tolist(),
-            "x_label": axis_label, "y_label": PLANES[plane], "unit": "dB re max" if command.get("normalize", True) else "dB",
+            "x_label": axis_label, "y_label": PLANES[command.get("plane", "median")], "unit": "dB re max" if command.get("normalize", True) else "dB",
             "minimum": float(level.min()), "maximum": float(level.max())}
 
 
 def inspect(command):
-    source = Path(command["source"])
-    sofa = sf.read_sofa(str(source), verify=False)
-    _, frequencies = spectra(sofa)
-    folder = source.parent
-    files = sorted(folder.glob("HRTF_*.sofa")) + sorted(folder.glob("HRIR_*.sofa")) + sorted(folder.glob("Upsampled/*/*.sofa"))
-    return {"sources": [{"path": str(path), "label": str(path.relative_to(folder))} for path in files],
-            "frequency_range": [float(frequencies[frequencies > 0].min()), float(frequencies.max())],
+    sofa = sf.read_sofa(str(command["source"]), verify=False)
+    frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
+    return {"frequency_range": [float(frequencies.min()), float(frequencies.max())],
             "directions": int(np.asarray(sofa.SourcePosition).shape[0]), "ears": int(np.asarray(sofa.ReceiverPosition).shape[0]),
             "colormap": PARULA.hex()}
 

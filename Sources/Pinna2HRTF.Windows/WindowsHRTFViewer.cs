@@ -103,15 +103,12 @@ public partial class MainWindow
         var tools = EffectiveTools();
         var ear = artifact.Side == "right" ? "right" : "left";
         var source = artifact.Path;
-        var planes = new[] { "median", "horizontal", "sagittal" };
-        var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal", "Sagittal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var offset = new NumberBox { Header = "Offset (°)", Value = 0, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var planes = new[] { "median", "horizontal" };
+        var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "1–18 kHz", "4–16 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var minimum = new NumberBox { Header = "Minimum frequency (Hz)", Value = 1000, Visibility = Visibility.Collapsed };
         var maximum = new NumberBox { Header = "Maximum frequency (Hz)", Value = 18000, Visibility = Visibility.Collapsed };
-        var sources = new ComboBox { Header = "SOFA file", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var tolerance = new NumberBox { Header = "Plane tolerance (°)", Value = 2, Minimum = 0.1, Maximum = 45, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact };
         var logarithmic = new ToggleSwitch { Header = "Logarithmic frequency axis" };
         var smoothingValues = new[] { 0, 12, 6, 3 };
         var smoothing = new ComboBox { Header = "Smoothing", ItemsSource = new[] { "Off", "1/12 octave", "1/6 octave", "1/3 octave" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -119,12 +116,12 @@ public partial class MainWindow
         var dynamicRange = new ComboBox { Header = "Dynamic range", ItemsSource = ranges.Select(x => $"{x:0} dB").ToArray(), SelectedIndex = 2, HorizontalAlignment = HorizontalAlignment.Stretch };
         var normalize = new ToggleSwitch { Header = "Normalize to maximum", IsOn = true };
         var locked = new ToggleSwitch { Header = "Lock color scale" };
-        ToolTipService.SetToolTip(locked, "Keep the color range when changing the plane, display or file");
-        var options = new StackPanel { Spacing = 10, Width = 300, Children = { sources, minimum, maximum, tolerance, logarithmic, smoothing, dynamicRange, normalize, locked } };
+        ToolTipService.SetToolTip(locked, "Keep the color range when changing the plane or display");
+        var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, logarithmic, smoothing, dynamicRange, normalize, locked } };
         var optionsButton = new DropDownButton { Content = "Options", Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
         var export = new Button { Content = "Export PNG…", IsEnabled = false };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { optionsButton, export } };
-        pressureToolbar.Child = PressureControls([plane, offset, display, range, actions]);
+        pressureToolbar.Child = PressureControls([plane, display, range, actions]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var layout = new Grid { Padding = new Thickness(12, 16, 12, 12), RowSpacing = 10 };
@@ -264,7 +261,6 @@ public partial class MainWindow
             var request = new Dictionary<string, object?>
             {
                 ["action"] = action, ["source"] = source, ["ear"] = ear, ["plane"] = planes[Math.Max(plane.SelectedIndex, 0)],
-                ["offset"] = double.IsFinite(offset.Value) ? offset.Value : 0, ["tolerance"] = double.IsFinite(tolerance.Value) ? tolerance.Value : 2,
                 ["display"] = display.SelectedIndex == 1 ? "etc" : "magnitude", ["log_frequency"] = logarithmic.IsOn,
                 ["smoothing"] = smoothingValues[Math.Max(smoothing.SelectedIndex, 0)], ["range"] = ranges[Math.Max(dynamicRange.SelectedIndex, 0)], ["normalize"] = normalize.IsOn
             };
@@ -286,7 +282,7 @@ public partial class MainWindow
                 if (!locked.IsOn) scale = (result.Minimum, Math.Max(result.Maximum, result.Minimum + 0.001));
                 if (selectedRow >= result.Y.Length) selectedRow = null;
                 export.IsEnabled = true;
-                hrtfStatus.Text = $"{System.IO.Path.GetFileName(source)} · {result.Y.Length} directions";
+                hrtfStatus.Text = $"{result.Y.Length} directions";
                 Draw(); DrawSpectrum();
             }
             catch (OperationCanceledException) { }
@@ -300,18 +296,15 @@ public partial class MainWindow
 
         void UpdateVisibility()
         {
-            offset.IsEnabled = plane.SelectedIndex != 0;
-            offset.Header = plane.SelectedIndex switch { 1 => "Elevation (°)", 2 => "Lateral angle (°)", _ => "Offset (°)" };
             range.IsEnabled = display.SelectedIndex == 0;
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
         }
         async void Changed() { if (lifetime.IsCancellationRequested) return; UpdateVisibility(); await Load(); }
         foreach (var box in new[] { plane, display, range, smoothing, dynamicRange }) box.SelectionChanged += (_, _) => Changed();
-        foreach (var number in new[] { offset, minimum, maximum, tolerance }) number.ValueChanged += (_, _) => Changed();
+        foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
         locked.Toggled += (_, _) => { if (!locked.IsOn) Changed(); };
-        sources.SelectionChanged += (_, _) => { if (sources.SelectedItem is ComboBoxItem { Tag: string path } && path != source) { source = path; Changed(); } };
         canvas.SizeChanged += (_, _) => Draw();
         spectrumCanvas.SizeChanged += (_, _) => DrawSpectrum();
         canvas.PointerMoved += (_, e) =>
@@ -351,11 +344,6 @@ public partial class MainWindow
                 var hex = catalog.GetProperty("colormap").GetString() ?? "";
                 palette = Enumerable.Range(0, hex.Length / 6).Select(i => new SolidColorBrush(ColorHelper.FromArgb(255,
                     Convert.ToByte(hex.Substring(i * 6, 2), 16), Convert.ToByte(hex.Substring(i * 6 + 2, 2), 16), Convert.ToByte(hex.Substring(i * 6 + 4, 2), 16)))).ToArray();
-                var available = catalog.GetProperty("sources").EnumerateArray()
-                    .Select(x => new ComboBoxItem { Content = x.GetProperty("label").GetString(), Tag = x.GetProperty("path").GetString() }).ToList();
-                sources.ItemsSource = available;
-                sources.SelectedItem = available.FirstOrDefault(x => SamePath((string)x.Tag, source));
-                sources.Visibility = available.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
             }
             catch (OperationCanceledException) { return; }
             catch (Exception error) { if (!lifetime.IsCancellationRequested) hrtfStatus.Text = error.Message; return; }
