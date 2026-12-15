@@ -187,7 +187,7 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         settings.pop("head_radius_factor")
     for key in ("enabled", "title", "pictures", "write_intermediates"):
         settings.pop(key, None)
-    if not settings.get("ear_lateral_offset_mm"):
+    if settings.get("ear_lateral_offset_mm") is None:
         settings.pop("ear_lateral_offset_mm", None)
     if settings.get("torso_mode") == "off":
         settings = {key: value for key, value in settings.items() if not key.startswith("torso_")}

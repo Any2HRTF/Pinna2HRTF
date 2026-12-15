@@ -70,10 +70,9 @@ extension AppStore {
         Task { @MainActor in
             do {
                 var desired: String?
-                if !reset {
-                    guard let current = geometryValues else { throw HeadGeometrySettings.error("Wait for geometry measurements before editing.") }
+                if !reset && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     let value = try HeadGeometrySettings.number(text)
-                    if value == current.distance { return }
+                    if value == geometryValues?.distance { return }
                     desired = String(value)
                     geometryEditing = true
                     defer { geometryEditing = false }

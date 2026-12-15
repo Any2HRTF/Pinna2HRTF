@@ -44,6 +44,11 @@ enum SettingsCatalog {
         }
     }
 
+    static func resetText(_ id: String) -> String {
+        guard let rule = rules.fields.first(where: { $0.id == id }) else { return "" }
+        return text(rule.config)
+    }
+
     static func integer(_ key: String) -> Int { Int(text(key)) ?? 0 }
 
     static func flag(_ key: String) -> Bool { (value(key) as? Bool) ?? false }

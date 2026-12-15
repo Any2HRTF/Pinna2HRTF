@@ -32,9 +32,29 @@ public partial class MainWindow
 
     void AttachSettingInput(TextBox box)
     {
+        AttachNumericReset(box, async () => await CommitSettingInputAsync(box));
         box.GotFocus += (_, _) => RebaseSettingInput(box);
         box.LostFocus += async (_, _) => await CommitSettingInputAsync(box);
         box.KeyDown += SettingInputKeyDown;
+    }
+
+    void AttachNumericReset(TextBox box, Action commit)
+    {
+        var attached = new HashSet<Button>();
+        void Find(DependencyObject parent)
+        {
+            for (var index = 0; index < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); index++)
+            {
+                var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, index);
+                if (child is Button { Name: "DeleteButton" } clear && attached.Add(clear))
+                {
+                    ToolTipService.SetToolTip(clear, box.Tag is "head.radius_mm" or "mesh2hrtf.ear_distance" or "head.ear_offset" ? "Reset from meshes" : "Reset to default");
+                    clear.Click += (_, _) => box.DispatcherQueue.TryEnqueue(() => { if (string.IsNullOrWhiteSpace(box.Text)) commit(); });
+                }
+                Find(child);
+            }
+        }
+        box.Loaded += (_, _) => { if (box.Tag is string id && SettingsCatalog.IsNumeric(id)) { box.ApplyTemplate(); Find(box); } };
     }
 
     void RebaseSettingInput(TextBox box) => settingInputStarts[box] = (selectedProject, box.Text);
@@ -88,7 +108,7 @@ public partial class MainWindow
                 {
                     var draft = box.Text;
                     if (string.IsNullOrWhiteSpace(draft) && textSettings.TryGetValue(id, out var defaults)) draft = defaults.DefaultValue;
-                    var automatic = string.IsNullOrWhiteSpace(draft) && id is "head.radius_mm" or "mesh2hrtf.ear_distance";
+                    var automatic = string.IsNullOrWhiteSpace(draft) && id is "head.radius_mm" or "mesh2hrtf.ear_distance" or "head.ear_offset";
                     var canonical = automatic ? "" : NumericInput.Canonical(draft, SettingsCatalog.IsInteger(id));
                     if (textSettings.TryGetValue(id, out var binding))
                     {

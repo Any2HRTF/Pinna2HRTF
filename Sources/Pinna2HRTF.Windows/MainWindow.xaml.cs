@@ -1438,11 +1438,12 @@ public partial class MainWindow : Window
         if (loading || selectedProject is not { } project) return;
         if (id == "mesh2hrtf.ear_distance") { await EditGeometryAsync(string.IsNullOrWhiteSpace(earDistanceBox.Text) ? "reset" : "ear", earDistanceBox.Text); return; }
         var desired = CurrentSettingValue(id);
+        if (id == "head.ear_offset" && displayedGeometry is { } measured && !string.IsNullOrWhiteSpace(desired) && desired == GeometryDisplay(measured.Offset)) return;
         if (id == "head.radius_mm" && !string.IsNullOrWhiteSpace(desired) && project.Settings.Preprocessing.HeadRadiusMM == null &&
             displayedGeometry is { } geometry && HeadGeometry.Parse(desired) == HeadGeometry.Parse(GeometryDisplay(geometry.HeadRadius))) return;
         if (SameSettingValue(id, desired, StoredSettingValue(project, id)))
         {
-            if (id == "head.radius_mm") RefreshGeometry();
+            if (id is "head.radius_mm" or "head.ear_offset") RefreshGeometry();
             return;
         }
         await ChangeProjectSettingAsync(project, id, desired, target => ApplySettingToProject(target, id, desired));

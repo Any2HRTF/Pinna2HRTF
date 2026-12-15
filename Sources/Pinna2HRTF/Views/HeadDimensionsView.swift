@@ -115,3 +115,103 @@ struct HeadDimensionsView: View {
         }
     }
 }
+
+struct TorsoDimensionsView: View {
+    let width: Double
+    let depth: Double
+    let height: Double
+    var neckDiameter: Double? = nil
+    var neckHeight: Double? = nil
+
+    private func millimetres(_ value: Double) -> String {
+        "\(value.formatted(.number.precision(.fractionLength(1)).locale(.current))) mm"
+    }
+
+    private var summary: String {
+        "Width \(millimetres(width)), depth \(millimetres(depth)), height \(millimetres(height))"
+    }
+
+    var body: some View {
+        if width.isFinite, depth.isFinite, height.isFinite, min(width, min(depth, height)) > 0 {
+            Canvas { context, size in
+                let panelWidth = size.width / 2
+                let resolvedNeckDiameter = neckDiameter ?? width / 4
+                let resolvedNeckHeight = neckHeight ?? height
+                let scale = min((panelWidth - 40) / width, 110 / max(depth, height + resolvedNeckHeight))
+                for view in 0...1 {
+                    let vertical = view == 0 ? depth : height
+                    let center = CGPoint(x: panelWidth * (Double(view) + 0.5) - 12, y: 92)
+                    let halfWidth = width * scale / 2
+                    let halfHeight = vertical * scale / 2
+                    let frontTop = center.y - (height + resolvedNeckHeight) * scale / 2
+                    let frontBottom = center.y + (height + resolvedNeckHeight) * scale / 2
+                    var shape = Path()
+                    if view == 0 {
+                        shape.addEllipse(in: CGRect(x: center.x - halfWidth, y: center.y - halfHeight, width: 2 * halfWidth, height: 2 * halfHeight))
+                    } else {
+                        let joinAngle = acos(min(1, resolvedNeckDiameter / width))
+                        for step in 0...45 {
+                            let angle = Double(step) / 45 * joinAngle
+                            let point = CGPoint(x: center.x + cos(angle) * halfWidth, y: frontBottom - sin(angle) * height * scale)
+                            step == 0 ? shape.move(to: point) : shape.addLine(to: point)
+                        }
+                        shape.addLine(to: CGPoint(x: center.x + resolvedNeckDiameter * scale / 2, y: frontTop))
+                        shape.addLine(to: CGPoint(x: center.x - resolvedNeckDiameter * scale / 2, y: frontTop))
+                        for step in 0...45 {
+                            let angle = .pi - joinAngle + Double(step) / 45 * joinAngle
+                            shape.addLine(to: CGPoint(x: center.x + cos(angle) * halfWidth, y: frontBottom - sin(angle) * height * scale))
+                        }
+                        shape.closeSubpath()
+                    }
+                    context.fill(shape, with: .color(Color(nsColor: .quaternaryLabelColor).opacity(0.35)))
+                    context.stroke(shape, with: .color(.secondary), lineWidth: 1)
+                    if view == 0 {
+                        let neckWidth = resolvedNeckDiameter * scale
+                        context.stroke(Path(ellipseIn: CGRect(x: center.x - neckWidth / 2, y: center.y - neckWidth / 2, width: neckWidth, height: neckWidth)), with: .color(.secondary), lineWidth: 1)
+                    } else if let neckDiameter {
+                        var neckDimension = Path()
+                        neckDimension.move(to: CGPoint(x: center.x - neckDiameter * scale / 2, y: frontTop - 7))
+                        neckDimension.addLine(to: CGPoint(x: center.x + neckDiameter * scale / 2, y: frontTop - 7))
+                        context.stroke(neckDimension, with: .color(.secondary), lineWidth: 1)
+                        context.draw(Text(millimetres(neckDiameter)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary), at: CGPoint(x: center.x, y: frontTop - 17))
+                    }
+                    let shapeTop = view == 0 ? center.y - halfHeight : frontBottom - height * scale
+                    let shapeBottom = view == 0 ? center.y + halfHeight : frontBottom
+                    let bottom = shapeBottom + 9
+                    let right = center.x + halfWidth + 10
+                    var dimensions = Path()
+                    dimensions.move(to: CGPoint(x: center.x - halfWidth, y: bottom))
+                    dimensions.addLine(to: CGPoint(x: center.x + halfWidth, y: bottom))
+                    dimensions.move(to: CGPoint(x: right, y: shapeTop))
+                    dimensions.addLine(to: CGPoint(x: right, y: shapeBottom))
+                    for x in [center.x - halfWidth, center.x + halfWidth] {
+                        dimensions.move(to: CGPoint(x: x, y: bottom - 3))
+                        dimensions.addLine(to: CGPoint(x: x, y: bottom + 3))
+                    }
+                    for y in [shapeTop, shapeBottom] {
+                        dimensions.move(to: CGPoint(x: right - 3, y: y))
+                        dimensions.addLine(to: CGPoint(x: right + 3, y: y))
+                    }
+                    context.stroke(dimensions, with: .color(Color(nsColor: .tertiaryLabelColor)), lineWidth: 1)
+                    context.draw(Text(view == 0 ? "Top" : "Front").font(.caption2).foregroundStyle(.tertiary), at: CGPoint(x: center.x, y: 3), anchor: .top)
+                    context.draw(Text(millimetres(width)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary), at: CGPoint(x: center.x, y: bottom + 10))
+                    var rotated = context
+                    rotated.translateBy(x: right + 9, y: (shapeTop + shapeBottom) / 2)
+                    rotated.rotate(by: .degrees(-90))
+                    rotated.draw(Text(millimetres(vertical)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary), at: .zero)
+                }
+            }
+            .frame(height: 180)
+            .accessibilityElement()
+            .accessibilityLabel("Torso dimensions")
+            .accessibilityValue(summary)
+            .help(summary + (neckDiameter.map { ". Neck diameter " + millimetres($0) } ?? ". Neck width follows the head radius and is schematic until ear meshes are available."))
+            .contextMenu {
+                Button("Copy Dimensions") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(summary, forType: .string)
+                }
+            }
+        }
+    }
+}

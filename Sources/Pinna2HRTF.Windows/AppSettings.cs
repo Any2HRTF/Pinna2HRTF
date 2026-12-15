@@ -414,9 +414,13 @@ public partial class MainWindow
                 torsoChoice.SelectedIndex = defaults.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
                 torsoDefaults.Children.Add(new SettingsCard { Header = DefaultsLabel("Torso modelling", "torso.mode"), Content = torsoChoice });
                 var torsoShape = new StackPanel { Spacing = torsoDefaults.Spacing };
-                NumberRow(torsoShape, "Torso width (mm)", "torso.width", () => defaults.TorsoWidthMM, v => defaults.TorsoWidthMM = v);
-                NumberRow(torsoShape, "Torso depth (mm)", "torso.depth", () => defaults.TorsoDepthMM, v => defaults.TorsoDepthMM = v);
-                NumberRow(torsoShape, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => defaults.TorsoHeightMM = v);
+                var torsoDrawing = new DimensionIllustration(primaryTextBrush, mutedTextBrush);
+                void RefreshTorsoDrawing() => torsoDrawing.ShowTorso(HeadGeometry.Number(defaults.TorsoWidthMM), HeadGeometry.Number(defaults.TorsoDepthMM), HeadGeometry.Number(defaults.TorsoHeightMM));
+                RefreshTorsoDrawing();
+                NumberRow(torsoShape, "Torso width (mm)", "torso.width", () => defaults.TorsoWidthMM, v => { defaults.TorsoWidthMM = v; RefreshTorsoDrawing(); });
+                NumberRow(torsoShape, "Torso depth (mm)", "torso.depth", () => defaults.TorsoDepthMM, v => { defaults.TorsoDepthMM = v; RefreshTorsoDrawing(); });
+                NumberRow(torsoShape, "Torso height (mm)", "torso.height", () => defaults.TorsoHeightMM, v => { defaults.TorsoHeightMM = v; RefreshTorsoDrawing(); });
+                torsoShape.Children.Add(torsoDrawing);
                 torsoDefaults.Children.Add(torsoShape);
                 torsoShape.Visibility = defaults.TorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed;
                 var acousticDefaults = new StackPanel { Spacing = torsoDefaults.Spacing };
@@ -703,11 +707,12 @@ public partial class MainWindow
     void NumericRow<T>(StackPanel parent, string title, string id, Func<T> read, Action<T> write, Func<T, string> invariant, NumberParser<T> parse)
         where T : IFormattable
     {
-        var box = new TextBox { Text = read().ToString("G", CultureInfo.CurrentCulture), Width = 144 };
+        var box = new TextBox { Text = read().ToString("G", CultureInfo.CurrentCulture), Width = 144, Tag = id };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, title);
         async void Commit()
         {
             var values = appPreferences.FormValues();
+            if (string.IsNullOrWhiteSpace(box.Text)) box.Text = SettingsCatalog.Text(SettingsCatalog.RuleKeys.First(pair => pair.Id == id).Config);
             var valid = parse(box.Text, out var value);
             values[id] = valid ? invariant(value) : box.Text;
             try
@@ -718,6 +723,7 @@ public partial class MainWindow
             { box.Description = error.Message; return; }
             write(value); SaveAppPreferences(); box.Description = null;
         }
+        AttachNumericReset(box, Commit);
         box.LostFocus += (_, _) => Commit();
         box.KeyDown += (_, args) => {
             if (args.Key == VirtualKey.Enter) { Commit(); args.Handled = true; }

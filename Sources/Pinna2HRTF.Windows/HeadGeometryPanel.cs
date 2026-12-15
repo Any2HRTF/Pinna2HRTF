@@ -15,7 +15,7 @@ public partial class MainWindow
     readonly TextBox earDistanceBox = new();
     readonly TextBox earOffsetBox = new();
     readonly TextBox headRadiusBox = new();
-    TextBlock headDiameter = null!, headDepth = null!, headHeight = null!;
+    DimensionIllustration headDimensions = null!, torsoDimensions = null!;
     readonly TextBox headWidthFactorBox = new();
     readonly TextBox headHeightFactorBox = new();
     readonly TextBox headTaperPercentBox = new();
@@ -184,39 +184,15 @@ public partial class MainWindow
         var panel = new StackPanel();
         panel.Children.Add(AddSettingPanel("Ear distance from head center (mm)", "mesh2hrtf.ear_distance", earDistanceBox));
         panel.Children.Add(AddSettingPanel("Ear offset (mm)", "head.ear_offset", earOffsetBox));
-        var footer = new Grid { ColumnSpacing = 12, Margin = new Thickness(0, 4, 0, 0) };
-        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        geometryDescription.VerticalAlignment = VerticalAlignment.Top;
-        footer.Children.Add(geometryDescription);
-        var reset = new Button { Content = "Reset to default", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-        reset.Click += async (_, _) => await EditGeometryAsync("reset", "");
-        Grid.SetColumn(reset, 1);
-        footer.Children.Add(reset);
-        panel.Children.Add(footer);
+        geometryDescription.Margin = new Thickness(0, 4, 0, 0);
+        panel.Children.Add(geometryDescription);
         var shape = new List<FrameworkElement>();
-        headDiameter = WorkflowText("");
-        headDepth = WorkflowText("");
-        headHeight = WorkflowText("");
         shape.Add(AddSettingPanel("Head radius (mm)", "head.radius_mm", headRadiusBox));
-        shape.Add(headDiameter);
-        var resetRadius = new Button { Content = "Reset to default", HorizontalAlignment = HorizontalAlignment.Right };
-        resetRadius.Click += async (_, _) =>
-        {
-            if (selectedProject is not { } project) return;
-            if (project.Settings.Preprocessing.HeadRadiusMM == null &&
-                HeadGeometry.Parse(project.Settings.Preprocessing.HeadRadiusFactor) == SettingsCatalog.Decimal("preprocessing.head_radius_factor")) return;
-            if (await ChangeProjectSettingAsync(project, "head.radius_mm", "", target => {
-                target.Settings.Preprocessing.HeadRadiusMM = null;
-                target.Settings.Preprocessing.HeadRadiusFactor = SettingsCatalog.Text("preprocessing.head_radius_factor");
-            })) RequestHeadPreview(true);
-        };
-        shape.Add(resetRadius);
         shape.Add(AddSettingPanel("Front-to-back factor", "head.width_factor", headWidthFactorBox));
-        shape.Add(headDepth);
         shape.Add(AddSettingPanel("Height scaling factor", "head.height_factor", headHeightFactorBox));
-        shape.Add(headHeight);
         shape.Add(AddSettingPanel("Head taper (%)", "head.taper_percent", headTaperPercentBox));
+        headDimensions = new DimensionIllustration(primaryTextBrush, mutedTextBrush);
+        shape.Add(headDimensions);
         AddExpander(panel, "Head shape", shape);
         headShapeExpander = (Expander)panel.Children[^1];
         headShapeExpander.Expanding += (_, _) => RequestHeadPreview(true);
@@ -236,6 +212,8 @@ public partial class MainWindow
         AddSetting(torsoShapeControls, "Torso width (mm)", "torso.width", torsoWidthBox);
         AddSetting(torsoShapeControls, "Torso depth (mm)", "torso.depth", torsoDepthBox);
         AddSetting(torsoShapeControls, "Torso height (mm)", "torso.height", torsoHeightBox);
+        torsoDimensions = new DimensionIllustration(primaryTextBrush, mutedTextBrush);
+        torsoShapeControls.Children.Add(torsoDimensions);
         panel.Children.Add(torsoShapeControls);
         torsoModePicker.SelectionChanged += async (_, _) => {
             UpdateTorsoControls();
@@ -289,6 +267,7 @@ public partial class MainWindow
             displayedGeometry = resolved;
             loading = true;
             SetGeometryInputText(GeometryDisplay(displayedGeometry.Distance));
+            SetGeometryInputText(GeometryDisplay(displayedGeometry.Offset), earOffsetBox);
             ShowHeadDimensions(resolved);
             loading = false;
             geometryDescription.Text = $"Left: {(displayedGeometry.Left is double l ? GeometryDisplay(l) : "—")} mm; Right: {(displayedGeometry.Right is double r ? GeometryDisplay(r) : "—")} mm.";
@@ -306,10 +285,10 @@ public partial class MainWindow
     void ShowHeadDimensions(GeometryValues? values)
     {
         SetGeometryInputText(values == null ? selectedProject?.Settings.Preprocessing.HeadRadiusMM ?? "" : GeometryDisplay(values.HeadRadius), headRadiusBox);
-        headDiameter.Text = values == null ? "" : $"Ear-to-ear diameter: {GeometryDisplay(values.HeadDiameter)} mm";
-        headDepth.Text = values == null ? "" : $"Front-to-back diameter: {GeometryDisplay(values.HeadDepth)} mm";
-        headHeight.Text = values == null ? "" : $"Vertical diameter: {GeometryDisplay(values.HeadHeight)} mm";
-        headDiameter.Visibility = headDepth.Visibility = headHeight.Visibility = values == null ? Visibility.Collapsed : Visibility.Visible;
+        headDimensions.ShowHead(values, double.TryParse(selectedProject?.Settings.Preprocessing.HeadTaperPercent,
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var taper) ? taper : 0);
+        var pre = selectedProject?.Settings.Preprocessing;
+        torsoDimensions.ShowTorso(pre?.TorsoWidthMM, pre?.TorsoDepthMM, pre?.TorsoHeightMM, values);
     }
 
     async Task<GeometryValues> InspectGeometry(string? left, string? right, IEnumerable<string> settings)

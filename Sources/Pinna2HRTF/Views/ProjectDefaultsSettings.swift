@@ -196,6 +196,7 @@ struct HeadTorsoDefaultsSections: View {
                 defaults.numberField("Torso width (mm)", key: "torso_width_mm")
                 defaults.numberField("Torso depth (mm)", key: "torso_depth_mm")
                 defaults.numberField("Torso height (mm)", key: "torso_height_mm")
+                TorsoDimensionsView(width: Double(defaults.text("torso_width_mm").wrappedValue) ?? 0, depth: Double(defaults.text("torso_depth_mm").wrappedValue) ?? 0, height: Double(defaults.text("torso_height_mm").wrappedValue) ?? 0)
             }
             if defaults.text("torso_mode").wrappedValue == "acoustic" { AcousticTorsoDefaultsControls() }
         }

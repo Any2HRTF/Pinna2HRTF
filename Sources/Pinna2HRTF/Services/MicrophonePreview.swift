@@ -32,8 +32,6 @@ struct MicrophonePreview {
     }
 
     func microphoneDisplayPosition(_ position: SCNVector3, meshURL: URL, project: ProjectRecord, side: EarSide, positionIsInput: Bool) -> SCNVector3 {
-        let offset = project.settings.preprocessing.earLateralOffsetMM.flatMap { try? HeadGeometrySettings.number($0) } ?? 0
-        guard project.settings.preprocessing.earDistance != nil || offset != 0 else { return position }
         let sourceMesh = status?.preprocessingMesh(side)
         let translatedMesh = URL(fileURLWithPath: project.saveLocation).appendingPathComponent("Intermediates/\(side.title)/input_ear.stl")
         guard let sourceMesh, FileManager.default.fileExists(atPath: translatedMesh.path), let sourceCenterY = meshCenterY(sourceMesh), let translatedCenterY = meshCenterY(translatedMesh) else { return position }

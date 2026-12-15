@@ -43,11 +43,11 @@ struct HeadGeometryControls: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                if store.library.selectedProject?.settings.preprocessing.earDistance != nil {
-                    ResetToDefaultButton(help: "Measure the ear distance from the ear meshes") { store.editGeometry(ear: true, text: "", reset: true); sync() }
-                }
             }
-            LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: $offset)
+            LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: Binding(get: { offset.isEmpty ? store.geometryValues.map { display($0.offset) } ?? "" : offset }, set: { value in
+                if !value.isEmpty, let current = store.geometryValues, value == display(current.offset) { return }
+                offset = value
+            }))
         }
         .disabled(store.selectedProjectIsRunning || store.geometryEditing)
         .onAppear { store.refreshGeometry(); sync() }

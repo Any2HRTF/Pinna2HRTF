@@ -69,7 +69,7 @@
   {
     "id": "head.ear_offset",
     "title": "Ear offset",
-    "description": "Shifts both ears toward the person's left, in mm; negative values shift them to the right. The head stays the same, so the ears sit asymmetrically. Default: 0.",
+    "description": "Lateral offset of the ear attachment midpoint from the head center, in mm; positive values are toward the person's left. Measured automatically from both ear meshes, or zero with a single ear. Enter zero to center the attachment positions; clearing restores the measured offset.",
     "publications": []
   },
   {

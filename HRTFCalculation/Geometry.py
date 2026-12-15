@@ -9,6 +9,9 @@ import numpy as np
 import trimesh
 from .Config import DEFAULT_HEAD_RADIUS_FACTOR
 
+TORSO_TOP_Z_MM = -139.6
+NECK_RADIUS_FACTOR = 0.77
+
 
 def load_mesh(path, process=False, merge=True, validate=False):
     """Load a mesh file as one Trimesh; scenes are concatenated.
@@ -63,28 +66,21 @@ def resolve_geometry(ears, settings, validate=True):
     centers = {side: boundary_y(ear) for side, ear in ears.items() if ear is not None}
     if not centers:
         raise ValueError("Load at least one ear mesh to calculate its distance.")
-    distances = {side: abs(center) for side, center in centers.items()}
-    mean = float(np.mean(list(distances.values())))
-    target = settings.ear_distance
-    delta = 0. if target is None else positive(target) - mean
-    translations = {}
-    for side, center in centers.items():
-        distance = distances[side] + delta
-        positive(distance, f"{side.title()} ear distance", allow_zero=True)
-        distances[side] = distance
-        translations[side] = (0., 0. if target is None else (1 if side == "left" else -1) * distance - center, 0.)
-    mean = float(np.mean(list(distances.values())))
+    measured = {side: abs(center) for side, center in centers.items()}
+    mean = float(np.mean(list(measured.values()))) if settings.ear_distance is None else positive(settings.ear_distance)
+    measured_offset = (measured["left"] - measured["right"]) / 2 if len(measured) == 2 else 0.0
+    offset = measured_offset if settings.ear_lateral_offset_mm is None else settings.ear_lateral_offset_mm
+    distances = {side: positive(mean + (offset if side == "left" else -offset), f"{side.title()} ear distance", allow_zero=True)
+                 for side in centers}
+    translations = {side: (0., (1 if side == "left" else -1) * distances[side] - center, 0.)
+                    for side, center in centers.items()}
     if validate:
         positive(mean)
-    head_distances = dict(distances)
     radius = resolve_head_radius(mean, settings.head_radius_mm, settings.head_radius_factor)
-    offset = settings.ear_lateral_offset_mm
-    if offset:
-        for side in distances:
-            distances[side] = positive(distances[side] + (offset if side == "left" else -offset), f"{side.title()} ear distance")
-            translations[side] = (0., translations[side][1] + offset, 0.)
     return {"ear_distance_left": distances.get("left"), "ear_distance_right": distances.get("right"),
-            "ear_distance": mean, "head_ear_distances": head_distances, "translations": translations,
+            "ear_distance": mean, "ear_lateral_offset_mm": offset,
+            "neck_diameter_mm": 2 * radius * NECK_RADIUS_FACTOR, "neck_height_above_torso_mm": -TORSO_TOP_Z_MM, "measured_ear_lateral_offset_mm": measured_offset,
+            "head_ear_distances": {side: mean for side in centers}, "translations": translations,
             "head_radius_mm": radius, "head_diameter_mm": 2 * radius,
             "head_depth_mm": 2 * radius * settings.head_width_factor, "head_height_mm": 2 * radius * settings.head_height_factor}
 
@@ -129,7 +125,7 @@ def main():
     parser.add_argument("--left")
     parser.add_argument("--right")
     parser.add_argument("--ear-distance", type=float, help="Average ear distance from the head centre in mm; preserves the left/right difference.")
-    parser.add_argument("--ear-lateral-offset", type=float, default=0.0, help="Shift both ears toward the person's left (+Y) by this many mm.")
+    parser.add_argument("--ear-lateral-offset", type=float, default=defaults.ear_lateral_offset_mm, help="Resulting lateral ear offset in mm, positive toward the person's left (+Y). Omit to measure from both ear meshes; 0 centres the ears.")
     parser.add_argument("--head-radius", type=float, help="Head radius in mm. Omit to use 1.01 times the ear distance.")
     parser.add_argument("--head-radius-factor", type=float, help=argparse.SUPPRESS)
     parser.add_argument("--head-width-factor", type=float, default=defaults.head_width_factor,

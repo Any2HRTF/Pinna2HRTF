@@ -524,7 +524,7 @@ def preprocess():
                         help='Scales the head radius in the front-to-back direction. Default: 1.39.')
     parser.add_argument('--head-height-factor', type=float, default=defaults.head_height_factor,
                         help='Scales the head radius in the vertical direction. Default: 1.5.')
-    parser.add_argument('--ear-lateral-offset', type=float, default=defaults.ear_lateral_offset_mm, help="Shift both ears toward the person's left (+Y) by this many mm.")
+    parser.add_argument('--ear-lateral-offset', type=float, default=defaults.ear_lateral_offset_mm, help="Resulting lateral ear offset in mm, positive toward the person's left (+Y). Omit to measure from both ear meshes; 0 centres the ears.")
     parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency, help='Minimum in Hz. A positive minimum exports HRTFs only.')
     parser.add_argument('--max-frequency', type=int, default=defaults.max_frequency)
     parser.add_argument('--frequency-step-count', type=int, default=defaults.frequency_step_count, help='Requested frequency points, including 0 Hz when selected. For one positive frequency, use equal min and max.')

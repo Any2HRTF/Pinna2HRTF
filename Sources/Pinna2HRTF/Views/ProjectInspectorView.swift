@@ -221,14 +221,7 @@ struct ProjectInspectorView: View {
     @ViewBuilder var headSections: some View {
         Section("Head") {
             HeadGeometryControls(store: store, offset: preprocessingField("head.ear_offset", previewsHead: true))
-            VStack(alignment: .trailing, spacing: 4) {
-                LabeledTextField("Head radius (mm)", helpID: "head.radius_mm", text: headRadius)
-                if let preprocessing = store.library.selectedProject?.settings.preprocessing,
-                   preprocessing.headRadiusMM != nil || preprocessing.headRadiusFactor != nil {
-                    ResetToDefaultButton(help: "Size the head from the ear distance") { applyHeadRadius(nil) }
-                        .disabled(store.selectedProjectIsRunning || store.geometryEditing)
-                }
-            }
+            LabeledTextField("Head radius (mm)", helpID: "head.radius_mm", text: headRadius)
             LabeledTextField("Front-to-back factor", helpID: "head.width_factor", text: preprocessingField("head.width_factor", previewsHead: true))
             LabeledTextField("Height scaling factor", helpID: "head.height_factor", text: preprocessingField("head.height_factor", previewsHead: true))
             LabeledTextField("Head taper (%)", helpID: "head.taper_percent", text: preprocessingField("head.taper_percent", previewsHead: true))
@@ -254,6 +247,7 @@ struct ProjectInspectorView: View {
                 LabeledTextField("Torso width (mm)", helpID: "torso.width", text: preprocessingField("torso.width", previewsHead: true))
                 LabeledTextField("Torso depth (mm)", helpID: "torso.depth", text: preprocessingField("torso.depth", previewsHead: true))
                 LabeledTextField("Torso height (mm)", helpID: "torso.height", text: preprocessingField("torso.height", previewsHead: true))
+                TorsoDimensionsView(width: Double(preprocessingField("torso.width").wrappedValue) ?? 0, depth: Double(preprocessingField("torso.depth").wrappedValue) ?? 0, height: Double(preprocessingField("torso.height").wrappedValue) ?? 0, neckDiameter: store.geometryValues?.neckDiameter, neckHeight: store.geometryValues?.neckHeight)
             }
             if torsoMode.wrappedValue == "acoustic" {
                 AcousticTorsoControls(settings: acousticTorsoBinding)
@@ -398,6 +392,7 @@ struct ProjectInspectorView: View {
             }
             return store.library.selectedProject?.settings.preprocessing.headRadiusMM ?? ""
         }, set: { text in
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { applyHeadRadius(nil); return }
             guard let value = try? HeadGeometrySettings.number(text), value > 0,
                   value != (try? HeadGeometrySettings.number(headRadius.wrappedValue)) else { return }
             applyHeadRadius(String(value))

@@ -7,7 +7,10 @@ internal sealed record GeometryValues(
     [property: JsonPropertyName("ear_distance_left")] double? Left,
     [property: JsonPropertyName("ear_distance_right")] double? Right,
     [property: JsonPropertyName("ear_distance")] double Distance,
+    [property: JsonPropertyName("ear_lateral_offset_mm")] double Offset,
     [property: JsonPropertyName("head_radius_mm")] double HeadRadius,
+    [property: JsonPropertyName("neck_diameter_mm")] double NeckDiameter,
+    [property: JsonPropertyName("neck_height_above_torso_mm")] double NeckHeight,
     [property: JsonPropertyName("head_diameter_mm")] double HeadDiameter,
     [property: JsonPropertyName("head_depth_mm")] double HeadDepth,
     [property: JsonPropertyName("head_height_mm")] double HeadHeight);

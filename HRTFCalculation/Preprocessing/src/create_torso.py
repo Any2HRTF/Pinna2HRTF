@@ -2,17 +2,20 @@ import numpy as np
 import trimesh
 
 
+from HRTFCalculation.Geometry import NECK_RADIUS_FACTOR, TORSO_TOP_Z_MM
+
+
 def geometric_torso(head_mesh, head_radius, width_mm=459.0, depth_mm=238.68, height_mm=134.2):
     import pymeshlab
     dimensions = np.array([width_mm, depth_mm, height_mm, head_radius], dtype=float)
     if not np.isfinite(dimensions).all() or np.any(dimensions <= 0):
         raise ValueError("Torso dimensions and head radius must be finite and positive.")
-    top_z = -139.6
+    top_z = TORSO_TOP_Z_MM
     torso = trimesh.creation.icosphere(subdivisions=4, radius=1.0)
     torso.apply_scale([depth_mm / 2, width_mm / 2, height_mm])
     torso = torso.slice_plane([0, 0, 0], [0, 0, 1], cap=True, engine="triangle")
     torso.apply_translation([0, 0, top_z - height_mm])
-    neck_radius = 0.77 * head_radius
+    neck_radius = NECK_RADIUS_FACTOR * head_radius
     bottom_z = top_z - height_mm / 2
     neck = trimesh.creation.cylinder(radius=neck_radius, height=-bottom_z, sections=64)
     neck.apply_translation([0, 0, bottom_z / 2])

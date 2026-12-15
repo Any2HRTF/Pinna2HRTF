@@ -130,18 +130,6 @@ struct FrequencySpacingRow: View {
     }
 }
 
-struct ResetToDefaultButton: View {
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button("Reset to Default", action: action)
-            .controlSize(.small)
-            .fixedSize()
-            .help(help)
-    }
-}
-
 private struct SettingMeasurementRow: View {
     let title: String
     let value: Double
@@ -238,14 +226,15 @@ struct LabeledTextField: View {
     }
 
     private func commit() {
-        guard let value = draft else { return }
+        guard let submitted = draft else { return }
+        let value = isNumber && submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? SettingsCatalog.resetText(helpID) : submitted
         guard value != text else { revert(); return }
         let stored = $text
         let check = fieldCheck
         let scope = check.scope()
         Task {
             let message = await check.message(for: helpID, draft: value)
-            guard draft == value, check.scope() == scope else { return }
+            guard draft == submitted, check.scope() == scope else { return }
             draftMessage = message
             guard message == nil else { return }
             draft = nil
@@ -281,6 +270,7 @@ struct LabeledTextField: View {
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(isNumber ? .trailing : .leading)
+                        .padding(.trailing, isNumber ? 22 : 0)
                         .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
                         .padding(.vertical, 3)
                         .disabled(!fieldEnabled || !inputsEnabled)
@@ -293,6 +283,16 @@ struct LabeledTextField: View {
                         }
                         .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                         .onChange(of: text) { _, _ in revert() }
+                        .overlay(alignment: .trailing) {
+                            if isNumber {
+                                Button { draft = ""; commit() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                    .buttonStyle(.borderless)
+                                    .padding(.trailing, 5)
+                                    .disabled(!fieldEnabled || !inputsEnabled)
+                                    .help(["mesh2hrtf.ear_distance", "head.radius_mm", "head.ear_offset"].contains(helpID) ? "Reset from Meshes" : "Reset to Default")
+                                    .accessibilityLabel("Reset \(title)")
+                            }
+                        }
                 }
                 if fieldEnabled, let error = draftMessage ?? fieldMessages[helpID] {
                     FieldWarning(error)
@@ -334,8 +334,9 @@ struct NumberStepperField: View {
 
     private func commit() {
         pendingStep?.cancel()
-        guard let text = draft else { return }
-        guard draftNumber != value else { revert(); return }
+        guard let submitted = draft else { return }
+        let text = submitted.trimmingCharacters(in: .whitespaces).isEmpty ? helpID.map { SettingsCatalog.resetText($0) } ?? String(value) : submitted
+        guard Int(text) != value else { revert(); return }
         let stored = $value
         let check = fieldCheck
         let scope = check.scope()
@@ -343,7 +344,7 @@ struct NumberStepperField: View {
         Task {
             var message: String?
             if let helpID { message = await check.message(for: helpID, draft: text.trimmingCharacters(in: .whitespaces)) }
-            guard draft == text, check.scope() == scope else { return }
+            guard draft == submitted, check.scope() == scope else { return }
             draftMessage = message
             guard message == nil else { return }
             draft = nil
@@ -369,6 +370,14 @@ struct NumberStepperField: View {
                     .frame(width: FieldWidth.number)
                     .focused($focused)
                     .onSubmit(commit)
+                    .padding(.trailing, 22)
+                    .overlay(alignment: .trailing) {
+                        if helpID != nil {
+                            Button { draft = ""; commit() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                                .buttonStyle(.borderless).padding(.trailing, 5).help("Reset to Default")
+                                .accessibilityLabel("Reset \(title)")
+                        }
+                    }
                     .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                 Stepper(title, value: steppedValue, in: range, step: step)
                     .labelsHidden()
