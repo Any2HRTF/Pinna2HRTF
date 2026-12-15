@@ -149,7 +149,7 @@ public partial class MainWindow
         int? selectedRow = null; var revision = 0;
         Rect area = default; double[] columns = [], rows = [];
 
-        bool Logarithmic() => logarithmic.IsOn && display.SelectedIndex == 0;
+        bool Logarithmic() => logarithmic.IsOn && plot is { Frequency: true } current && current.X[0] > 0;
         double PX(double value) => area.X + (value - columns[0]) / (columns[^1] - columns[0]) * area.Width;
         double PY(double value) => area.Bottom - (value - rows[0]) / (rows[^1] - rows[0]) * area.Height;
         SolidColorBrush CellBrush(double value)
@@ -294,17 +294,45 @@ public partial class MainWindow
             }
         }
 
+        var remembered = appPreferences.HRTFViewer;
+        plane.SelectedIndex = Math.Max(0, Array.IndexOf(planes, remembered.Plane));
+        display.SelectedIndex = remembered.Display == "etc" ? 1 : 0;
+        range.SelectedIndex = Math.Clamp(remembered.FrequencyRange, 0, 3);
+        minimum.Value = remembered.MinimumFrequency;
+        maximum.Value = remembered.MaximumFrequency;
+        logarithmic.IsOn = remembered.LogFrequency;
+        smoothing.SelectedIndex = Math.Max(0, Array.IndexOf(smoothingValues, remembered.Smoothing));
+        dynamicRange.SelectedIndex = Array.IndexOf(ranges, remembered.DynamicRange) is var rangeIndex and >= 0 ? rangeIndex : 2;
+        normalize.IsOn = remembered.Normalize;
+        locked.IsOn = remembered.LockScale;
+        if (remembered.LockScale && remembered.LockedScale is [var lockedLow, var lockedHigh] && lockedLow < lockedHigh) scale = (lockedLow, lockedHigh);
+        void Remember()
+        {
+            remembered.Plane = planes[Math.Max(plane.SelectedIndex, 0)];
+            remembered.Display = display.SelectedIndex == 1 ? "etc" : "magnitude";
+            remembered.FrequencyRange = Math.Max(range.SelectedIndex, 0);
+            if (double.IsFinite(minimum.Value)) remembered.MinimumFrequency = minimum.Value;
+            if (double.IsFinite(maximum.Value)) remembered.MaximumFrequency = maximum.Value;
+            remembered.LogFrequency = logarithmic.IsOn;
+            remembered.Smoothing = smoothingValues[Math.Max(smoothing.SelectedIndex, 0)];
+            remembered.DynamicRange = ranges[Math.Max(dynamicRange.SelectedIndex, 0)];
+            remembered.Normalize = normalize.IsOn;
+            remembered.LockScale = locked.IsOn;
+            remembered.LockedScale = locked.IsOn ? [scale.Low, scale.High] : null;
+            SaveAppPreferences();
+        }
+
         void UpdateVisibility()
         {
             range.IsEnabled = display.SelectedIndex == 0;
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
         }
-        async void Changed() { if (lifetime.IsCancellationRequested) return; UpdateVisibility(); await Load(); }
+        async void Changed() { if (lifetime.IsCancellationRequested) return; Remember(); UpdateVisibility(); await Load(); }
         foreach (var box in new[] { plane, display, range, smoothing, dynamicRange }) box.SelectionChanged += (_, _) => Changed();
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
-        locked.Toggled += (_, _) => { if (!locked.IsOn) Changed(); };
+        locked.Toggled += (_, _) => { if (locked.IsOn) Remember(); else Changed(); };
         canvas.SizeChanged += (_, _) => Draw();
         spectrumCanvas.SizeChanged += (_, _) => DrawSpectrum();
         canvas.PointerMoved += (_, e) =>

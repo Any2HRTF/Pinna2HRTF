@@ -8,10 +8,7 @@ struct HRTFSelection: Equatable {
 }
 
 struct HRTFCatalog: Decodable {
-    let frequencyRange: [Double]
     let colormap: String
-
-    enum CodingKeys: String, CodingKey { case colormap, frequencyRange = "frequency_range" }
 }
 
 struct HRTFPlot: Decodable {
@@ -27,19 +24,19 @@ struct HRTFPlot: Decodable {
     enum CodingKeys: String, CodingKey { case x, y, values, unit, minimum, maximum, xLabel = "x_label", yLabel = "y_label" }
 }
 
-enum HRTFPlane: String, CaseIterable, Identifiable {
+enum HRTFPlane: String, CaseIterable, Identifiable, Codable {
     case median, horizontal
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
 }
 
-enum HRTFDisplay: String, CaseIterable, Identifiable {
+enum HRTFDisplay: String, CaseIterable, Identifiable, Codable {
     case magnitude, etc
     var id: String { rawValue }
     var title: String { self == .magnitude ? "Magnitude Spectrum" : "Energy–Time Curve" }
 }
 
-enum HRTFFrequencyRange: String, CaseIterable, Identifiable {
+enum HRTFFrequencyRange: String, CaseIterable, Identifiable, Codable {
     case full, audible, pinna, custom
     var id: String { rawValue }
     var title: String {
@@ -59,20 +56,31 @@ enum HRTFFrequencyRange: String, CaseIterable, Identifiable {
     }
 }
 
+struct HRTFViewerSettings: Codable, Equatable {
+    var plane = HRTFPlane.median
+    var display = HRTFDisplay.magnitude
+    var frequencyRange = HRTFFrequencyRange.full
+    var minimumFrequency = 1000.0
+    var maximumFrequency = 18000.0
+    var logFrequency = false
+    var smoothing = 0
+    var dynamicRange = 50.0
+    var normalize = true
+    var lockScale = false
+    var lockedScale: [Double]?
+}
+
 @MainActor
 final class HRTFViewerModel: ObservableObject {
     let ear: String
     let source: URL
-    @Published var plane: HRTFPlane = .median
-    @Published var display: HRTFDisplay = .magnitude
-    @Published var frequencyRange: HRTFFrequencyRange = .full
-    @Published var minimumFrequency = 1000.0
-    @Published var maximumFrequency = 18000.0
-    @Published var logFrequency = false
-    @Published var smoothing = 0
-    @Published var dynamicRange = 50.0
-    @Published var normalize = true
-    @Published var lockScale = false
+    @Published var settings = AppPreferences.stored(HRTFViewerSettings.self, forKey: AppPreferences.hrtfViewer) ?? HRTFViewerSettings() {
+        didSet {
+            if !settings.lockScale { settings.lockedScale = nil }
+            else if settings.lockedScale == nil { settings.lockedScale = [scale.lowerBound, scale.upperBound] }
+            AppPreferences.store(settings, forKey: AppPreferences.hrtfViewer)
+        }
+    }
     @Published var selectedRow: Int?
     @Published private(set) var plot: HRTFPlot?
     @Published private(set) var colors: [Color] = []
@@ -84,13 +92,14 @@ final class HRTFViewerModel: ObservableObject {
     init(selection: HRTFSelection) {
         ear = selection.ear
         source = selection.source
+        if let locked = settings.lockedScale, locked.count == 2, locked[0] < locked[1] { scale = locked[0]...locked[1] }
     }
 
     var request: [String: Any] {
-        var command: [String: Any] = ["source": source.path, "ear": ear, "plane": plane.rawValue,
-                                      "display": display.rawValue, "log_frequency": logFrequency, "smoothing": smoothing,
-                                      "range": dynamicRange, "normalize": normalize]
-        let bounds = frequencyRange == .custom ? (minimumFrequency, maximumFrequency) : frequencyRange.bounds
+        var command: [String: Any] = ["source": source.path, "ear": ear, "plane": settings.plane.rawValue,
+                                      "display": settings.display.rawValue, "log_frequency": settings.logFrequency, "smoothing": settings.smoothing,
+                                      "range": settings.dynamicRange, "normalize": settings.normalize]
+        let bounds = settings.frequencyRange == .custom ? (settings.minimumFrequency, settings.maximumFrequency) : settings.frequencyRange.bounds
         if let bounds { command["min_frequency"] = bounds.0; command["max_frequency"] = bounds.1 }
         return command
     }
@@ -115,10 +124,6 @@ final class HRTFViewerModel: ObservableObject {
                 return Color(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
             }
             colors = bytes
-            if let low = catalog.frequencyRange.first, let high = catalog.frequencyRange.last {
-                minimumFrequency = max(minimumFrequency, low)
-                maximumFrequency = min(maximumFrequency, high)
-            }
         } catch {
             self.error = error.localizedDescription
         }
@@ -135,7 +140,7 @@ final class HRTFViewerModel: ObservableObject {
             }
             plot = result
             error = nil
-            if !lockScale { scale = result.minimum...max(result.maximum, result.minimum + 0.001) }
+            if !settings.lockScale { scale = result.minimum...max(result.maximum, result.minimum + 0.001) }
             if let row = selectedRow, row >= result.y.count { selectedRow = nil }
         } catch {
             guard !Task.isCancelled else { return }
@@ -155,7 +160,7 @@ final class HRTFViewerModel: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.directoryURL = source.deletingLastPathComponent()
-        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(ear)_\(plane.rawValue).png"
+        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(ear)_\(settings.plane.rawValue).png"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let command = request.merging(["action": "export", "output": url.path]) { $1 }
         Task {

@@ -48,16 +48,20 @@ struct PressureFieldView: View {
         .onChange(of: model.lockScale) { model.recolor() }
     }
 
+    private func remembered<Value>(_ keyPath: ReferenceWritableKeyPath<PressureFieldModel, Value>) -> Binding<Value> {
+        Binding(get: { model[keyPath: keyPath] }, set: { model[keyPath: keyPath] = $0; model.remember() })
+    }
+
     @ViewBuilder private var selectors: some View {
-        Picker("Frequency", selection: $model.step) {
+        Picker("Frequency", selection: remembered(\.step)) {
             ForEach(model.steps) { step in Text(step.label).tag(step.id) }
         }
         .frame(width: 190)
-        Picker("Surface", selection: $model.surface) {
+        Picker("Surface", selection: remembered(\.surface)) {
             ForEach(model.surfaces, id: \.self) { Text($0).tag($0) }
         }
         .frame(width: 180)
-        Picker("Quantity", selection: $model.quantity) {
+        Picker("Quantity", selection: remembered(\.quantity)) {
             ForEach(PressureQuantity.allCases) { Text($0.rawValue).tag($0) }
         }
         .frame(width: 165)
@@ -81,7 +85,7 @@ struct PressureFieldView: View {
                 Spacer()
                 Text(model.range.upperBound, format: .number.precision(.significantDigits(4)).grouping(.never).locale(.posix))
             }.font(.caption.monospacedDigit()).frame(width: 210)
-            Toggle("Lock color scale", isOn: $model.lockScale).toggleStyle(.checkbox)
+            Toggle("Lock color scale", isOn: remembered(\.lockScale)).toggleStyle(.checkbox)
                 .help("Keep the range when changing frequency")
         }
         .padding(10)

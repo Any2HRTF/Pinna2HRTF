@@ -77,24 +77,24 @@
 
       <h2 id="explore-pressure-fields">Explore pressure fields</h2>
       <p>When solver results are available, choose a pressure result from <strong>Preview</strong>. Select the frequency, surface, and quantity: Level, Magnitude, Phase, Real, or Imaginary. The legend reports the current scale and units.</p>
-      <p><strong>Lock color scale</strong> keeps the displayed range when switching frequencies. Refresh reloads available results. These are raw NumCalc pressures, before SOFA normalization.</p>
+      <p><strong>Lock color scale</strong> keeps the displayed range when switching frequencies. The viewer keeps the frequency (the closest calculated one), surface, quantity and locked scale when you switch ears or projects. Refresh reloads available results. These are raw NumCalc pressures, before SOFA normalization.</p>
       <figure>
         <a href="../assets/screenshots/pressure-field.jpg" data-light-href="../assets/screenshots/pressure-field.jpg" data-dark-href="../assets/screenshots/pressure-field-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/pressure-field-dark.png"><img src="../assets/screenshots/pressure-field.jpg" alt="Pressure viewer: choose a frequency, surface, and pressure quantity." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
         <figcaption>Pressure viewer: choose a frequency, surface, and pressure quantity.</figcaption>
       </figure>
 
-      <h2 id="view-hrtf-plots">View HRTFs</h2>
-      <p>After SOFA export, choose Left HRTF or Right HRTF from <strong>Preview</strong>. The viewer draws the directions within 2° of the median or horizontal plane, sorted by angle, in the style of the SOFA Toolbox MagMedian and MagHorizontal plots. It updates as you change:</p>
+      <h2 id="view-hrtf-plots">View SOFA plots</h2>
+      <p>After SOFA export, choose Left SOFA plot or Right SOFA plot from <strong>Preview</strong>. The viewer draws the directions within 2° of the median or horizontal plane, sorted by angle, in the style of the SOFA Toolbox MagMedian and MagHorizontal plots. It updates as you change:</p>
       <ul>
         <li><strong>Plane</strong>: Median or Horizontal. In the median plane, rear directions appear as elevations above 90°.</li>
         <li><strong>Display</strong>: Magnitude Spectrum from the HRTF file, or Energy–Time Curve from the HRIR file.</li>
         <li><strong>Frequency</strong>: Full Range, 1–18 kHz, 4–16 kHz, or a custom range.</li>
-        <li><strong>Options</strong>: logarithmic frequency axis, 1/12-, 1/6- or 1/3-octave smoothing, dynamic range (default 50 dB), normalization to the maximum, and Lock color scale for comparing planes and files on one scale.</li>
+        <li><strong>Options</strong>: logarithmic frequency axis, 1/12-, 1/6- or 1/3-octave smoothing, dynamic range (default 50 dB), normalization to the maximum, and Lock color scale for comparing planes, ears and projects on one scale.</li>
       </ul>
-      <p>Hover over the plot to read frequency, angle and level. Click a direction to show its spectrum below the plot. <strong>Export PNG…</strong> saves the current view as a figure.</p>
+      <p>The viewer keeps these settings when you switch ears or projects. Hover over the plot to read frequency, angle and level. Click a direction to show its spectrum below the plot. <strong>Export PNG…</strong> saves the current view as a figure.</p>
       <figure>
-        <a href="../assets/screenshots/hrtf-viewer.jpg" data-light-href="../assets/screenshots/hrtf-viewer.jpg" data-dark-href="../assets/screenshots/hrtf-viewer-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hrtf-viewer-dark.png"><img src="../assets/screenshots/hrtf-viewer.jpg" alt="HRTF viewer: left-ear median plane magnitude over frequency and elevation." width="1452" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>HRTF viewer: left-ear median plane magnitude over frequency and elevation.</figcaption>
+        <a href="../assets/screenshots/hrtf-viewer.jpg" data-light-href="../assets/screenshots/hrtf-viewer.jpg" data-dark-href="../assets/screenshots/hrtf-viewer-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hrtf-viewer-dark.png"><img src="../assets/screenshots/hrtf-viewer.jpg" alt="Left SOFA plot: median plane magnitude over frequency and elevation." width="1452" height="1600" loading="lazy" decoding="async"></picture></a>
+        <figcaption>Left SOFA plot: median plane magnitude over frequency and elevation.</figcaption>
       </figure>
 
       <h2 id="export-and-process-sofa">Export and process SOFA</h2>

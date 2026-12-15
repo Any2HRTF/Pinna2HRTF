@@ -23,6 +23,16 @@ enum AppPreferences {
     static let developerMesh2HRTF = "preferences.developerMesh2HRTF"
     static let workflow = "preferences.workflow"
     static let showAxes = "preferences.showAxes"
+    static let hrtfViewer = "preferences.hrtfViewer"
+    static let pressureViewer = "preferences.pressureViewer"
+
+    static func stored<Value: Decodable>(_ type: Value.Type, forKey key: String) -> Value? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    }
+
+    static func store<Value: Encodable>(_ value: Value, forKey key: String) {
+        if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) }
+    }
 
     struct WorkflowField {
         let key: String

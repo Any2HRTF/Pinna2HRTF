@@ -21,7 +21,7 @@ struct HRTFViewerView: View {
             ZStack {
                 if let plot = model.plot {
                     VStack(spacing: 0) {
-                        HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic, hover: $hover)
+                        HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic(plot), hover: $hover)
                             .padding(.init(top: 16, leading: 12, bottom: 12, trailing: 12))
                         if let row = model.selectedRow, row < plot.y.count {
                             Divider()
@@ -47,33 +47,33 @@ struct HRTFViewerView: View {
         }
         .task { await model.open() }
         .task(id: model.requestKey) { await model.load() }
-        .onChange(of: model.lockScale) { if !model.lockScale { Task { await model.load() } } }
+        .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
         .alert("Export PNG", isPresented: Binding(get: { model.exportMessage != nil }, set: { if !$0 { model.exportMessage = nil } })) {
             Button("OK") { model.exportMessage = nil }
         } message: { Text(model.exportMessage ?? "") }
     }
 
     @ViewBuilder private var planeSelectors: some View {
-        Picker("Plane", selection: $model.plane) {
+        Picker("Plane", selection: $model.settings.plane) {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
         .frame(width: 170)
-        Picker("Display", selection: $model.display) {
+        Picker("Display", selection: $model.settings.display) {
             ForEach(HRTFDisplay.allCases) { Text($0.title).tag($0) }
         }
         .frame(width: 220)
     }
 
     @ViewBuilder private var frequencySelectors: some View {
-        if model.display == .magnitude {
-            Picker("Frequency", selection: $model.frequencyRange) {
+        if model.settings.display == .magnitude {
+            Picker("Frequency", selection: $model.settings.frequencyRange) {
                 ForEach(HRTFFrequencyRange.allCases) { Text($0.title).tag($0) }
             }
             .frame(width: 190)
-            if model.frequencyRange == .custom {
-                TextField("Minimum", value: $model.minimumFrequency, format: .number.grouping(.never)).frame(width: 64)
+            if model.settings.frequencyRange == .custom {
+                TextField("Minimum", value: $model.settings.minimumFrequency, format: .number.grouping(.never)).frame(width: 64)
                 Text("–")
-                TextField("Maximum", value: $model.maximumFrequency, format: .number.grouping(.never)).frame(width: 64)
+                TextField("Maximum", value: $model.settings.maximumFrequency, format: .number.grouping(.never)).frame(width: 64)
                 Text("Hz")
             }
         }
@@ -88,19 +88,19 @@ struct HRTFViewerView: View {
 
     private var options: some View {
         Form {
-            Toggle("Logarithmic frequency axis", isOn: $model.logFrequency).disabled(model.display != .magnitude)
-            Picker("Smoothing", selection: $model.smoothing) {
+            Toggle("Logarithmic frequency axis", isOn: $model.settings.logFrequency).disabled(model.settings.display != .magnitude)
+            Picker("Smoothing", selection: $model.settings.smoothing) {
                 Text("Off").tag(0)
                 Text("1/12 octave").tag(12)
                 Text("1/6 octave").tag(6)
                 Text("1/3 octave").tag(3)
             }
-            .disabled(model.display != .magnitude)
-            Picker("Dynamic range", selection: $model.dynamicRange) {
+            .disabled(model.settings.display != .magnitude)
+            Picker("Dynamic range", selection: $model.settings.dynamicRange) {
                 ForEach([30.0, 40, 50, 60, 80], id: \.self) { Text("\(Int($0)) dB").tag($0) }
             }
-            Toggle("Normalize to maximum", isOn: $model.normalize)
-            Toggle("Lock color scale", isOn: $model.lockScale)
+            Toggle("Normalize to maximum", isOn: $model.settings.normalize)
+            Toggle("Lock color scale", isOn: $model.settings.lockScale)
                 .help("Keep the color range when changing the plane or display")
         }
         .formStyle(.grouped)
@@ -116,7 +116,9 @@ struct HRTFViewerView: View {
         }
     }
 
-    private var logarithmic: Bool { model.logFrequency && model.display == .magnitude }
+    private func logarithmic(_ plot: HRTFPlot) -> Bool {
+        model.settings.logFrequency && plot.xLabel.hasPrefix("Frequency") && (plot.x.first ?? 0) > 0
+    }
 
     private func spectrum(_ plot: HRTFPlot, row: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -130,9 +132,9 @@ struct HRTFViewerView: View {
             Chart(Array(zip(plot.x, plot.values[row])), id: \.0) { point in
                 LineMark(x: .value(plot.xLabel, point.0), y: .value(plot.unit, point.1))
             }
-            .chartXScale(domain: (plot.x.first ?? 0)...(plot.x.last ?? 1), type: logarithmic ? .log : .linear)
+            .chartXScale(domain: (plot.x.first ?? 0)...(plot.x.last ?? 1), type: logarithmic(plot) ? .log : .linear)
             .chartXAxis {
-                AxisMarks(values: HRTFHeatmap.axisTicks(plot.x, logarithmic: logarithmic, count: 6)) { value in
+                AxisMarks(values: HRTFHeatmap.axisTicks(plot.x, logarithmic: logarithmic(plot), count: 6)) { value in
                     AxisGridLine()
                     AxisTick()
                     AxisValueLabel { Text(HRTFHeatmap.tickLabel(value.as(Double.self) ?? 0, frequency: plot.xLabel.hasPrefix("Frequency"))) }

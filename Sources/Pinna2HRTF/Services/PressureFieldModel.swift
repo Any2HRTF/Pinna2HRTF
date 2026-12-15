@@ -17,7 +17,7 @@ struct PressureFrame: Decodable {
     let imaginary: [Double]
 }
 
-enum PressureQuantity: String, CaseIterable, Identifiable {
+enum PressureQuantity: String, CaseIterable, Identifiable, Codable {
     case level = "Level", magnitude = "Magnitude", phase = "Phase", real = "Real", imaginary = "Imaginary"
     var id: String { rawValue }
     var unit: String { self == .level ? "dB re 20 µPa" : self == .phase ? "rad" : "Pa" }
@@ -38,6 +38,14 @@ enum PressureQuantity: String, CaseIterable, Identifiable {
         default: return [SIMD3(0.267,0.005,0.329), SIMD3(0.23,0.322,0.546), SIMD3(0.128,0.567,0.551), SIMD3(0.369,0.789,0.383), SIMD3(0.993,0.906,0.144)]
         }
     }
+}
+
+struct PressureViewerSettings: Codable {
+    var frequency: Double?
+    var surface: String?
+    var quantity = PressureQuantity.level
+    var lockScale = false
+    var lockedRange: [Double]?
 }
 
 @MainActor
@@ -62,7 +70,23 @@ final class PressureFieldModel: ObservableObject {
     private var loadedSurface: String?
     private var colorsRangeSet = false
 
-    init(source: URL) { self.source = source }
+    private let remembered = AppPreferences.stored(PressureViewerSettings.self, forKey: AppPreferences.pressureViewer) ?? PressureViewerSettings()
+
+    init(source: URL) {
+        self.source = source
+        surface = remembered.surface ?? "Boundary"
+        quantity = remembered.quantity
+        lockScale = remembered.lockScale
+        if lockScale, let locked = remembered.lockedRange, locked.count == 2, locked[0] < locked[1] {
+            range = locked[0]...locked[1]
+            colorsRangeSet = true
+        }
+    }
+
+    func remember() {
+        AppPreferences.store(PressureViewerSettings(frequency: selectedStep?.frequency, surface: surface, quantity: quantity, lockScale: lockScale,
+                                                    lockedRange: lockScale ? [range.lowerBound, range.upperBound] : nil), forKey: AppPreferences.pressureViewer)
+    }
     var selection: String { "\(step)|\(surface)" }
     var selectedStep: PressureStep? { steps.first { $0.id == step } }
     var surfaces: [String] { selectedStep?.surfaces ?? ["Boundary"] }
@@ -83,7 +107,10 @@ final class PressureFieldModel: ObservableObject {
             let catalog = try await Self.read(["action": "inspect", "source": source.path], as: Catalog.self)
             guard !Task.isCancelled else { return }
             steps = catalog.steps
-            if !steps.contains(where: { $0.id == step }) { step = steps.first?.id ?? 0 }
+            if !steps.contains(where: { $0.id == step }) {
+                let closest = remembered.frequency.flatMap { frequency in steps.filter { $0.frequency != nil }.min { abs($0.frequency! - frequency) < abs($1.frequency! - frequency) } }
+                step = closest?.id ?? steps.first?.id ?? 0
+            }
             if !surfaces.contains(surface) { surface = surfaces.first ?? "Boundary" }
         } catch {
             guard !Task.isCancelled else { return }
@@ -140,6 +167,7 @@ final class PressureFieldModel: ObservableObject {
             if lower == upper { lower -= 0.5; upper += 0.5 }
             range = lower...upper
             colorsRangeSet = true
+            if lockScale { remember() }
         }
         let palette = quantity.palette
         func color(_ value: Double?) -> SIMD4<Float> {

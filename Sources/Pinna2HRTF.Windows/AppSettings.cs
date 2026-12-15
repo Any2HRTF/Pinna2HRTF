@@ -34,6 +34,8 @@ internal sealed class AppPreferences
     public string ExternalDirectory { get; set; } = "";
     public string Mesh2Hrtf { get; set; } = "";
     public WorkflowPreferences Workflow { get; set; } = new();
+    public HRTFViewerPreferences HRTFViewer { get; set; } = new();
+    public PressureViewerPreferences PressureViewer { get; set; } = new();
 
     public Dictionary<string, string> FormValues()
     {
@@ -45,6 +47,30 @@ internal sealed class AppPreferences
         values["numcalc.cpu_limit"] = MaxCpuLoad.ToString(CultureInfo.InvariantCulture);
         return values;
     }
+}
+
+internal sealed class HRTFViewerPreferences
+{
+    public string Plane { get; set; } = "median";
+    public string Display { get; set; } = "magnitude";
+    public int FrequencyRange { get; set; }
+    public double MinimumFrequency { get; set; } = 1000;
+    public double MaximumFrequency { get; set; } = 18000;
+    public bool LogFrequency { get; set; }
+    public int Smoothing { get; set; }
+    public double DynamicRange { get; set; } = 50;
+    public bool Normalize { get; set; } = true;
+    public bool LockScale { get; set; }
+    public double[]? LockedScale { get; set; }
+}
+
+internal sealed class PressureViewerPreferences
+{
+    public double? Frequency { get; set; }
+    public string? Surface { get; set; }
+    public string Quantity { get; set; } = "Level";
+    public bool LockScale { get; set; }
+    public double[]? LockedRange { get; set; }
 }
 
 internal sealed class WorkflowPreferences
@@ -142,6 +168,8 @@ public partial class MainWindow
         try
         {
             var value = JsonSerializer.Deserialize<AppPreferences>(File.ReadAllText(AppPreferencesPath)) ?? throw new IOException("Empty settings.");
+            value.HRTFViewer ??= new();
+            value.PressureViewer ??= new();
             if (value.Version != 1 || value.Workflow == null || value.Workflow.AcousticTorso == null ||
                 !Enum.IsDefined(value.InputHandling) || value.ProjectDirectory == null || value.EvaluationGrid == null ||
                 value.NumCalc == null || value.MeshGrading == null || value.Python == null || value.Uv == null || value.ExternalDirectory == null ||

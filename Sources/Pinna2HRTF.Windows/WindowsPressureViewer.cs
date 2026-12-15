@@ -94,10 +94,24 @@ public partial class MainWindow
         pressureToolbar.Child = PressureControls([steps, surfaces, quantities, locked, refresh]);
         pressureToolbar.Visibility = Visibility.Visible;
 
+        var remembered = appPreferences.PressureViewer;
+        if (((string[])quantities.ItemsSource).Contains(remembered.Quantity)) quantities.SelectedItem = remembered.Quantity;
+        locked.IsChecked = remembered.LockScale;
         JsonElement[] catalog = [];
         JsonElement? frame = null;
         string? loadedSurface = null;
-        (double Low, double High)? colorRange = null;
+        (double Low, double High)? colorRange = remembered.LockScale && remembered.LockedRange is [var rememberedLow, var rememberedHigh] && rememberedLow < rememberedHigh ? (rememberedLow, rememberedHigh) : null;
+
+        double? StepFrequency(int index) => index >= 0 && index < catalog.Length && catalog[index].TryGetProperty("frequency", out var hz) && hz.ValueKind == JsonValueKind.Number ? hz.GetDouble() : null;
+        void Remember()
+        {
+            remembered.Frequency = StepFrequency(steps.SelectedIndex) ?? remembered.Frequency;
+            remembered.Surface = surfaces.SelectedItem as string ?? remembered.Surface;
+            remembered.Quantity = quantities.SelectedItem as string ?? "Level";
+            remembered.LockScale = locked.IsChecked == true;
+            remembered.LockedRange = remembered.LockScale && colorRange is { } range ? [range.Low, range.High] : null;
+            SaveAppPreferences();
+        }
         var changing = false;
         var revision = 0;
 
@@ -122,6 +136,7 @@ public partial class MainWindow
             var quantity = quantities.SelectedItem as string ?? "Level";
             var geometry = PressureGeometry(current, quantity, locked.IsChecked == true ? colorRange : null, out var range);
             colorRange = range;
+            if (locked.IsChecked == true && (remembered.LockedRange is not [var storedLow, var storedHigh] || storedLow != range.Low || storedHigh != range.High)) Remember();
             if (pressureVisual != null) meshViewport.Items.Remove(pressureVisual);
             pressureVisual = NativeEditor.Model(geometry, colors: true);
             meshViewport.Items.Add(pressureVisual);
@@ -161,7 +176,7 @@ public partial class MainWindow
 
         void UpdateSurfaces()
         {
-            var previous = surfaces.SelectedItem as string;
+            var previous = surfaces.SelectedItem as string ?? remembered.Surface;
             var available = steps.SelectedIndex < 0 ? [] : catalog[steps.SelectedIndex].GetProperty("surfaces").EnumerateArray().Select(x => x.GetString()!).ToArray();
             surfaces.ItemsSource = available;
             surfaces.SelectedItem = available.Contains(previous) ? previous : available.FirstOrDefault();
@@ -187,7 +202,11 @@ public partial class MainWindow
                 {
                     steps.ItemsSource = catalog.Select(step => step.TryGetProperty("frequency", out var hz) && hz.ValueKind == JsonValueKind.Number
                         ? $"{hz.GetDouble():G8} Hz" : $"Step {step.GetProperty("id")}").ToArray();
-                    steps.SelectedIndex = catalog.Length > 0 ? Math.Max(0, Array.FindIndex(catalog, step => step.GetProperty("id").GetInt32() == previous)) : -1;
+                    var current = Array.FindIndex(catalog, step => step.GetProperty("id").GetInt32() == previous);
+                    if (current < 0 && remembered.Frequency is double frequency)
+                        current = Enumerable.Range(0, catalog.Length).Where(index => StepFrequency(index) != null)
+                            .OrderBy(index => Math.Abs(StepFrequency(index)!.Value - frequency)).DefaultIfEmpty(-1).First();
+                    steps.SelectedIndex = catalog.Length > 0 ? Math.Max(0, current) : -1;
                     UpdateSurfaces();
                 }
                 finally { changing = false; }
@@ -212,17 +231,18 @@ public partial class MainWindow
             changing = true;
             try { UpdateSurfaces(); }
             finally { changing = false; }
+            Remember();
             await Load();
         };
-        surfaces.SelectionChanged += async (_, _) => await Load();
+        surfaces.SelectionChanged += async (_, _) => { if (!changing) Remember(); await Load(); };
         void UpdateColors()
         {
             colorRange = null;
             try { Recolor(); }
             catch (Exception error) { ShowPressureError(error.Message); }
         }
-        quantities.SelectionChanged += (_, _) => UpdateColors();
-        locked.Click += (_, _) => UpdateColors();
+        quantities.SelectionChanged += (_, _) => { UpdateColors(); Remember(); };
+        locked.Click += (_, _) => { UpdateColors(); Remember(); };
         refresh.Click += async (_, _) => await Inspect();
         await Inspect();
     }
