@@ -676,6 +676,7 @@ public partial class MainWindow : Window
         var preview = previewPanelBorder;
         var previewGrid = new Grid();
         previewGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(57) });
+        previewGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         previewGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         var header = new Grid { Margin = new Thickness(12, 7, 12, 7) };
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -705,8 +706,12 @@ public partial class MainWindow : Window
         Grid.SetColumn(pickerPanel, 1);
         header.Children.Add(pickerPanel);
         previewGrid.Children.Add(header);
+        pressureToolbar = new Border { Background = surfaceBrush, BorderBrush = borderBrush, BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(12, 6, 12, 8), Visibility = Visibility.Collapsed };
+        Grid.SetRow(pressureToolbar, 1);
+        previewGrid.Children.Add(pressureToolbar);
         meshViewerBackground = new Border { Background = viewerBackgroundBrush };
-        Grid.SetRow(meshViewerBackground, 1);
+        Grid.SetRow(meshViewerBackground, 2);
         var viewerGrid = new Grid();
         meshViewport = new Viewport3DX
         {
@@ -739,6 +744,11 @@ public partial class MainWindow : Window
         meshViewportHost = new CursorGrid(InputSystemCursorShape.Arrow);
         meshViewportHost.Children.Add(meshViewport);
         viewerGrid.Children.Add(meshViewportHost);
+        pressureInfo = new Border { Background = viewerHintBackgroundBrush, BorderBrush = borderBrush, BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(6), Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(12),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, MaxWidth = 340,
+            Visibility = Visibility.Collapsed, IsHitTestVisible = false };
+        viewerGrid.Children.Add(pressureInfo);
         imagePreview = new Image { Stretch = Stretch.Uniform, Margin = new Thickness(18), Visibility = Visibility.Collapsed };
         viewerGrid.Children.Add(imagePreview);
         viewerPlaceholder = new TextBlock { Text = "No preview selected", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, FontSize = 18, Foreground = mutedTextBrush };
@@ -2276,12 +2286,8 @@ public partial class MainWindow : Window
     {
         if (IsRetainedAlignmentMesh(artifact)) return;
         if (artifact.IsHeadPreview) { RequestHeadPreview(true); return; }
+        if (artifact.IsPressure && pressureLifetime != null && SamePath(selectedArtifactPath, artifact.Path)) return;
         ShowPreviewLoading(null);
-        if (artifact.IsPressure)
-        {
-            if (selectedArtifactPath != artifact.Path) { selectedArtifactPath = artifact.Path; RememberSelectedArtifact(artifact.Path); _ = ObserveUiTaskAsync(OpenPressureViewerAsync(artifact), "Pressure viewer", selectedProject); }
-            return;
-        }
         if (currentMesh != null && selectedArtifactPath != null &&
             SamePath(currentMesh.Path, selectedArtifactPath))
             SaveMeshCamera();
@@ -2292,6 +2298,11 @@ public partial class MainWindow : Window
         RememberSelectedArtifact(artifact.Path);
         selectedArtifactText.Text = Path.GetFileName(artifact.Path);
         UpdatePlacementButtons();
+        if (artifact.IsPressure)
+        {
+            _ = ObserveUiTaskAsync(OpenPressureViewerAsync(artifact), "Pressure viewer", selectedProject);
+            return;
+        }
         if (artifact.IsImage)
         {
             try { imagePreview.Source = new BitmapImage(new Uri(artifact.Path)); imagePreview.Visibility = Visibility.Visible; viewerPlaceholder.Visibility = Visibility.Collapsed; }
@@ -2424,6 +2435,7 @@ public partial class MainWindow : Window
     void ResetViewer()
     {
         retainedAlignmentMesh = null;
+        ClosePressurePreview();
         ShowPreviewLoading(null);
         meshLoadCancellation?.Cancel();
         meshLoadGeneration++;
@@ -2819,6 +2831,7 @@ public partial class MainWindow : Window
 
     void ResetViewClicked(object sender, RoutedEventArgs e)
     {
+        if (pressureVisual != null) { ResetPressureCamera(); return; }
         if (selectedProject == null || selectedArtifactPath == null || currentMesh == null || meshViewport.Items == null)
             return;
         if (viewerStates.TryGetValue(selectedProject.Id, out var state))

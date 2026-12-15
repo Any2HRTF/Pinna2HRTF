@@ -11,123 +11,253 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
+    Border pressureToolbar = new(), pressureInfo = new();
+    CancellationTokenSource? pressureLifetime;
+    MeshGeometryModel3D? pressureVisual;
+
+    void ClearPressureFrame()
+    {
+        if (pressureVisual != null) meshViewport.Items.Remove(pressureVisual);
+        pressureVisual = null;
+        pressureInfo.Visibility = Visibility.Collapsed;
+    }
+
+    void ClosePressurePreview()
+    {
+        if (pressureLifetime == null) return;
+        pressureLifetime.Cancel();
+        pressureLifetime.Dispose();
+        pressureLifetime = null;
+        ClearPressureFrame();
+        pressureToolbar.Child = null;
+        pressureToolbar.Visibility = Visibility.Collapsed;
+        pressureInfo.Child = null;
+    }
+
+    void ResetPressureCamera()
+    {
+        if (pressureVisual?.Geometry is not MeshGeometry3D geometry) return;
+        var bounds = geometry.Bound;
+        var target = (bounds.Minimum + bounds.Maximum) / 2;
+        var distance = Math.Max(Vector3.Distance(bounds.Minimum, bounds.Maximum) * 1.8f, .001f);
+        var offset = new Vector3(0, selectedArtifactSide == "right" ? -distance : distance, distance * .08f);
+        meshViewport.Camera = new PerspectiveCamera
+        {
+            Position = target + offset, LookDirection = -offset, UpDirection = Vector3.UnitZ, FieldOfView = 38,
+            NearPlaneDistance = distance / 10000, FarPlaneDistance = distance * 100
+        };
+    }
+
+    static Grid PressureControls(IReadOnlyList<FrameworkElement> controls)
+    {
+        var grid = new Grid { ColumnSpacing = 8, RowSpacing = 6 };
+        var columns = 0;
+        void Arrange(double width)
+        {
+            var count = width >= 650 ? 5 : width >= 400 ? 3 : width >= 260 ? 2 : 1;
+            if (columns == count) return;
+            columns = count;
+            grid.ColumnDefinitions.Clear();
+            grid.RowDefinitions.Clear();
+            for (var index = 0; index < count; index++) grid.ColumnDefinitions.Add(new());
+            for (var index = 0; index * count < controls.Count; index++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            for (var index = 0; index < controls.Count; index++)
+            {
+                Grid.SetRow(controls[index], index / count);
+                Grid.SetColumn(controls[index], index % count);
+            }
+        }
+        foreach (var control in controls)
+        {
+            control.VerticalAlignment = VerticalAlignment.Bottom;
+            grid.Children.Add(control);
+        }
+        Arrange(650);
+        grid.SizeChanged += (_, args) => Arrange(args.NewSize.Width);
+        return grid;
+    }
+
     async Task OpenPressureViewerAsync(Artifact artifact)
     {
         var tools = EffectiveTools();
-        var editor = new NativeEditor(artifact.Title, Root, compactInspector: true);
-        editorWindows.Add(editor.Window);
-        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
-        editor.Window.Closed += (_, _) => { lifetime.Cancel(); editorWindows.Remove(editor.Window); };
+        pressureLifetime = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
+        var token = pressureLifetime.Token;
         var steps = new ComboBox { Header = "Frequency", HorizontalAlignment = HorizontalAlignment.Stretch };
         var surfaces = new ComboBox { Header = "Surface", HorizontalAlignment = HorizontalAlignment.Stretch };
-        var quantities = new ComboBox { Header = "Quantity", ItemsSource = new[] { "Level", "Magnitude", "Phase", "Real", "Imaginary" }, SelectedIndex = 0 };
+        var quantities = new ComboBox { Header = "Quantity", HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[] { "Level", "Magnitude", "Phase", "Real", "Imaginary" }, SelectedIndex = 0 };
         var locked = new CheckBox { Content = "Lock color scale" };
-        var legend = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var refresh = new Button { Content = "Refresh" }; var reset = NavigationHelp.Command("Reset view");
-        editor.Toolbar.Children.Add(refresh);
-        editor.ViewportHost.Children.Remove(editor.NavigationButton);
-        editor.NavigationButton.Margin = new Thickness(0);
-        var viewportCommands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12) };
-        viewportCommands.Children.Add(editor.NavigationButton);
-        viewportCommands.Children.Add(AxesToggle(editor.Viewport));
-        viewportCommands.Children.Add(reset);
-        editor.ViewportHost.Children.Add(viewportCommands);
-        foreach (var element in new FrameworkElement[] { steps, surfaces, quantities, locked, legend }) editor.Controls.Children.Add(element);
-        editor.Controls.Children.Add(new TextBlock { Text = "Raw solver pressure before SOFA normalization.", TextWrapping = TextWrapping.Wrap });
-        var catalog = new List<JsonElement>(); var changing = false; var revision = 0;
-        MeshGeometryModel3D? visual = null; JsonElement? frame = null; string? loadedSurface = null;
+        var refresh = new Button { Content = "Refresh", HorizontalAlignment = HorizontalAlignment.Right };
+        ToolTipService.SetToolTip(refresh, "Check for newly calculated frequencies");
+        var legend = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = primaryTextBrush, FontSize = 12 };
+        pressureInfo.Child = legend;
+        pressureToolbar.Child = PressureControls([steps, surfaces, quantities, locked, refresh]);
+        pressureToolbar.Visibility = Visibility.Visible;
+
+        JsonElement[] catalog = [];
+        JsonElement? frame = null;
+        string? loadedSurface = null;
         (double Low, double High)? colorRange = null;
+        var changing = false;
+        var revision = 0;
+
+        bool IsCurrent(int requested) => !token.IsCancellationRequested && revision == requested;
+
+        void ShowPressureError(string message)
+        {
+            frame = null;
+            loadedSurface = null;
+            ClearPressureFrame();
+            RefreshViewerAxes();
+            viewerInteractionHint.Visibility = resetViewButtonHost.Visibility = Visibility.Collapsed;
+            ShowPreviewLoading(null);
+            viewerPlaceholder.Text = message;
+            viewerPlaceholder.TextWrapping = TextWrapping.Wrap;
+            viewerPlaceholder.Visibility = Visibility.Visible;
+        }
+
         void Recolor()
         {
-            if (frame is not { } f) return;
+            if (token.IsCancellationRequested || frame is not { } current) return;
             var quantity = quantities.SelectedItem as string ?? "Level";
-            var real = f.GetProperty("real").EnumerateArray().Select(x => x.GetDouble()).ToArray();
-            var imaginary = f.GetProperty("imaginary").EnumerateArray().Select(x => x.GetDouble()).ToArray();
-            if (real.Length != imaginary.Length || real.Any(x => !double.IsFinite(x)) || imaginary.Any(x => !double.IsFinite(x))) throw new InvalidDataException("Invalid pressure values.");
-            var values = real.Zip(imaginary, (r,i) => FieldColors.Value(quantity,r,i)).ToArray();
-            if (locked.IsChecked != true || colorRange == null) colorRange = FieldColors.Range(quantity, values);
-            var range = colorRange.Value;
-            var points = f.GetProperty("vertices").EnumerateArray().Select(x => x.EnumerateArray().Select(v => v.GetSingle()).ToArray()).ToArray();
-            if (points.Any(p => p.Length != 3 || p.Any(v => !float.IsFinite(v)))) throw new InvalidDataException("Invalid pressure coordinates.");
-            var geometry = new MeshGeometry3D { Positions = new Vector3Collection(), Indices = new IntCollection(), Colors = new Color4Collection() };
-            var cell = f.GetProperty("association").GetString() == "cell"; var face = 0;
-            var triangles = f.GetProperty("triangles").EnumerateArray().ToArray();
-            if (values.Length != (cell ? triangles.Length : points.Length) || !points.Any() || !triangles.Any()) throw new InvalidDataException("Pressure data does not match the geometry.");
-            foreach (var triangle in triangles)
-            {
-                var indices = triangle.EnumerateArray().Select(x => x.GetInt32()).ToArray();
-                if (indices.Length != 3 || indices.Any(i => i < 0 || i >= points.Length)) throw new InvalidDataException("Invalid pressure face indices.");
-                foreach (var index in indices)
-                {
-                    var point = points[index]; geometry.Positions.Add(new(point[0],point[1],point[2]));
-                    geometry.Indices.Add(geometry.Indices.Count);
-                    var c = FieldColors.Color(quantity,values[cell ? face : index],range.Low,range.High);
-                    geometry.Colors.Add(new(c.X,c.Y,c.Z,c.W));
-                }
-                face++;
-            }
-            MeshLoader.CalculateNormals(geometry);
-            if (visual != null) editor.Viewport.Items.Remove(visual);
-            visual = NativeEditor.Model(geometry, true); editor.Viewport.Items.Add(visual);
+            var geometry = PressureGeometry(current, quantity, locked.IsChecked == true ? colorRange : null, out var range);
+            colorRange = range;
+            if (pressureVisual != null) meshViewport.Items.Remove(pressureVisual);
+            pressureVisual = NativeEditor.Model(geometry, colors: true);
+            meshViewport.Items.Add(pressureVisual);
             RefreshViewerAxes();
-            var surface = surfaces.SelectedItem as string ?? "Boundary";
-            if (loadedSurface != surface) { editor.ResetCamera(artifact.Side == "right"); loadedSurface = surface; }
+            var surface = surfaces.SelectedItem as string;
+            if (loadedSurface != surface) { ResetPressureCamera(); loadedSurface = surface; }
             var unit = quantity == "Level" ? "dB re 20 µPa" : quantity == "Phase" ? "rad" : "Pa";
-            legend.Text = $"{range.Low:G5} — {range.High:G5} {unit}\nGray: undefined phase. Zero pressure: −160 dB display floor.";
+            var note = quantity == "Level" ? "\nZero pressure uses a −160 dB display floor."
+                : quantity == "Phase" ? "\nGray indicates undefined phase." : "";
+            legend.Text = $"{range.Low:G5} – {range.High:G5} {unit}\nRaw solver pressure before SOFA normalization.{note}";
+            pressureInfo.Visibility = Visibility.Visible;
+            viewerPlaceholder.Visibility = Visibility.Collapsed;
+            viewerInteractionHint.Visibility = resetViewButtonHost.Visibility = Visibility.Visible;
         }
+
         async Task Load()
         {
+            if (token.IsCancellationRequested || changing || steps.SelectedIndex < 0 ||
+                surfaces.SelectedItem is not string surface) return;
             using var snapshot = CaptureTools(tools);
-            if (changing || steps.SelectedIndex < 0 || surfaces.SelectedItem is not string surface) return;
-            var requested = ++revision; editor.Status.Text = "Loading pressure…";
+            var requested = ++revision;
+            frame = null;
+            pressureInfo.Visibility = Visibility.Collapsed;
+            ShowPreviewLoading("Loading pressure…");
             try
             {
                 var step = catalog[steps.SelectedIndex].GetProperty("id").GetInt32();
-                var result = await RequestPythonAsync("pressure", new { action = "frame", source = artifact.Path, step, surface }, lifetime.Token);
-                if (lifetime.IsCancellationRequested || revision != requested) return;
-                frame = result; Recolor(); editor.Status.Text = "Pressure loaded.";
+                var result = await RequestPythonAsync("pressure", new { action = "frame", source = artifact.Path, step, surface }, token);
+                if (!IsCurrent(requested)) return;
+                frame = result;
+                Recolor();
+                ShowPreviewLoading(null);
             }
             catch (OperationCanceledException) { }
-            catch (Exception error)
-            {
-                if (revision != requested || lifetime.IsCancellationRequested) return;
-                frame = null; if (visual != null) editor.Viewport.Items.Remove(visual); visual = null; RefreshViewerAxes(); editor.Status.Text = error.Message;
-            }
+            catch (Exception error) { if (IsCurrent(requested)) ShowPressureError(error.Message); }
         }
+
         void UpdateSurfaces()
         {
-            if (steps.SelectedIndex < 0) return;
-            changing = true; var previous = surfaces.SelectedItem as string;
-            var available = catalog[steps.SelectedIndex].GetProperty("surfaces").EnumerateArray().Select(x => x.GetString()!).ToArray();
-            surfaces.ItemsSource = available; surfaces.SelectedItem = available.Contains(previous) ? previous : available.FirstOrDefault(); changing = false;
+            var previous = surfaces.SelectedItem as string;
+            var available = steps.SelectedIndex < 0 ? [] : catalog[steps.SelectedIndex].GetProperty("surfaces").EnumerateArray().Select(x => x.GetString()!).ToArray();
+            surfaces.ItemsSource = available;
+            surfaces.SelectedItem = available.Contains(previous) ? previous : available.FirstOrDefault();
         }
+
         async Task Inspect()
         {
+            if (token.IsCancellationRequested) return;
             using var snapshot = CaptureTools(tools);
-            var requested = ++revision; editor.Status.Text = "Finding calculated frequencies…";
+            var requested = ++revision;
+            steps.IsEnabled = surfaces.IsEnabled = refresh.IsEnabled = false;
+            frame = null;
+            pressureInfo.Visibility = Visibility.Collapsed;
+            ShowPreviewLoading("Finding calculated frequencies…");
             try
             {
-                var result = await RequestPythonAsync("pressure", new { action = "inspect", source = artifact.Path }, lifetime.Token);
-                if (lifetime.IsCancellationRequested || requested != revision) return;
-                var old = steps.SelectedIndex >= 0 && steps.SelectedIndex < catalog.Count ? catalog[steps.SelectedIndex].GetProperty("id").GetInt32() : -1;
-                catalog = result.GetProperty("steps").EnumerateArray().Select(x => x.Clone()).ToList();
+                var result = await RequestPythonAsync("pressure", new { action = "inspect", source = artifact.Path }, token);
+                if (!IsCurrent(requested)) return;
+                var previous = steps.SelectedIndex >= 0 ? catalog[steps.SelectedIndex].GetProperty("id").GetInt32() : -1;
+                catalog = result.GetProperty("steps").EnumerateArray().ToArray();
                 changing = true;
-                steps.ItemsSource = catalog.Select(s => s.TryGetProperty("frequency",out var hz) && hz.ValueKind == JsonValueKind.Number ? $"{hz.GetDouble():G8} Hz" : $"Step {s.GetProperty("id")}").ToArray();
-                steps.SelectedIndex = Math.Max(0,catalog.FindIndex(s => s.GetProperty("id").GetInt32() == old)); changing = false;
-                UpdateSurfaces(); await Load();
-                if (catalog.Count == 0) editor.Status.Text = "No calculated pressure steps are available.";
+                try
+                {
+                    steps.ItemsSource = catalog.Select(step => step.TryGetProperty("frequency", out var hz) && hz.ValueKind == JsonValueKind.Number
+                        ? $"{hz.GetDouble():G8} Hz" : $"Step {step.GetProperty("id")}").ToArray();
+                    steps.SelectedIndex = catalog.Length > 0 ? Math.Max(0, Array.FindIndex(catalog, step => step.GetProperty("id").GetInt32() == previous)) : -1;
+                    UpdateSurfaces();
+                }
+                finally { changing = false; }
+                if (surfaces.SelectedItem == null) ShowPressureError("No calculated pressure steps are available.");
+                else await Load();
             }
             catch (OperationCanceledException) { }
-            catch (Exception error) { if (!lifetime.IsCancellationRequested && revision == requested) editor.Status.Text = error.Message; }
+            catch (Exception error) { if (IsCurrent(requested)) ShowPressureError(error.Message); }
+            finally
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    refresh.IsEnabled = true;
+                    steps.IsEnabled = surfaces.IsEnabled = catalog.Length > 0;
+                }
+            }
         }
-        steps.SelectionChanged += async (_,_) => { if (!changing) { UpdateSurfaces(); await Load(); } };
-        surfaces.SelectionChanged += async (_,_) => await Load();
-        quantities.SelectionChanged += (_,_) => { colorRange = null; if (frame != null) Recolor(); };
-        locked.Click += (_,_) => { colorRange = null; if (frame != null) Recolor(); };
-        reset.Click += (_,_) => editor.ResetCamera(artifact.Side == "right"); refresh.Click += async (_,_) => await Inspect();
-        editor.Window.Activate(); await Inspect();
-        var closed = new TaskCompletionSource(); editor.Window.Closed += (_,_) => closed.TrySetResult();
-        if (!lifetime.IsCancellationRequested) await closed.Task;
+
+        steps.SelectionChanged += async (_, _) =>
+        {
+            if (changing || token.IsCancellationRequested) return;
+            changing = true;
+            try { UpdateSurfaces(); }
+            finally { changing = false; }
+            await Load();
+        };
+        surfaces.SelectionChanged += async (_, _) => await Load();
+        void UpdateColors()
+        {
+            colorRange = null;
+            try { Recolor(); }
+            catch (Exception error) { ShowPressureError(error.Message); }
+        }
+        quantities.SelectionChanged += (_, _) => UpdateColors();
+        locked.Click += (_, _) => UpdateColors();
+        refresh.Click += async (_, _) => await Inspect();
+        await Inspect();
+    }
+
+    static MeshGeometry3D PressureGeometry(JsonElement frame, string quantity, (double Low, double High)? lockedRange,
+        out (double Low, double High) range)
+    {
+        var real = frame.GetProperty("real").EnumerateArray().Select(x => x.GetDouble()).ToArray();
+        var imaginary = frame.GetProperty("imaginary").EnumerateArray().Select(x => x.GetDouble()).ToArray();
+        if (real.Length != imaginary.Length || real.Any(x => !double.IsFinite(x)) || imaginary.Any(x => !double.IsFinite(x)))
+            throw new InvalidDataException("Invalid pressure values.");
+        var values = real.Zip(imaginary, (r, i) => FieldColors.Value(quantity, r, i)).ToArray();
+        range = lockedRange ?? FieldColors.Range(quantity, values);
+        var points = frame.GetProperty("vertices").EnumerateArray().Select(x => x.EnumerateArray().Select(v => v.GetSingle()).ToArray()).ToArray();
+        if (points.Any(p => p.Length != 3 || p.Any(v => !float.IsFinite(v))))
+            throw new InvalidDataException("Invalid pressure coordinates.");
+        var geometry = new MeshGeometry3D { Positions = new Vector3Collection(), Indices = new IntCollection(), Colors = new Color4Collection() };
+        var cell = frame.GetProperty("association").GetString() == "cell";
+        var triangles = frame.GetProperty("triangles").EnumerateArray().ToArray();
+        if (values.Length != (cell ? triangles.Length : points.Length) || points.Length == 0 || triangles.Length == 0)
+            throw new InvalidDataException("Pressure data does not match the geometry.");
+        for (var face = 0; face < triangles.Length; face++)
+        {
+            var indices = triangles[face].EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            if (indices.Length != 3 || indices.Any(i => i < 0 || i >= points.Length)) throw new InvalidDataException("Invalid pressure face indices.");
+            foreach (var index in indices)
+            {
+                var point = points[index];
+                geometry.Positions.Add(new(point[0], point[1], point[2]));
+                geometry.Indices.Add(geometry.Indices.Count);
+                var color = FieldColors.Color(quantity, values[cell ? face : index], range.Low, range.High);
+                geometry.Colors.Add(new(color.X, color.Y, color.Z, color.W));
+            }
+        }
+        MeshLoader.CalculateNormals(geometry);
+        return geometry;
     }
 }

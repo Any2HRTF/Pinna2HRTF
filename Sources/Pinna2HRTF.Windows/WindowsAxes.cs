@@ -29,8 +29,8 @@ public partial class MainWindow
         return float.IsFinite(length) && length > 0 ? (Vector3.Zero, length * 1.5f) : null;
     }
 
-    (Vector3 Origin, float Length)? MainAxesFrame() => !scanAlignmentMode && currentMesh is { } mesh
-        ? MeshAxesFrame(mesh) : null;
+    (Vector3 Origin, float Length)? MainAxesFrame() => pressureVisual != null ? RawAxesFrame(meshViewport)
+        : !scanAlignmentMode && currentMesh is { } mesh ? MeshAxesFrame(mesh) : null;
 
     static (Vector3 Origin, float Length) MeshAxesFrame(MeshData mesh)
     {
