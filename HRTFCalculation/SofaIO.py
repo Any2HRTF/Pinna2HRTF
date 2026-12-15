@@ -69,5 +69,4 @@ def install_windows_paths():
         kwargs.setdefault("encoding", "mbcs")
         return Dataset(str(filename), mode, *args, **kwargs)
     importlib.import_module("sofar.sofastream").Dataset = windows_reader
-    importlib.import_module("mesh2hrtf.Output2HRTF.inspect_sofa_files").Dataset = windows_reader
     _installed = True

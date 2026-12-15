@@ -631,13 +631,11 @@ def collect_sofa_files(projects: list[Path], output_dir: Path) -> None:
 
 
 def inspect_sofa_files(output_dir: Path) -> None:
-    if not any(output_dir.glob("HRIR_*.sofa")):
-        return
-    import matplotlib
-    matplotlib.use("Agg", force=True)
-    import mesh2hrtf as m2h
-    for plane in ["horizontal", "median"]:
-        m2h.inspect_sofa_files(str(output_dir), pattern="HRIR", plot="3D", plane=plane)
+    from .Postprocessing.sofa_plots import plot_planes
+    for stale in output_dir.glob("HRIR_*_3D_*_plane.jpeg"):
+        stale.unlink()
+    for sofa in sorted(output_dir.glob("HRTF_*.sofa")):
+        plot_planes(sofa, output_dir)
 
 
 SOLVER_HRTF_ARCHIVE = Path("Intermediates/Output2HRTF")
