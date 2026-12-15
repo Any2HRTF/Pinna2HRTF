@@ -396,7 +396,8 @@ class ProjectStatus:
             found += [artifact(f"input-{side}", "input", f"{side.title()} input ear", getattr(self.config.paths, f"{side}_ear"), side)
                       for side in sides if getattr(self.config.paths, f"{side}_ear") is not None]
         if not self.scan.enabled or self.scan_preparation_current:
-            found += [artifact(f"prepared-{side}", "prepared", f"{side.title()} prepared ear", self.source_ear(side), side) for side in sides]
+            found += [artifact(f"prepared-{side}", "prepared", f"{side.title()} prepared ear", self.source_ear(side), side)
+                      for side in sides if self.scan.enabled or self.ear_review_current(side)]
         for side in sides:
             if self.config.manual_ppm.enabled and getattr(self.config.manual_ppm, f"{side}_mesh") is not None:
                 found.append(artifact(f"parametric-{side}", "parametric", f"{side.title()} parametric ear model", getattr(self.config.manual_ppm, f"{side}_mesh"), side))
