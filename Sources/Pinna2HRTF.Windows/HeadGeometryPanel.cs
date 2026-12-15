@@ -189,7 +189,7 @@ public partial class MainWindow
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         geometryDescription.VerticalAlignment = VerticalAlignment.Top;
         footer.Children.Add(geometryDescription);
-        var reset = new Button { Content = "Reset from meshes", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+        var reset = new Button { Content = "Reset to default", HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
         reset.Click += async (_, _) => await EditGeometryAsync("reset", "");
         Grid.SetColumn(reset, 1);
         footer.Children.Add(reset);
@@ -200,7 +200,7 @@ public partial class MainWindow
         headHeight = WorkflowText("");
         shape.Add(AddSettingPanel("Head radius (mm)", "head.radius_mm", headRadiusBox));
         shape.Add(headDiameter);
-        var resetRadius = new Button { Content = "Reset from meshes", HorizontalAlignment = HorizontalAlignment.Right };
+        var resetRadius = new Button { Content = "Reset to default", HorizontalAlignment = HorizontalAlignment.Right };
         resetRadius.Click += async (_, _) =>
         {
             if (selectedProject is not { } project) return;

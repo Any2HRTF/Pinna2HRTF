@@ -126,14 +126,15 @@ struct FrequencySpacingRow: View {
     }
 }
 
-struct HeadDiameterRow: View {
-    let title: String
-    let value: Double?
+struct ResetToDefaultButton: View {
+    let help: String
+    let action: () -> Void
 
     var body: some View {
-        if let value {
-            SettingMeasurementRow(title: title, value: value, unit: "mm", precision: 2)
-        }
+        Button("Reset to Default", action: action)
+            .controlSize(.small)
+            .fixedSize()
+            .help(help)
     }
 }
 

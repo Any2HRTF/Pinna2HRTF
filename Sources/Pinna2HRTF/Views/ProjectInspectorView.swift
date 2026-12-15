@@ -221,17 +221,20 @@ struct ProjectInspectorView: View {
     @ViewBuilder var headSections: some View {
         Section("Head") {
             HeadGeometryControls(store: store, offset: preprocessingField("head.ear_offset", previewsHead: true))
-            LabeledTextField("Head radius (mm)", helpID: "head.radius_mm", text: headRadius)
-            HeadDiameterRow(title: "Ear-to-ear diameter", value: store.geometryValues?.headDiameter)
-            Button("Reset from Meshes") { applyHeadRadius(nil) }
-                .disabled(store.selectedProjectIsRunning || store.geometryEditing)
-                .accessibilityLabel("Reset head radius from meshes")
-                .help("Restore the automatic head radius")
+            VStack(alignment: .trailing, spacing: 4) {
+                LabeledTextField("Head radius (mm)", helpID: "head.radius_mm", text: headRadius)
+                if let preprocessing = store.library.selectedProject?.settings.preprocessing,
+                   preprocessing.headRadiusMM != nil || preprocessing.headRadiusFactor != nil {
+                    ResetToDefaultButton(help: "Size the head from the ear distance") { applyHeadRadius(nil) }
+                        .disabled(store.selectedProjectIsRunning || store.geometryEditing)
+                }
+            }
             LabeledTextField("Front-to-back factor", helpID: "head.width_factor", text: preprocessingField("head.width_factor", previewsHead: true))
-            HeadDiameterRow(title: "Front-to-back diameter", value: store.geometryValues?.headDepth)
             LabeledTextField("Height scaling factor", helpID: "head.height_factor", text: preprocessingField("head.height_factor", previewsHead: true))
-            HeadDiameterRow(title: "Vertical diameter", value: store.geometryValues?.headHeight)
             LabeledTextField("Head taper (%)", helpID: "head.taper_percent", text: preprocessingField("head.taper_percent", previewsHead: true))
+            if let values = store.geometryValues, values.headRadius > 0 {
+                HeadDimensionsView(values: values, taperPercent: (try? HeadGeometrySettings.number(preprocessingField("head.taper_percent").wrappedValue)) ?? 0)
+            }
         }
         earAttachmentSection
     }

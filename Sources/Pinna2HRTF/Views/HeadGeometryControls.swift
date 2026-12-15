@@ -32,21 +32,22 @@ struct HeadGeometryControls: View {
             LabeledTextField("Ear distance from head center (mm)", helpID: "mesh2hrtf.ear_distance", text: Binding(get: { distance }, set: commit))
                 .focused($focused)
                 .id("ear-distance")
-            LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: $offset)
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if let values = store.geometryValues {
                         Text("Left \(values.left.map { display($0) } ?? "—") mm · Right \(values.right.map { display($0) } ?? "—") mm")
+                            .textSelection(.enabled)
                     }
                     if !store.geometryMessage.isEmpty { Text(store.geometryMessage) }
                 }
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
-                Button("Reset from Meshes") { store.editGeometry(ear: true, text: "", reset: true); sync() }
-                    .fixedSize()
-                    .help("Recalculate from the ear meshes")
+                if store.library.selectedProject?.settings.preprocessing.earDistance != nil {
+                    ResetToDefaultButton(help: "Measure the ear distance from the ear meshes") { store.editGeometry(ear: true, text: "", reset: true); sync() }
+                }
             }
+            LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: $offset)
         }
         .disabled(store.selectedProjectIsRunning || store.geometryEditing)
         .onAppear { store.refreshGeometry(); sync() }
