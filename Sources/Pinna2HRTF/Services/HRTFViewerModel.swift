@@ -76,8 +76,8 @@ final class HRTFViewerModel: ObservableObject {
     let source: URL
     @Published var settings = AppPreferences.stored(HRTFViewerSettings.self, forKey: AppPreferences.hrtfViewer) ?? HRTFViewerSettings() {
         didSet {
-            if !settings.lockScale { settings.lockedScale = nil }
-            else if settings.lockedScale == nil { settings.lockedScale = [scale.lowerBound, scale.upperBound] }
+            let lockedScale = settings.lockScale ? settings.lockedScale ?? [scale.lowerBound, scale.upperBound] : nil
+            if settings.lockedScale != lockedScale { settings.lockedScale = lockedScale; return }
             AppPreferences.store(settings, forKey: AppPreferences.hrtfViewer)
         }
     }
