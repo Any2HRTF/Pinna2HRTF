@@ -81,13 +81,13 @@
   {
     "id": "head.width_factor",
     "title": "Front-to-back factor",
-    "description": "Front-to-back head size relative to the ear-to-ear radius. Default: 1.39.",
+    "description": "Scales the head radius in the front-to-back direction. The resulting diameter is twice the head radius multiplied by this factor. Default: 1.39.",
     "publications": []
   },
   {
     "id": "head.height_factor",
     "title": "Height scaling factor",
-    "description": "Head height relative to the ear-to-ear radius. Default: 1.5.",
+    "description": "Scales the head radius in the vertical direction. The resulting height is twice the head radius multiplied by this factor. Default: 1.5.",
     "publications": []
   },
   {

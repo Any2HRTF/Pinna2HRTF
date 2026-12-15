@@ -520,8 +520,10 @@ def preprocess():
     parser.add_argument('--ear-canal-closer-mode', choices=['legacy', 'interpolated'], default=defaults.ear_canal_closer_mode)
     parser.add_argument('--ear-distance', type=float, help='Mean ear distance from head center in mm; preserves left/right asymmetry.')
     parser.add_argument('--head-radius', type=float, help='Head radius in mm. Omit to use 1.01 times the ear distance.')
-    parser.add_argument('--head-width-factor', type=float, default=defaults.head_width_factor)
-    parser.add_argument('--head-height-factor', type=float, default=defaults.head_height_factor)
+    parser.add_argument('--head-width-factor', type=float, default=defaults.head_width_factor,
+                        help='Scales the head radius in the front-to-back direction. Diameter = 2 * head radius * factor (default: 1.39).')
+    parser.add_argument('--head-height-factor', type=float, default=defaults.head_height_factor,
+                        help='Scales the head radius in the vertical direction. Height = 2 * head radius * factor (default: 1.5).')
     parser.add_argument('--ear-lateral-offset', type=float, default=defaults.ear_lateral_offset_mm, help="Shift both ears toward the person's left (+Y) by this many mm.")
     parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency, help='Minimum in Hz. A positive minimum exports HRTFs only.')
     parser.add_argument('--max-frequency', type=int, default=defaults.max_frequency)
