@@ -860,7 +860,7 @@ public partial class MainWindow : Window
         scanAlignmentBorder.Child = alignmentPanel;
         viewerGrid.Children.Add(scanAlignmentBorder);
         previewGrid.Children.Add(meshViewerBackground);
-        Grid.SetRow(viewerGrid, 1);
+        Grid.SetRow(viewerGrid, 2);
         previewGrid.Children.Add(viewerGrid);
         preview.Child = previewGrid;
         grid.Children.Add(preview);
