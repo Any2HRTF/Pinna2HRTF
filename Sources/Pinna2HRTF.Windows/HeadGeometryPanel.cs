@@ -62,9 +62,9 @@ public partial class MainWindow
             selectedArtifactPath = path;
             selectedArtifactSide = null;
             RememberSelectedArtifact(path);
-            selectedArtifactText.Text = "Head preview";
+            selectedArtifactText.Text = "Head model";
             var artifact = artifacts.FirstOrDefault(item => item.IsHeadPreview);
-            if (artifact == null) { artifact = new Artifact("Head preview", path, IsHeadPreview: true); artifacts.Add(artifact); }
+            if (artifact == null) { artifact = new Artifact("Head model", path, IsHeadPreview: true, Key: "head-model", Group: "head"); artifacts.Add(artifact); }
             refreshingArtifacts = true;
             try { artifactPicker.SelectedItem = artifact; }
             finally { refreshingArtifacts = false; }

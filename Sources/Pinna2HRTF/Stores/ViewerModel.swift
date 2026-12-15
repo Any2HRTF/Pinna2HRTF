@@ -8,6 +8,7 @@ import AppKit
 final class ViewerModel: ObservableObject {
     @Published var selectedPressure: URL?
     @Published var selectedMesh: URL?
+    @Published var selectedArtifactKey: String?
     @Published var selectedImage: NSImage?
     @Published var selectedScene = SCNScene()
     var selectedCameraState: ViewerCameraState?
@@ -56,12 +57,13 @@ final class ViewerModel: ObservableObject {
 
     func restoreViewer(artifacts: [Artifact]) {
         clearMicrophonePlacementSession()
-        guard let project = selectedProject, let path = viewerStateByProject[project.id]?.selectedArtifactPath else {
+        guard let project = selectedProject, let state = viewerStateByProject[project.id], let path = state.selectedArtifactPath else {
             resetViewer()
             return
         }
-        if path == headPreviewURL?.path { requestHeadPreview(); return }
-        guard let artifact = artifacts.first(where: { $0.url.path == path && $0.exists }) else { resetViewer(); return }
+        let available = artifacts.filter { $0.url.path == path && $0.exists }
+        if path == headPreviewURL?.path { selectedArtifactKey = "head-model"; requestHeadPreview(); return }
+        guard let artifact = available.first(where: { $0.id == state.selectedArtifactKey }) ?? available.first else { resetViewer(); return }
         openArtifact(artifact)
     }
 
@@ -78,6 +80,7 @@ final class ViewerModel: ObservableObject {
         meshLoadID = UUID()
         selectedPressure = nil
         selectedMesh = nil
+        selectedArtifactKey = nil
         selectedImage = nil
         selectedScene = SCNScene()
         selectedCameraState = nil
@@ -86,6 +89,7 @@ final class ViewerModel: ObservableObject {
     }
 
     func openArtifact(_ artifact: Artifact) {
+        defer { selectedArtifactKey = artifact.id; rememberSelectedArtifact(artifact.url) }
         if artifact.url == headPreviewURL { requestHeadPreview(); return }
         cancelHeadPreview()
         if artifact.isPressure {
@@ -241,7 +245,13 @@ final class ViewerModel: ObservableObject {
     private func rememberSelectedArtifact(_ url: URL) {
         guard let projectID = selectedProjectID else { return }
         viewerStateByProject[projectID, default: ProjectViewerState(selectedArtifactPath: nil)].selectedArtifactPath = url.path
+        viewerStateByProject[projectID]?.selectedArtifactKey = selectedArtifactKey
         saveViewerStates()
+    }
+
+    func selectedArtifact(in artifacts: [Artifact]) -> Artifact? {
+        guard let url = selectedMesh else { return nil }
+        return artifacts.first { $0.id == selectedArtifactKey && $0.url == url } ?? artifacts.first { $0.url == url }
     }
 
     private func saveViewerStates() {

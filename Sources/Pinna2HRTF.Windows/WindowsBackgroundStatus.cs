@@ -30,9 +30,8 @@ public partial class MainWindow
         public IEnumerable<Artifact> Artifacts => Member(reply, "artifacts") is { ValueKind: JsonValueKind.Array } entries
             ? entries.EnumerateArray().Where(entry => Text(entry, "path") != null).Select(entry =>
             {
-                var title = Text(entry, "title") ?? "";
-                var side = title.Contains("left", StringComparison.OrdinalIgnoreCase) ? "left" : title.Contains("right", StringComparison.OrdinalIgnoreCase) ? "right" : null;
-                return new Artifact(title, Text(entry, "path")!, side);
+                var key = Text(entry, "id");
+                return new Artifact(Text(entry, "title") ?? "", Text(entry, "path")!, Text(entry, "side"), key == "head-model", key, Text(entry, "group"), Flag(entry, "exists"));
             }).ToArray()
             : Array.Empty<Artifact>();
         public string InputsKey => (Member(reply, "artifacts") is { ValueKind: JsonValueKind.Array } items ? items.GetRawText() : "") + string.Join("|", new[] { "left", "right" }.Select(side => SourceEar(side) + ":" + PreprocessingMesh(side)));

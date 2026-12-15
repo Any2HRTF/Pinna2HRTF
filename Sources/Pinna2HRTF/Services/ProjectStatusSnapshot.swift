@@ -20,7 +20,7 @@ struct ProjectStatusSnapshot {
             let numcalc: Progress?
         }
         struct Issue: Decodable { let id: String; let message: String; let stages: [String] }
-        struct Entry: Decodable { let title: String; let path: String; let exists: Bool }
+        struct Entry: Decodable { let id: String?; let group: String?; let title: String; let path: String; let exists: Bool }
 
         let summary: String?
         let stages: [String: StageStatus]
@@ -49,7 +49,7 @@ struct ProjectStatusSnapshot {
     var outputLocationConflict: String? { reply.outputLocationConflict }
     var outputFolder: URL? { reply.outputFolder.map { URL(fileURLWithPath: $0, isDirectory: true) } }
     var issues: [(id: String, message: String)] { reply.issues.map { ($0.id, $0.message) } }
-    var artifacts: [Artifact] { reply.artifacts.map { Artifact(title: $0.title, url: URL(fileURLWithPath: $0.path), cachedExists: $0.exists) } }
+    var artifacts: [Artifact] { reply.artifacts.map { Artifact(title: $0.title, url: URL(fileURLWithPath: $0.path), cachedExists: $0.exists, key: $0.id, group: $0.group) } }
     var completed: Set<Stage> { Set(Stage.allCases.filter { reply.stages[$0.rawValue]?.complete == true }) }
     var states: [Stage: StageState] { Dictionary(uniqueKeysWithValues: Stage.allCases.map { ($0, reply.stages[$0.rawValue]?.state ?? .ready) }) }
     var unavailableReasons: [Stage: String] { Dictionary(uniqueKeysWithValues: Stage.allCases.compactMap { stage in reply.stages[stage.rawValue]?.blockedReason.map { (stage, $0) } }) }
@@ -71,16 +71,16 @@ struct ProjectStatusSnapshot {
         var files: [Artifact] = []
         if project.scanPreparation.enabled {
             if !project.scanPreparation.scanPath.isEmpty {
-                files.append(Artifact(title: "Full-head scan", url: URL(fileURLWithPath: project.scanPreparation.scanPath, isDirectory: false), cachedExists: true))
+                files.append(Artifact(title: "Head scan", url: URL(fileURLWithPath: project.scanPreparation.scanPath, isDirectory: false), cachedExists: true, key: "scan", group: "scan"))
             }
         } else {
-            for (title, path) in [("Input left ear", project.leftEar), ("Input right ear", project.rightEar)] where !path.isEmpty {
-                files.append(Artifact(title: title, url: URL(fileURLWithPath: path, isDirectory: false), cachedExists: true))
+            for (side, path) in [(EarSide.left, project.leftEar), (.right, project.rightEar)] where !path.isEmpty {
+                files.append(Artifact(title: "\(side.rawValue.capitalized) input ear", url: URL(fileURLWithPath: path, isDirectory: false), cachedExists: true, key: "input-\(side.rawValue)", group: "input"))
             }
         }
-        for side in EarSide.allCases {
+        for side in EarSide.allCases where project.workflowMethod == .manual {
             if let path = project.settings.manualPPMFitting.meshPath(for: side), !path.isEmpty {
-                files.append(Artifact(title: "Manual \(side.rawValue) PPM fit", url: URL(fileURLWithPath: path, isDirectory: false), cachedExists: true))
+                files.append(Artifact(title: "\(side.rawValue.capitalized) parametric ear model", url: URL(fileURLWithPath: path, isDirectory: false), cachedExists: true, key: "parametric-\(side.rawValue)", group: "parametric"))
             }
         }
         return files

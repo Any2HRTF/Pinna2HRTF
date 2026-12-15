@@ -2225,11 +2225,13 @@ public partial class MainWindow : Window
             return;
         }
         var selectedPath = viewerStates.TryGetValue(selectedProject.Id, out var state) ? state.SelectedArtifactPath : null;
+        var selectedKey = state?.SelectedArtifactKey;
         refreshingArtifacts = true;
         artifacts.Clear();
         foreach (var artifact in ArtifactsFor(selectedProject).Where(x => x.Exists))
             artifacts.Add(artifact);
-        artifactPicker.SelectedItem = artifacts.FirstOrDefault(x => SamePath(x.Path, selectedPath)) ?? artifacts.FirstOrDefault(x => !x.IsHeadPreview);
+        artifactPicker.SelectedItem = artifacts.FirstOrDefault(x => x.Key == selectedKey && SamePath(x.Path, selectedPath))
+            ?? artifacts.FirstOrDefault(x => SamePath(x.Path, selectedPath)) ?? artifacts.FirstOrDefault(x => !x.IsHeadPreview);
         refreshingArtifacts = false;
         if (artifactPicker.SelectedItem is Artifact selected)
             OpenArtifact(selected);
@@ -2240,16 +2242,15 @@ public partial class MainWindow : Window
 
     List<Artifact> ArtifactsFor(ProjectRecord project)
     {
-        var list = CurrentStatus(project)?.Artifacts.ToList() ?? new List<Artifact>();
+        var list = CurrentStatus(project)?.Artifacts.Select(x => x.IsHeadPreview ? x with { Path = HeadPreviewPath(project) } : x).ToList() ?? new List<Artifact>();
         if (list.Count == 0)
         {
             var scan = project.Settings.ScanPreparation;
-            if (scan.Enabled && !string.IsNullOrWhiteSpace(scan.ScanPath)) list.Add(new Artifact("Full-head scan", scan.ScanPath));
-            if (!scan.Enabled && !string.IsNullOrWhiteSpace(project.LeftEar)) list.Add(new Artifact("Input left ear", project.LeftEar, "left"));
-            if (!scan.Enabled && !string.IsNullOrWhiteSpace(project.RightEar)) list.Add(new Artifact("Input right ear", project.RightEar, "right"));
+            if (scan.Enabled && !string.IsNullOrWhiteSpace(scan.ScanPath)) list.Add(new Artifact("Head scan", scan.ScanPath, Key: "scan", Group: "scan"));
+            if (!scan.Enabled && !string.IsNullOrWhiteSpace(project.LeftEar)) list.Add(new Artifact("Left input ear", project.LeftEar, "left", Key: "input-left", Group: "input"));
+            if (!scan.Enabled && !string.IsNullOrWhiteSpace(project.RightEar)) list.Add(new Artifact("Right input ear", project.RightEar, "right", Key: "input-right", Group: "input"));
         }
-        list.Add(new Artifact("Head preview", HeadPreviewPath(project), IsHeadPreview: true));
-        return list.DistinctBy(x => Path.GetFullPath(x.Path), StringComparer.OrdinalIgnoreCase).ToList();
+        return list;
     }
 
     void SelectAlignmentArtifact(Artifact artifact)
@@ -2333,7 +2334,7 @@ public partial class MainWindow : Window
             RemoveMeshVisuals();
             currentMesh = loaded;
             UpdateAlignmentAxes();
-            var isEarSurface = placementSide != null || artifact.Title.Contains(" ear", StringComparison.OrdinalIgnoreCase);
+            var isEarSurface = placementSide != null || artifact.IsEarSurface;
             meshVisual = new MeshGeometryModel3D
             {
                 Geometry = currentMesh.Geometry, CullMode = SharpDX.Direct3D11.CullMode.None,
@@ -2625,7 +2626,8 @@ public partial class MainWindow : Window
         artifactPicker.IsEnabled = false;
         RefreshPipelineStatus();
         var artifact = artifacts.FirstOrDefault(x => SamePath(x.Path, mesh)) ??
-            new Artifact(InferenceIsAutomatic(project) ? $"Predicted {side} ear" : $"Input {side} ear", mesh, side);
+            new Artifact(project.Settings.ManualPPM.Enabled ? $"{(side == "left" ? "Left" : "Right")} parametric ear model" : $"{(side == "left" ? "Left" : "Right")} prepared ear", mesh, side,
+                Key: (project.Settings.ManualPPM.Enabled ? "parametric-" : "prepared-") + side, Group: project.Settings.ManualPPM.Enabled ? "parametric" : "prepared");
         artifactPicker.SelectedItem = artifact;
         RememberSelectedArtifact(mesh);
         if (!SamePath(currentMesh?.Path, mesh))
@@ -2848,6 +2850,7 @@ public partial class MainWindow : Window
             return;
         if (!viewerStates.TryGetValue(selectedProject.Id, out var state)) viewerStates[selectedProject.Id] = state = new ProjectViewerState();
         state.SelectedArtifactPath = path;
+        state.SelectedArtifactKey = artifactPicker.SelectedItem is Artifact { Key: not null } selected && SamePath(selected.Path, path) ? selected.Key : null;
         SaveViewerStates();
     }
 
@@ -3980,10 +3983,11 @@ public partial class MainWindow : Window
     }
 }
 
-record Artifact(string Title, string Path, string? Side = null, bool IsHeadPreview = false)
+record Artifact(string Title, string Path, string? Side = null, bool IsHeadPreview = false, string? Key = null, string? Group = null, bool Ready = true)
 {
     public bool IsPressure => System.IO.Path.GetFileName(Path).Equals("NC.inp",StringComparison.OrdinalIgnoreCase) && File.Exists(Path) && Directory.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path)!,"be.out"));
-    public bool Exists => IsHeadPreview || File.Exists(Path) || IsPressure;
+    public bool Exists => IsHeadPreview ? Ready : File.Exists(Path) || IsPressure;
+    public bool IsEarSurface => Group is "input" or "prepared" or "parametric";
     public bool IsMesh => new[] { ".stl", ".ply" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
     public bool IsImage => new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
     public bool IsText => new[] { ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".out" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
@@ -4003,7 +4007,7 @@ record Stage(string Value, string Title, string Command)
 class ProjectRegistry { public string NumericFormat { get; set; } = "invariant-1"; public List<ProjectRecord> Projects { get; set; } = []; public Guid? SelectedProjectID { get; set; } public EnvironmentConfig Environment { get; set; } = new(); public List<ProjectFolder> Folders { get; set; } = []; }
 class ProjectFolder { public Guid Id { get; set; } = Guid.NewGuid(); public string Name { get; set; } = ""; public bool IsExpanded { get; set; } = true; }
 class WindowUiState { public double ProjectsWidth { get; set; } = 280; public double LiveLogHeight { get; set; } = 170; public double SettingsWidth { get; set; } = 390; }
-class ProjectViewerState { public string? SelectedArtifactPath { get; set; } public Dictionary<string, MeshCameraState> CameraByArtifact { get; set; } = []; }
+class ProjectViewerState { public string? SelectedArtifactPath { get; set; } public string? SelectedArtifactKey { get; set; } public Dictionary<string, MeshCameraState> CameraByArtifact { get; set; } = []; }
 class MeshCameraState { public double TargetX { get; set; } public double TargetY { get; set; } public double TargetZ { get; set; } public double Yaw { get; set; } public double Pitch { get; set; } public double Distance { get; set; } }
 class SettingHelpEntry { public string Id { get; set; } = ""; public string Title { get; set; } = ""; public string Description { get; set; } = ""; public List<SettingHelpPublication> Publications { get; set; } = []; }
 class SettingHelpPublication { public string Title { get; set; } = ""; public string Url { get; set; } = ""; }

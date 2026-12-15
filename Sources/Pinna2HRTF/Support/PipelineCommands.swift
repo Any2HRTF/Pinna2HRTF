@@ -12,7 +12,7 @@ struct PipelineCommandContext {
     var canStopProject: Bool
     var canResetProject: Bool
     var artifacts: [Artifact]
-    var selectedArtifactURL: URL?
+    var selectedArtifactID: String?
     var canPreview: Bool
     var canPlaceMicrophone: (EarSide) -> Bool
     var isLogExpanded: Bool
@@ -85,11 +85,13 @@ struct PipelineCommands: Commands {
         }
         CommandGroup(after: .toolbar) {
             Menu("Preview") {
-                ForEach(commands?.artifacts ?? []) { artifact in
+                let artifacts = commands?.artifacts ?? []
+                ForEach(Array(artifacts.enumerated()), id: \.element.id) { index, artifact in
+                    if index > 0 && artifacts[index - 1].group != artifact.group { Divider() }
                     Button {
                         commands?.openArtifact(artifact)
                     } label: {
-                        Label(artifact.title, systemImage: artifact.url == commands?.selectedArtifactURL ? "checkmark" : artifact.systemImage)
+                        Label(artifact.title, systemImage: artifact.id == commands?.selectedArtifactID ? "checkmark" : artifact.systemImage)
                     }
                 }
             }

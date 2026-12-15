@@ -77,11 +77,16 @@ def is_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def artifact(title, path):
+def artifact(key, group, title, path, side=None):
     path = Path(path)
     suffix = path.suffix.lower()
     kind = "pressure" if path.name == "NC.inp" else "image" if suffix in IMAGE_SUFFIXES else "mesh" if suffix in MESH_SUFFIXES else "file"
-    return {"title": title, "path": str(path), "kind": kind, "exists": path.exists()}
+    return {"id": key, "group": group, "side": side, "title": title, "path": str(path), "kind": kind, "exists": path.exists()}
+
+
+def numbered(entries, key, group, title, side=None):
+    return [artifact(key if index == 0 else f"{key}-{index + 1}", group, title if index == 0 else f"{title} {index + 1}", path, side)
+            for index, path in enumerate(entries)]
 
 
 class ProjectStatus:
@@ -384,40 +389,37 @@ class ProjectStatus:
         return "done" if complete else "ready"
 
     def artifacts(self, include_solver_results):
-        found = []
+        found, sides = [], self.pipeline_sides
         if self.scan.enabled and self.scan.scan_path is not None:
-            found.append(artifact("Full-head scan", self.scan.scan_path))
-        if self.scan.enabled and self.scan_preparation_current:
-            for side in SIDES:
-                mesh = self.source_ear(side)
-                if mesh is not None and mesh.exists():
-                    found.append(artifact(f"{'Reviewed' if self.ear_review_current(side) else 'Prepared'} {side} ear", mesh))
-        for side in SIDES:
-            if side in self.pipeline_sides:
-                found.append(artifact(f"Input {side} ear", self.source_ear(side)))
-                if self.output:
-                    found.append(artifact(f"{side.title()} simulation mesh", self.output / "Intermediates" / side.title() / "graded_head.ply"))
-        for side in SIDES:
-            mesh = getattr(self.config.manual_ppm, f"{side}_mesh")
-            if mesh is not None and mesh.exists():
-                found.append(artifact(f"Manual {side} PPM fit", mesh))
-        for side in SIDES:
-            if side not in self.pipeline_sides or not self.output:
-                continue
-            folder = self.output / getattr(self.config.inference, f"prediction_{side}_folder")
-            meshes = sorted((path for path in listing(folder) if path.name.startswith("Prediction_") and path.suffix.lower() in MESH_SUFFIXES), key=str)
-            title = f"Predicted {side} ear"
-            found += [artifact(title, meshes[0])] if len(meshes) == 1 else [artifact(f"{title} - {path.stem}", path) for path in meshes]
-        for side in SIDES if include_solver_results and self.output else ():
+            found.append(artifact("scan", "scan", "Head scan", self.scan.scan_path))
+        if not self.scan.enabled:
+            found += [artifact(f"input-{side}", "input", f"{side.title()} input ear", getattr(self.config.paths, f"{side}_ear"), side)
+                      for side in sides if getattr(self.config.paths, f"{side}_ear") is not None]
+        if not self.scan.enabled or self.scan_preparation_current:
+            found += [artifact(f"prepared-{side}", "prepared", f"{side.title()} prepared ear", self.source_ear(side), side) for side in sides]
+        for side in sides:
+            if self.config.manual_ppm.enabled and getattr(self.config.manual_ppm, f"{side}_mesh") is not None:
+                found.append(artifact(f"parametric-{side}", "parametric", f"{side.title()} parametric ear model", getattr(self.config.manual_ppm, f"{side}_mesh"), side))
+            elif self.config.inference.use_predictions_for_preprocessing and self.output:
+                folder = self.output / getattr(self.config.inference, f"prediction_{side}_folder")
+                meshes = sorted((path for path in listing(folder) if path.name.startswith("Prediction_") and path.suffix.lower() in MESH_SUFFIXES), key=str)
+                found += numbered(meshes, f"parametric-{side}", "parametric", f"{side.title()} parametric ear model", side)
+        head_ears = [self.preprocessing_mesh(side) for side in sides]
+        found.append({"id": "head-model", "group": "head", "side": None, "title": "Head model", "path": "", "kind": "head-model",
+                      "exists": bool(head_ears) and all(mesh is not None and file_has_data(mesh) for mesh in head_ears)})
+        if self.output:
+            found += [artifact(f"simulation-{side}", "simulation", f"{side.title()} simulation mesh",
+                               self.output / "Intermediates" / side.title() / "graded_head.ply", side) for side in sides]
+        for side in sides if include_solver_results and self.output else ():
             sources = [path for path in listing(self.side_folder(side) / "NumCalc") if path.name.startswith("source_")]
-            for source in sorted(sources, key=lambda path: natural_key(path.name)):
-                if (source / "NC.inp").exists() and any((step / "pBoundary").exists() or (step / "pEvalGrid").exists() for step in listing(source / "be.out")):
-                    found.append(artifact(f"{side.title()} pressure · {source.name.replace('source_', 'Source ')}", source / "NC.inp"))
-        for plot in sorted((path for path in listing(self.output_folder or "") if path.suffix.lower() in (".jpeg", ".jpg", ".png")), key=lambda path: path.name):
-            name = plot.stem.lower()
-            found.append(artifact("Horizontal HRTF plot" if "horizontal" in name else "Median HRTF plot" if "median" in name else plot.stem, plot))
-        seen = set()
-        return [item for item in found if standardized(item["path"]) not in seen and not seen.add(standardized(item["path"]))]
+            computed = [source / "NC.inp" for source in sorted(sources, key=lambda path: natural_key(path.name))
+                        if (source / "NC.inp").exists() and any((step / "pBoundary").exists() or (step / "pEvalGrid").exists() for step in listing(source / "be.out"))]
+            found += numbered(computed, f"pressure-{side}", "pressure", f"{side.title()} sound pressure", side)
+        plots = sorted((path for path in listing(self.output_folder or "") if path.suffix.lower() in (".jpeg", ".jpg", ".png")), key=lambda path: path.name)
+        for plane in ("horizontal", "median"):
+            found += numbered([plot for plot in plots if plane in plot.stem.lower()], f"plot-{plane}", "plots", f"HRTF, {plane} plane")
+        found += [artifact(f"plot-{plot.stem}", "plots", plot.stem, plot) for plot in plots if not any(plane in plot.stem.lower() for plane in ("horizontal", "median"))]
+        return found
 
     def numcalc(self, include_solver_results):
         if not include_solver_results:

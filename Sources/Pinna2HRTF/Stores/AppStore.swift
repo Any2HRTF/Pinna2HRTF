@@ -76,8 +76,10 @@ final class AppStore: ObservableObject {
 
     var environment: EnvironmentConfig { AppPreferences.effectiveEnvironment(library.environment) }
     var artifacts: [Artifact] {
-        guard let url = viewer.headPreviewURL else { return status.artifacts }
-        return status.artifacts + [Artifact(title: "Head preview", url: url, cachedExists: true)]
+        status.artifacts.compactMap { artifact in
+            guard artifact.key == "head-model" else { return artifact }
+            return viewer.headPreviewURL.map { Artifact(title: artifact.title, url: $0, cachedExists: artifact.exists, key: artifact.key, group: artifact.group) }
+        }
     }
     var selectedProjectStatus: ProjectStatusSnapshot? { status.status(for: library.selectedProject, environment: environment) }
     var selectedValidationIssues: [(id: String, message: String)] { selectedProjectStatus?.issues ?? [] }

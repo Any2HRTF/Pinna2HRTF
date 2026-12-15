@@ -14,15 +14,17 @@ struct MeshViewerView: View {
             } else {
                 HStack {
                     let previews = store.artifacts.filter(\.exists)
-                    let previewTitle = previews.first(where: { $0.url == store.viewer.selectedMesh })?.title
+                    let selected = store.viewer.selectedArtifact(in: previews)
+                    let previewTitle = selected?.title
                         ?? store.viewer.selectedMesh?.lastPathComponent
                         ?? (previews.isEmpty ? "No Files" : "Choose File")
                     Menu {
-                        ForEach(previews) { artifact in
+                        ForEach(Array(previews.enumerated()), id: \.element.id) { index, artifact in
+                            if index > 0 && previews[index - 1].group != artifact.group { Divider() }
                             Button {
                                 store.viewer.openArtifact(artifact)
                             } label: {
-                                if artifact.url == store.viewer.selectedMesh {
+                                if artifact.id == selected?.id {
                                     Label(artifact.title, systemImage: "checkmark")
                                 } else {
                                     Text(artifact.title)

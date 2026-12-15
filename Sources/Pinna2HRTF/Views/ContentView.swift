@@ -96,7 +96,7 @@ struct ContentView: View {
             canStopProject: selectedProjectIsRunning,
             canResetProject: selectedProject != nil && !store.selectedProjectIsRunning && !store.isShowingProjectAlert,
             artifacts: store.artifacts.filter(\.exists),
-            selectedArtifactURL: store.viewer.selectedMesh,
+            selectedArtifactID: store.viewer.selectedArtifact(in: store.artifacts.filter(\.exists))?.id,
             canPreview: selectedProject != nil && !store.viewer.isPlacingMicrophone,
             canPlaceMicrophone: { side in
                 !store.selectedProjectIsRunning && !store.viewer.isPlacingMicrophone && (store.selectedProjectStatus?.pipelineSides.contains(side) ?? false)

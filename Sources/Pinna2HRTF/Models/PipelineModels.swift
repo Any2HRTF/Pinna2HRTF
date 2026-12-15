@@ -84,8 +84,10 @@ struct Artifact: Identifiable, Hashable {
     let title: String
     let url: URL
 
-    var id: String { url.path }
+    var id: String { key ?? url.path }
     var cachedExists: Bool? = nil
+    var key: String? = nil
+    var group: String? = nil
     var exists: Bool { cachedExists ?? FileManager.default.fileExists(atPath: url.path) }
     var isPressure: Bool { url.lastPathComponent == "NC.inp" }
     var isMesh: Bool { ["stl", "ply"].contains(url.pathExtension.lowercased()) }
@@ -103,6 +105,7 @@ struct ViewerCameraState: Codable, Equatable {
 
 struct ProjectViewerState: Codable, Equatable {
     var selectedArtifactPath: String?
+    var selectedArtifactKey: String?
     var cameraByArtifact: [String: ViewerCameraState] = [:]
 }
 
