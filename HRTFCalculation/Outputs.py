@@ -417,7 +417,7 @@ def execute(command):
             write_json(store.root / MANIFEST_RELATIVE, store.doc)
             return result
         stages = {entry["Stage"] for relative, entry in store.doc["Files"].items()
-                  if relative.split("/")[0].casefold() not in EDITOR_FOLDERS}
+                  if relative.split("/")[0].casefold() not in EDITOR_FOLDERS and classify(store.normalized(relative))}
         external = store.root / ".pinna2hrtf/external-sofa-outputs.json"
         if store.destination and external.is_file() and not external.is_symlink():
             owned = json.loads(external.read_text(encoding="utf-8-sig"))
