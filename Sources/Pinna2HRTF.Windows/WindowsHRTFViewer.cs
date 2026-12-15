@@ -106,7 +106,7 @@ public partial class MainWindow
         var planes = new[] { "median", "horizontal" };
         var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "1–18 kHz", "4–16 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "0–3 kHz", "3–18 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var minimum = new NumberBox { Header = "Minimum frequency (Hz)", Value = 1000, Visibility = Visibility.Collapsed };
         var maximum = new NumberBox { Header = "Maximum frequency (Hz)", Value = 18000, Visibility = Visibility.Collapsed };
         var logarithmic = new ToggleSwitch { Header = "Logarithmic frequency axis" };
@@ -264,7 +264,7 @@ public partial class MainWindow
                 ["display"] = display.SelectedIndex == 1 ? "etc" : "magnitude", ["log_frequency"] = logarithmic.IsOn,
                 ["smoothing"] = smoothingValues[Math.Max(smoothing.SelectedIndex, 0)], ["range"] = ranges[Math.Max(dynamicRange.SelectedIndex, 0)], ["normalize"] = normalize.IsOn
             };
-            (double Low, double High)? bounds = range.SelectedIndex switch { 1 => (1000, 18000), 2 => (4000, 16000), 3 => (minimum.Value, maximum.Value), _ => null };
+            (double Low, double High)? bounds = range.SelectedIndex switch { 1 => (0, 3000), 2 => (3000, 18000), 3 => (minimum.Value, maximum.Value), _ => null };
             if (bounds is { } b && double.IsFinite(b.Low) && double.IsFinite(b.High)) { request["min_frequency"] = b.Low; request["max_frequency"] = b.High; }
             return request;
         }

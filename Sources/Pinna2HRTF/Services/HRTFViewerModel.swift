@@ -37,20 +37,24 @@ enum HRTFDisplay: String, CaseIterable, Identifiable, Codable {
 }
 
 enum HRTFFrequencyRange: String, CaseIterable, Identifiable, Codable {
-    case full, audible, pinna, custom
+    case full, low, high, custom
     var id: String { rawValue }
     var title: String {
         switch self {
         case .full: "Full Range"
-        case .audible: "1–18 kHz"
-        case .pinna: "4–16 kHz"
+        case .low: "0–3 kHz"
+        case .high: "3–18 kHz"
         case .custom: "Custom"
         }
     }
+    init(from decoder: Decoder) throws {
+        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .full
+    }
+
     var bounds: (Double, Double)? {
         switch self {
-        case .audible: (1000, 18000)
-        case .pinna: (4000, 16000)
+        case .low: (0, 3000)
+        case .high: (3000, 18000)
         default: nil
         }
     }
@@ -87,7 +91,7 @@ final class HRTFViewerModel: ObservableObject {
     @Published private(set) var scale: ClosedRange<Double> = -50...0
     @Published private(set) var loading = false
     @Published private(set) var error: String?
-    @Published var exportMessage: String?
+    @Published var exportError: String?
 
     init(selection: HRTFSelection) {
         ear = selection.ear
@@ -166,9 +170,8 @@ final class HRTFViewerModel: ObservableObject {
         Task {
             do {
                 _ = try await Self.call(command, as: [String: String].self)
-                exportMessage = "Saved \(url.lastPathComponent)."
             } catch {
-                exportMessage = error.localizedDescription
+                exportError = error.localizedDescription
             }
         }
     }

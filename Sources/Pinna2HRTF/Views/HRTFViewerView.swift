@@ -48,9 +48,9 @@ struct HRTFViewerView: View {
         .task { await model.open() }
         .task(id: model.requestKey) { await model.load() }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
-        .alert("Export PNG", isPresented: Binding(get: { model.exportMessage != nil }, set: { if !$0 { model.exportMessage = nil } })) {
-            Button("OK") { model.exportMessage = nil }
-        } message: { Text(model.exportMessage ?? "") }
+        .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
+            Button("OK") { model.exportError = nil }
+        } message: { Text(model.exportError ?? "") }
     }
 
     @ViewBuilder private var planeSelectors: some View {
