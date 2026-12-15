@@ -235,7 +235,7 @@ EDITABLE_SETTINGS = {
         "title", "ear_distance", "ear_lateral_offset_mm", "min_frequency", "max_frequency",
         "frequency_step_count", "frequency_vector_type", "compute_hrirs", "source_assignment_face_count", "source_position_input_left",
         "source_position_input_right", "mesh_min_edge_length", "mesh_max_edge_length",
-        "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading", "head_radius_factor",
+        "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading", "head_radius_factor", "head_radius_mm",
         "head_width_factor", "head_height_factor", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
         "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor",
     ),
@@ -433,7 +433,7 @@ def new_project_workflow(values: dict) -> dict:
     groups = {
         "scan_preparation": ("prepare_left", "prepare_right", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm"),
         "preprocessing": ("source_assignment_face_count", "mesh_min_edge_length", "mesh_max_edge_length", "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading",
-                          "head_radius_factor", "head_width_factor", "head_height_factor", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
+                          "head_width_factor", "head_height_factor", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
                           "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor"),
         "numcalc": ("adaptive_fmm_length",),
         "postprocessing": ("normalize", "level_offset_db", "resample_hrirs", "sampling_rate", "spatial_upsampling", "spatial_subdivisions", "spatial_normalize"),
@@ -441,6 +441,7 @@ def new_project_workflow(values: dict) -> dict:
     workflow = values.get("workflow", {})
     allowed = {key for keys in groups.values() for key in keys} | {"full_head_scan", "ear_model_method", "inference_model", "acoustic_torso"}
     if isinstance(workflow, dict):
+        workflow.pop("head_radius_factor", None)
         for key in RETIRED_SETTINGS["scan_preparation"]:
             workflow.pop(key, None)
     if not isinstance(workflow, dict) or workflow.keys() - allowed:

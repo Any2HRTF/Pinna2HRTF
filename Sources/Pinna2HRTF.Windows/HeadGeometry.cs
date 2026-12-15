@@ -6,7 +6,11 @@ namespace Pinna2HRTF.Windows;
 internal sealed record GeometryValues(
     [property: JsonPropertyName("ear_distance_left")] double? Left,
     [property: JsonPropertyName("ear_distance_right")] double? Right,
-    [property: JsonPropertyName("ear_distance")] double Distance);
+    [property: JsonPropertyName("ear_distance")] double Distance,
+    [property: JsonPropertyName("head_radius_mm")] double HeadRadius,
+    [property: JsonPropertyName("head_diameter_mm")] double HeadDiameter,
+    [property: JsonPropertyName("head_depth_mm")] double HeadDepth,
+    [property: JsonPropertyName("head_height_mm")] double HeadHeight);
 
 internal static class HeadGeometry
 {
@@ -18,6 +22,10 @@ internal static class HeadGeometry
         var arguments = new List<string>();
         if (earDistance != null) arguments.Add("--ear-distance=" + Number(Parse(earDistance)));
         if (!string.IsNullOrWhiteSpace(settings.EarLateralOffsetMM)) arguments.Add("--ear-lateral-offset=" + Number(Parse(settings.EarLateralOffsetMM)));
+        if (settings.HeadRadiusMM is { } radius) arguments.Add("--head-radius=" + Number(Parse(radius)));
+        else arguments.Add("--head-radius-factor=" + Number(Parse(settings.HeadRadiusFactor)));
+        arguments.Add("--head-width-factor=" + Number(Parse(settings.HeadWidthFactor)));
+        arguments.Add("--head-height-factor=" + Number(Parse(settings.HeadHeightFactor)));
         return arguments;
     }
     public static double Parse(string value)

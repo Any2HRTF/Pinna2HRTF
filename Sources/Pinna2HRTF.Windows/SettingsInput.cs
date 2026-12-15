@@ -56,7 +56,7 @@ public partial class MainWindow
             if (!committingSettingInputs.Contains(box) && settingInputStarts.TryGetValue(box, out var start) && start.Project == selectedProject)
             {
                 if (selectedProject != null && box.Tag is string id) DraftError(box, selectedProject, id, null);
-                box.Text = selectedProject != null && box.Tag is string bindingId && textSettings.TryGetValue(bindingId, out var binding)
+                box.Text = box != headRadiusBox && selectedProject != null && box.Tag is string bindingId && textSettings.TryGetValue(bindingId, out var binding)
                     ? binding.Read(selectedProject) ?? binding.DefaultValue : start.Text;
                 RebaseSettingInput(box);
                 box.SelectAll();
@@ -124,10 +124,11 @@ public partial class MainWindow
         return reply.GetProperty("fields").EnumerateObject().ToDictionary(field => field.Name, field => field.Value.GetString() ?? "");
     }
 
-    void SetGeometryInputText(string text)
+    void SetGeometryInputText(string text, TextBox? control = null)
     {
-        if (earDistanceBox.FocusState != FocusState.Unfocused && HasSettingDraft(earDistanceBox) && !geometryEditing) return;
-        earDistanceBox.Text = text;
-        RebaseSettingInput(earDistanceBox);
+        var box = control ?? earDistanceBox;
+        if (box.FocusState != FocusState.Unfocused && HasSettingDraft(box) && !geometryEditing) return;
+        box.Text = text;
+        RebaseSettingInput(box);
     }
 }

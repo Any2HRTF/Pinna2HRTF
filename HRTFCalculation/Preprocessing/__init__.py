@@ -251,7 +251,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
     ears = {side: trimesh.load(path, force="mesh") if path is not None else None for side, path in (("left", left_path), ("right", right_path))}
     geometry = resolve_geometry(ears, settings)
     if needs_distance_warning(geometry["ear_distance"]):
-        logger(f"Warning: ear distance from head center is {geometry['ear_distance']:.3f} mm (50 mm or less). This will produce a very small head.")
+        logger(f"Warning: ear distance from head center is {geometry['ear_distance']:.3f} mm (50 mm or less). Check ear placement and head size.")
     protected = [path.resolve() for path in (left_path, right_path) if path is not None]
     if output_dir is not None:
         output_dir = Path(output_dir)
@@ -410,7 +410,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
         head(
             geometry["head_ear_distances"],
             dummy_head,
-            radius_factor=settings.head_radius_factor,
+            radius_mm=geometry["head_radius_mm"],
             width_factor=settings.head_width_factor,
             height_factor=settings.head_height_factor,
             taper_percent=settings.head_taper_percent,
@@ -519,6 +519,9 @@ def preprocess():
     parser.add_argument('--ear-cut-mode', choices=['ellipse', 'projected_footprint', 'exact'], default=defaults.ear_cut_mode)
     parser.add_argument('--ear-canal-closer-mode', choices=['legacy', 'interpolated'], default=defaults.ear_canal_closer_mode)
     parser.add_argument('--ear-distance', type=float, help='Mean ear distance from head center in mm; preserves left/right asymmetry.')
+    parser.add_argument('--head-radius', type=float, help='Head radius in mm. Omit to use 1.01 times the ear distance.')
+    parser.add_argument('--head-width-factor', type=float, default=defaults.head_width_factor)
+    parser.add_argument('--head-height-factor', type=float, default=defaults.head_height_factor)
     parser.add_argument('--ear-lateral-offset', type=float, default=defaults.ear_lateral_offset_mm, help="Shift both ears toward the person's left (+Y) by this many mm.")
     parser.add_argument('--min-frequency', type=int, default=defaults.min_frequency, help='Minimum in Hz. A positive minimum exports HRTFs only.')
     parser.add_argument('--max-frequency', type=int, default=defaults.max_frequency)
@@ -536,6 +539,9 @@ def preprocess():
         ear_cut_mode=args.ear_cut_mode,
         ear_canal_closer_mode=args.ear_canal_closer_mode,
         ear_distance=args.ear_distance,
+        head_radius_mm=args.head_radius,
+        head_width_factor=args.head_width_factor,
+        head_height_factor=args.head_height_factor,
         ear_lateral_offset_mm=args.ear_lateral_offset,
         min_frequency=args.min_frequency,
         max_frequency=args.max_frequency,

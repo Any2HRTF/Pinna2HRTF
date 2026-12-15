@@ -46,7 +46,6 @@ enum AppPreferences {
         .init(key: "mesh_gamma", config: "preprocessing.mesh_gamma"),
         .init(key: "mesh_gamma_opposite", config: "preprocessing.mesh_gamma_opposite"),
         .init(key: "skip_mesh_grading", config: "preprocessing.skip_mesh_grading"),
-        .init(key: "head_radius_factor", config: "preprocessing.head_radius_factor"),
         .init(key: "head_width_factor", config: "preprocessing.head_width_factor"),
         .init(key: "head_height_factor", config: "preprocessing.head_height_factor"),
         .init(key: "head_taper_percent", config: "preprocessing.head_taper_percent"),

@@ -7,6 +7,7 @@ import math
 import networkx as nx
 import numpy as np
 import trimesh
+from .Config import DEFAULT_HEAD_RADIUS_FACTOR
 
 
 def load_mesh(path, process=False, merge=True, validate=False):
@@ -53,6 +54,11 @@ def positive(value, name="Ear distance", allow_zero=False):
     return value
 
 
+def resolve_head_radius(ear_distance, radius_mm=None, radius_factor=None):
+    factor = DEFAULT_HEAD_RADIUS_FACTOR if radius_factor is None else radius_factor
+    return positive(ear_distance * factor if radius_mm is None else radius_mm, "Head radius")
+
+
 def resolve_geometry(ears, settings, validate=True):
     centers = {side: boundary_y(ear) for side, ear in ears.items() if ear is not None}
     if not centers:
@@ -71,13 +77,16 @@ def resolve_geometry(ears, settings, validate=True):
     if validate:
         positive(mean)
     head_distances = dict(distances)
+    radius = resolve_head_radius(mean, settings.head_radius_mm, settings.head_radius_factor)
     offset = settings.ear_lateral_offset_mm
     if offset:
         for side in distances:
             distances[side] = positive(distances[side] + (offset if side == "left" else -offset), f"{side.title()} ear distance")
             translations[side] = (0., translations[side][1] + offset, 0.)
     return {"ear_distance_left": distances.get("left"), "ear_distance_right": distances.get("right"),
-            "ear_distance": mean, "head_ear_distances": head_distances, "translations": translations}
+            "ear_distance": mean, "head_ear_distances": head_distances, "translations": translations,
+            "head_radius_mm": radius, "head_diameter_mm": 2 * radius,
+            "head_depth_mm": 2 * radius * settings.head_width_factor, "head_height_mm": 2 * radius * settings.head_height_factor}
 
 
 def head_preview(command):
@@ -100,7 +109,7 @@ def head_preview(command):
         ear.apply_translation(geometry["translations"][side])
         ear.export(folder / f"{side}.stl")
         result[side] = str(folder / f"{side}.stl")
-    head(geometry["head_ear_distances"], folder / "head.stl", radius_factor=settings.head_radius_factor, width_factor=settings.head_width_factor,
+    head(geometry["head_ear_distances"], folder / "head.stl", radius_mm=geometry["head_radius_mm"], width_factor=settings.head_width_factor,
          height_factor=settings.head_height_factor, taper_percent=settings.head_taper_percent,
          subdivisions=4, torso_mode="geometric" if settings.torso_mode == "geometric" else "off", torso_width_mm=settings.torso_width_mm,
          torso_depth_mm=settings.torso_depth_mm, torso_height_mm=settings.torso_height_mm)
@@ -113,14 +122,19 @@ def needs_distance_warning(distance):
 
 
 def main():
+    from .Config import PreprocessingConfig, load_config
+    defaults = PreprocessingConfig()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config")
     parser.add_argument("--left")
     parser.add_argument("--right")
     parser.add_argument("--ear-distance", type=float, help="Mean ear distance from the head centre in mm; preserves the left/right difference.")
     parser.add_argument("--ear-lateral-offset", type=float, default=0.0, help="Shift both ears toward the person's left (+Y) by this many mm.")
+    parser.add_argument("--head-radius", type=float, help="Head radius in mm. Omit to use 1.01 times the ear distance.")
+    parser.add_argument("--head-radius-factor", type=float, help=argparse.SUPPRESS)
+    parser.add_argument("--head-width-factor", type=float, default=defaults.head_width_factor)
+    parser.add_argument("--head-height-factor", type=float, default=defaults.head_height_factor)
     args = parser.parse_args()
-    from .Config import PreprocessingConfig, load_config
     if args.config:
         from .RunConfig import preprocessing_input_paths
         config = load_config(args.config)
@@ -128,7 +142,9 @@ def main():
         settings = config.preprocessing
     else:
         left, right = args.left, args.right
-        settings = PreprocessingConfig(ear_distance=args.ear_distance, ear_lateral_offset_mm=args.ear_lateral_offset)
+        settings = PreprocessingConfig(ear_distance=args.ear_distance, ear_lateral_offset_mm=args.ear_lateral_offset,
+                                       head_radius_mm=args.head_radius, head_radius_factor=args.head_radius_factor,
+                                       head_width_factor=args.head_width_factor, head_height_factor=args.head_height_factor)
     ears = {"left": load_mesh(left, process=True) if left else None, "right": load_mesh(right, process=True) if right else None}
     geometry = resolve_geometry(ears, settings)
     geometry.pop("head_ear_distances")

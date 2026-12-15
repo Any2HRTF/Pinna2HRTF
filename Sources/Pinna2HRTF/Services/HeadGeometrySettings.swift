@@ -4,7 +4,15 @@ struct GeometryValues: Codable, Equatable {
     var left: Double?
     var right: Double?
     var distance: Double
-    enum CodingKeys: String, CodingKey { case left = "ear_distance_left", right = "ear_distance_right", distance = "ear_distance" }
+    var headRadius: Double
+    var headDiameter: Double
+    var headDepth: Double
+    var headHeight: Double
+    enum CodingKeys: String, CodingKey {
+        case left = "ear_distance_left", right = "ear_distance_right", distance = "ear_distance"
+        case headRadius = "head_radius_mm", headDiameter = "head_diameter_mm"
+        case headDepth = "head_depth_mm", headHeight = "head_height_mm"
+    }
 }
 
 enum HeadGeometrySettings {
@@ -20,6 +28,13 @@ enum HeadGeometrySettings {
         var arguments: [String] = []
         if let earDistance { arguments.append("--ear-distance=" + String(try number(earDistance))) }
         if let offset = settings.earLateralOffsetMM { arguments.append("--ear-lateral-offset=" + String(try number(offset))) }
+        if let radius = settings.headRadiusMM {
+            arguments.append("--head-radius=" + String(try number(radius)))
+        } else if let factor = settings.headRadiusFactor {
+            arguments.append("--head-radius-factor=" + String(try number(factor)))
+        }
+        if let factor = settings.headWidthFactor { arguments.append("--head-width-factor=" + String(try number(factor))) }
+        if let factor = settings.headHeightFactor { arguments.append("--head-height-factor=" + String(try number(factor))) }
         return arguments
     }
 }

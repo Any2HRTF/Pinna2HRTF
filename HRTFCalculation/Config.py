@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 DEFAULT_HEAD_TAPER_PERCENT = 20.0
+DEFAULT_HEAD_RADIUS_FACTOR = 1.01
 DEFAULT_EVALUATION_GRID = "ARI_Grid"
 BUNDLED_EVALUATION_GRID_PATH = Path(__file__).resolve().parent / "EvaluationGrids" / DEFAULT_EVALUATION_GRID
 OUTPUT_DIR_REQUIRED = "Set paths.output_dir to a writable project folder. Only settings loaded from a YAML file default to that file's folder."
@@ -136,9 +137,10 @@ class PreprocessingConfig(BaseModel):
 
     enabled: bool = True
     write_intermediates: bool = True
-    head_radius_factor: float = 1.01
-    head_width_factor: float = 1.39
-    head_height_factor: float = 1.5
+    head_radius_mm: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    head_radius_factor: float | None = Field(default=DEFAULT_HEAD_RADIUS_FACTOR, gt=0, allow_inf_nan=False)
+    head_width_factor: float = Field(default=1.39, gt=0, allow_inf_nan=False)
+    head_height_factor: float = Field(default=1.5, gt=0, allow_inf_nan=False)
     head_taper_percent: float = Field(default=DEFAULT_HEAD_TAPER_PERCENT, allow_inf_nan=False)
     torso_mode: Literal["off", "geometric", "acoustic"] = "off"
     torso_width_mm: float = Field(default=459.0, gt=0, allow_inf_nan=False)
@@ -410,6 +412,8 @@ def save_config(config: PipelineConfig | dict[str, Any], path: str | Path) -> No
 
 def template_config() -> dict[str, Any]:
     template = PipelineConfig().yaml_dict()
+    template["preprocessing"].pop("head_radius_factor")
+    template["preprocessing"]["head_radius_mm"] = None
     template["paths"] = {
         "left_ear": "/path/to/left.stl",
         "right_ear": "/path/to/right.stl",

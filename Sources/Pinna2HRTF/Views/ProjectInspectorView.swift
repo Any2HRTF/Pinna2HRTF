@@ -24,7 +24,10 @@ struct ProjectInspectorView: View {
                 }
             }
         }
-        .onChange(of: headPreviewSettings) { if headPreviewProjectID == store.library.selectedProjectID { store.viewer.requestHeadPreview() } }
+        .onChange(of: headPreviewSettings) {
+            store.refreshGeometry()
+            if headPreviewProjectID == store.library.selectedProjectID { store.viewer.requestHeadPreview() }
+        }
         .onChange(of: store.workflowStep) { _, step in if step == .head || step == .torso { showHeadPreview() } }
         .onChange(of: store.library.selectedProjectID) { if store.workflowStep == .head || store.workflowStep == .torso { showHeadPreview() } }
         .onChange(of: store.earDistanceFocusRequest) { store.workflowStep = .head }
@@ -218,9 +221,16 @@ struct ProjectInspectorView: View {
     @ViewBuilder var headSections: some View {
         Section("Head") {
             HeadGeometryControls(store: store, offset: preprocessingField("head.ear_offset", previewsHead: true))
-            LabeledTextField("Ear-to-ear radius factor", helpID: "head.radius_factor", text: preprocessingField("head.radius_factor", previewsHead: true))
+            LabeledTextField("Head radius (mm)", helpID: "head.radius_mm", text: headRadius)
+            HeadDiameterRow(title: "Ear-to-ear diameter", value: store.geometryValues?.headDiameter)
+            Button("Reset from Meshes") { applyHeadRadius(nil) }
+                .disabled(store.selectedProjectIsRunning || store.geometryEditing)
+                .accessibilityLabel("Reset head radius from meshes")
+                .help("Restore the automatic head radius")
             LabeledTextField("Front-to-back factor", helpID: "head.width_factor", text: preprocessingField("head.width_factor", previewsHead: true))
+            HeadDiameterRow(title: "Front-to-back diameter", value: store.geometryValues?.headDepth)
             LabeledTextField("Height scaling factor", helpID: "head.height_factor", text: preprocessingField("head.height_factor", previewsHead: true))
+            HeadDiameterRow(title: "Vertical diameter", value: store.geometryValues?.headHeight)
             LabeledTextField("Head taper (%)", helpID: "head.taper_percent", text: preprocessingField("head.taper_percent", previewsHead: true))
         }
         earAttachmentSection
@@ -376,6 +386,26 @@ struct ProjectInspectorView: View {
         let field = PreprocessingSettings.settingFields.first { $0.id == id }!
         return text((\ProjectRecord.settings.preprocessing).appending(path: field.keyPath),
                     default: SettingsCatalog.text("preprocessing." + field.config), previewsHead: previewsHead)
+    }
+
+    private var headRadius: Binding<String> {
+        Binding(get: {
+            if let value = store.geometryValues?.headRadius {
+                return String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
+            }
+            return store.library.selectedProject?.settings.preprocessing.headRadiusMM ?? ""
+        }, set: { text in
+            guard let value = try? HeadGeometrySettings.number(text), value > 0,
+                  value != (try? HeadGeometrySettings.number(headRadius.wrappedValue)) else { return }
+            applyHeadRadius(String(value))
+        })
+    }
+
+    private func applyHeadRadius(_ radius: String?) {
+        store.updateSelectedProject(completion: showHeadPreview) {
+            $0.settings.preprocessing.headRadiusMM = radius
+            $0.settings.preprocessing.headRadiusFactor = nil
+        }
     }
 
     private func clampedInt(_ text: Binding<String>, rule: String, config: String) -> Binding<Int> {

@@ -121,11 +121,33 @@ struct FrequencySpacingRow: View {
            SettingsCatalog.range("mesh2hrtf.max_frequency").contains(maximumFrequency),
            SettingsCatalog.range("mesh2hrtf.frequency_steps").contains(steps) {
             let spacing = Double(maximumFrequency) / Double(steps - 1)
-            LabeledContent("Frequency spacing") {
-                Text("\(spacing.formatted(.number.precision(.fractionLength(0...6)))) Hz")
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
+            SettingMeasurementRow(title: "Frequency spacing", value: spacing, unit: "Hz", precision: 6)
+        }
+    }
+}
+
+struct HeadDiameterRow: View {
+    let title: String
+    let value: Double?
+
+    var body: some View {
+        if let value {
+            SettingMeasurementRow(title: title, value: value, unit: "mm", precision: 2)
+        }
+    }
+}
+
+private struct SettingMeasurementRow: View {
+    let title: String
+    let value: Double
+    let unit: String
+    let precision: Int
+
+    var body: some View {
+        LabeledContent(title) {
+            Text("\(value.formatted(.number.precision(.fractionLength(0...precision)))) \(unit)")
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
         }
     }
 }

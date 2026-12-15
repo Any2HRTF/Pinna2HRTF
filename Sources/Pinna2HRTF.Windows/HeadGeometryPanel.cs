@@ -14,7 +14,8 @@ public partial class MainWindow
 {
     readonly TextBox earDistanceBox = new();
     readonly TextBox earOffsetBox = new();
-    readonly TextBox headRadiusFactorBox = new();
+    readonly TextBox headRadiusBox = new();
+    TextBlock headDiameter = null!, headDepth = null!, headHeight = null!;
     readonly TextBox headWidthFactorBox = new();
     readonly TextBox headHeightFactorBox = new();
     readonly TextBox headTaperPercentBox = new();
@@ -42,7 +43,8 @@ public partial class MainWindow
         settings["torso.height"] = new(torsoHeightBox, p => p.Settings.Preprocessing.TorsoHeightMM, (p, v) => p.Settings.Preprocessing.TorsoHeightMM = v.Trim(), SettingsCatalog.Text("preprocessing.torso_height_mm"));
 
         settings["head.ear_offset"] = new(earOffsetBox, p => p.Settings.Preprocessing.EarLateralOffsetMM, (p, v) => p.Settings.Preprocessing.EarLateralOffsetMM = v.Trim(), SettingsCatalog.Text("preprocessing.ear_lateral_offset_mm"));
-        settings["head.radius_factor"] = new(headRadiusFactorBox, p => p.Settings.Preprocessing.HeadRadiusFactor, (p, v) => p.Settings.Preprocessing.HeadRadiusFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_radius_factor"));
+        settings["head.radius_mm"] = new(headRadiusBox, p => p.Settings.Preprocessing.HeadRadiusMM,
+            (p, v) => { p.Settings.Preprocessing.HeadRadiusMM = v.Trim(); p.Settings.Preprocessing.HeadRadiusFactor = SettingsCatalog.Text("preprocessing.head_radius_factor"); }, "");
         settings["head.width_factor"] = new(headWidthFactorBox, p => p.Settings.Preprocessing.HeadWidthFactor, (p, v) => p.Settings.Preprocessing.HeadWidthFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_width_factor"));
         settings["head.height_factor"] = new(headHeightFactorBox, p => p.Settings.Preprocessing.HeadHeightFactor, (p, v) => p.Settings.Preprocessing.HeadHeightFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_height_factor"));
         settings["head.taper_percent"] = new(headTaperPercentBox, p => p.Settings.Preprocessing.HeadTaperPercent, (p, v) => p.Settings.Preprocessing.HeadTaperPercent = v.Trim(), SettingsCatalog.Text("preprocessing.head_taper_percent"));
@@ -54,7 +56,7 @@ public partial class MainWindow
         var path = HeadPreviewPath(project);
         if (!focus && !SamePath(selectedArtifactPath, path)) return;
         var sources = new[] { "left", "right" }.Select(side => PreprocessingMesh(project, side) ?? (side == "left" ? project.LeftEar : project.RightEar));
-        var key = project.Id + "|" + string.Join("|", sources.Select(source => source + ":" + (File.Exists(source) ? MeshIdentity(source) : "missing"))) + "|" +
+        var key = project.Id + "|" + project.Settings.Preprocessing.HeadRadiusFactor + "|" + string.Join("|", sources.Select(source => source + ":" + (File.Exists(source) ? MeshIdentity(source) : "missing"))) + "|" +
             JsonSerializer.Serialize(ProjectDocument.FormValues(project).Where(pair => (pair.Key.StartsWith("head.", StringComparison.Ordinal) || pair.Key.StartsWith("torso.", StringComparison.Ordinal)) || pair.Key == "mesh2hrtf.ear_distance").OrderBy(pair => pair.Key));
         if (focus)
         {
@@ -193,9 +195,27 @@ public partial class MainWindow
         footer.Children.Add(reset);
         panel.Children.Add(footer);
         var shape = new List<FrameworkElement>();
-        shape.Add(AddSettingPanel("Ear-to-ear radius factor", "head.radius_factor", headRadiusFactorBox));
+        headDiameter = WorkflowText("");
+        headDepth = WorkflowText("");
+        headHeight = WorkflowText("");
+        shape.Add(AddSettingPanel("Head radius (mm)", "head.radius_mm", headRadiusBox));
+        shape.Add(headDiameter);
+        var resetRadius = new Button { Content = "Reset from meshes", HorizontalAlignment = HorizontalAlignment.Right };
+        resetRadius.Click += async (_, _) =>
+        {
+            if (selectedProject is not { } project) return;
+            if (project.Settings.Preprocessing.HeadRadiusMM == null &&
+                HeadGeometry.Parse(project.Settings.Preprocessing.HeadRadiusFactor) == SettingsCatalog.Decimal("preprocessing.head_radius_factor")) return;
+            if (await ChangeProjectSettingAsync(project, "head.radius_mm", "", target => {
+                target.Settings.Preprocessing.HeadRadiusMM = null;
+                target.Settings.Preprocessing.HeadRadiusFactor = SettingsCatalog.Text("preprocessing.head_radius_factor");
+            })) RequestHeadPreview(true);
+        };
+        shape.Add(resetRadius);
         shape.Add(AddSettingPanel("Front-to-back factor", "head.width_factor", headWidthFactorBox));
+        shape.Add(headDepth);
         shape.Add(AddSettingPanel("Height scaling factor", "head.height_factor", headHeightFactorBox));
+        shape.Add(headHeight);
         shape.Add(AddSettingPanel("Head taper (%)", "head.taper_percent", headTaperPercentBox));
         AddExpander(panel, "Head shape", shape);
         headShapeExpander = (Expander)panel.Children[^1];
@@ -234,7 +254,8 @@ public partial class MainWindow
         try
         {
             var project = selectedProject;
-            if (project == null || geometryEditing) return;
+            if (project == null) { ShowHeadDimensions(null); return; }
+            if (geometryEditing) return;
             var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
             var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
             var settings = HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance);
@@ -245,6 +266,7 @@ public partial class MainWindow
                 displayedGeometry = null;
                 loading = true;
                 SetGeometryInputText("");
+                ShowHeadDimensions(null);
                 loading = false;
                 geometryDescription.Text = "Load an ear mesh to calculate its distance from the head center.";
                 return;
@@ -252,6 +274,7 @@ public partial class MainWindow
             if (!geometryCache.TryGetValue(key, out var resolved))
             {
                 displayedGeometry = null;
+                ShowHeadDimensions(null);
                 geometryDescription.Text = "Calculating geometry…";
                 if (!geometryRequests.TryGetValue(key, out var request)) geometryRequests[key] = request = InspectGeometry(left, right, settings);
                 try { resolved = await request; geometryCache[key] = resolved; }
@@ -266,6 +289,7 @@ public partial class MainWindow
             displayedGeometry = resolved;
             loading = true;
             SetGeometryInputText(GeometryDisplay(displayedGeometry.Distance));
+            ShowHeadDimensions(resolved);
             loading = false;
             geometryDescription.Text = $"Left: {(displayedGeometry.Left is double l ? GeometryDisplay(l) : "—")} mm; Right: {(displayedGeometry.Right is double r ? GeometryDisplay(r) : "—")} mm.";
         }
@@ -273,9 +297,19 @@ public partial class MainWindow
         {
             loading = false;
             displayedGeometry = null;
+            ShowHeadDimensions(null);
             if (selectedProject?.Settings.Preprocessing.EarDistance is string saved) SetGeometryInputText(saved);
             geometryDescription.Text = error.Message;
         }
+    }
+
+    void ShowHeadDimensions(GeometryValues? values)
+    {
+        SetGeometryInputText(values == null ? selectedProject?.Settings.Preprocessing.HeadRadiusMM ?? "" : GeometryDisplay(values.HeadRadius), headRadiusBox);
+        headDiameter.Text = values == null ? "" : $"Ear-to-ear diameter: {GeometryDisplay(values.HeadDiameter)} mm";
+        headDepth.Text = values == null ? "" : $"Front-to-back diameter: {GeometryDisplay(values.HeadDepth)} mm";
+        headHeight.Text = values == null ? "" : $"Vertical diameter: {GeometryDisplay(values.HeadHeight)} mm";
+        headDiameter.Visibility = headDepth.Visibility = headHeight.Visibility = values == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     async Task<GeometryValues> InspectGeometry(string? left, string? right, IEnumerable<string> settings)
@@ -359,7 +393,7 @@ public partial class MainWindow
         if (!HeadGeometry.NeedsWarning(values.Distance)) return true;
         var dialog = new ContentDialog {
             Title = "Ear meshes are close to the head center",
-            Content = $"The ear distance from the head center is {GeometryDisplay(values.Distance)} mm. This will produce a very small head. You can proceed anyway or cancel to adjust the distance.",
+            Content = $"The ear distance from the head center is {GeometryDisplay(values.Distance)} mm. Check the ear placement and head size before proceeding.",
             PrimaryButtonText = "Proceed anyway", CloseButtonText = "Cancel and adjust",
             DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot
         };

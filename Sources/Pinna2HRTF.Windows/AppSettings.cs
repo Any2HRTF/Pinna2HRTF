@@ -74,7 +74,6 @@ internal sealed class WorkflowPreferences
     public bool SpatialUpsampling { get; set; } = SettingsCatalog.Flag("postprocessing.spatial_upsampling");
     public int SpatialSubdivisions { get; set; } = SettingsCatalog.Whole("postprocessing.spatial_subdivisions");
     public bool SpatialNormalize { get; set; } = SettingsCatalog.Flag("postprocessing.spatial_normalize");
-    public double HeadRadiusFactor { get; set; } = SettingsCatalog.Decimal("preprocessing.head_radius_factor");
     public double HeadWidthFactor { get; set; } = SettingsCatalog.Decimal("preprocessing.head_width_factor");
     public double HeadHeightFactor { get; set; } = SettingsCatalog.Decimal("preprocessing.head_height_factor");
     public AcousticTorsoPreferences AcousticTorso { get; set; } = new();
@@ -367,7 +366,6 @@ public partial class MainWindow
                     i => defaults.EarCanalCloserMode = CanalClosureChoices[i].Value, "ear.canal_closure");
                 var headDefaults = SettingsSection(panel, "Head model");
                 SettingsAdvanced(headDefaults, "Head shape", controls => {
-                    NumberRow(controls, "Ear-to-ear radius factor", "head.radius_factor", () => defaults.HeadRadiusFactor, v => defaults.HeadRadiusFactor = v);
                     NumberRow(controls, "Front-to-back factor", "head.width_factor", () => defaults.HeadWidthFactor, v => defaults.HeadWidthFactor = v);
                     NumberRow(controls, "Height scaling factor", "head.height_factor", () => defaults.HeadHeightFactor, v => defaults.HeadHeightFactor = v);
                     NumberRow(controls, "Head taper (%)", "head.taper_percent", () => defaults.HeadTaperPercent, v => defaults.HeadTaperPercent = v);

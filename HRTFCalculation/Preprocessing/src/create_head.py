@@ -1,17 +1,18 @@
 import numpy as np
 import trimesh
 from HRTFCalculation.Config import DEFAULT_HEAD_TAPER_PERCENT
+from HRTFCalculation.Geometry import resolve_head_radius
 from HRTFCalculation.LiveEvents import emit_live_event
 
 
-def head(ear_distances, export_path, radius_factor=1.01, width_factor=1.39, height_factor=1.5, taper_percent=DEFAULT_HEAD_TAPER_PERCENT, subdivisions=7, torso_mode="off", torso_width_mm=459.0, torso_depth_mm=238.68, torso_height_mm=134.2):
+def head(ear_distances, export_path, radius_factor=None, width_factor=1.39, height_factor=1.5, taper_percent=DEFAULT_HEAD_TAPER_PERCENT, subdivisions=7, torso_mode="off", torso_width_mm=459.0, torso_depth_mm=238.68, torso_height_mm=134.2, *, radius_mm=None):
     radii = {side: abs(distance) for side, distance in ear_distances.items()}
     if not radii:
         raise ValueError("At least one ear mesh is required")
     if len(radii) == 2 and np.abs(radii["left"] - radii["right"]) > 4:
         emit_live_event("Left and right ear sizes differ substantially", level="warning")
         print("Warning: left and right ear radius are quite asymmetrical.")
-    radius = np.mean(list(radii.values())) * radius_factor
+    radius = resolve_head_radius(float(np.mean(list(radii.values()))), radius_mm, radius_factor)
     print(f"radius: {radius:.2f}")
     print(f"head factors x/y/z: {width_factor:.3f}/1.000/{height_factor:.3f}")
     dummy_head = trimesh.creation.icosphere(subdivisions, radius)

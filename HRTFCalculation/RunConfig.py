@@ -175,9 +175,16 @@ PREPROCESSING_INPUT_RECEIPT = ".pinna2hrtf-preprocessing-inputs-v1.json"
 
 
 def preprocessing_input_signature(config: PipelineConfig) -> dict:
+    from .Config import DEFAULT_HEAD_RADIUS_FACTOR
     from .MicrophonePlacement import is_stale, placement_key, read_placements
 
     settings = config.preprocessing.model_dump(mode="json")
+    if settings["head_radius_mm"] is None:
+        settings.pop("head_radius_mm")
+        if settings["head_radius_factor"] is None:
+            settings["head_radius_factor"] = DEFAULT_HEAD_RADIUS_FACTOR
+    else:
+        settings.pop("head_radius_factor")
     for key in ("enabled", "title", "pictures", "write_intermediates"):
         settings.pop(key, None)
     if not settings.get("ear_lateral_offset_mm"):

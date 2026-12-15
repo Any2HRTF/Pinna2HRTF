@@ -203,6 +203,8 @@ struct ProjectSettingField {
         .init("preprocessing.frequency_step_count", .number(\.settings.preprocessing.frequencyStepCount)),
         .init("preprocessing.source_assignment_face_count", .optionalNumber(\.settings.preprocessing.sourceAssignmentFaceCount)),
         .init("preprocessing.ear_distance", .optionalNumber(\.settings.preprocessing.earDistance)),
+        .init("preprocessing.head_radius_mm", .optionalNumber(\.settings.preprocessing.headRadiusMM)),
+        .init("preprocessing.head_radius_factor", .optionalNumber(\.settings.preprocessing.headRadiusFactor)),
         .init("preprocessing.mesh_min_edge_length", .number(\.settings.preprocessing.meshMinEdgeLength)),
         .init("preprocessing.mesh_max_edge_length", .number(\.settings.preprocessing.meshMaxEdgeLength)),
         .init("preprocessing.mesh_max_error", .number(\.settings.preprocessing.meshMaxError)),

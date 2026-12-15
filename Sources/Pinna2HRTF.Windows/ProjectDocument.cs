@@ -82,6 +82,7 @@ internal static class ProjectDocument
         new("preprocessing.mesh_gamma_opposite", Kind.Number, p => p.Settings.Preprocessing.MeshGammaOpposite, (p, v) => p.Settings.Preprocessing.MeshGammaOpposite = v!),
         new("preprocessing.skip_mesh_grading", Kind.Flag, p => Flag(p.Settings.Preprocessing.SkipMeshGrading), (p, v) => p.Settings.Preprocessing.SkipMeshGrading = IsTrue(v)),
         new("preprocessing.head_radius_factor", Kind.Number, p => p.Settings.Preprocessing.HeadRadiusFactor, (p, v) => p.Settings.Preprocessing.HeadRadiusFactor = v!),
+        new("preprocessing.head_radius_mm", Kind.Number, p => p.Settings.Preprocessing.HeadRadiusMM, (p, v) => p.Settings.Preprocessing.HeadRadiusMM = string.IsNullOrWhiteSpace(v) ? null : v),
         new("preprocessing.head_width_factor", Kind.Number, p => p.Settings.Preprocessing.HeadWidthFactor, (p, v) => p.Settings.Preprocessing.HeadWidthFactor = v!),
         new("preprocessing.head_height_factor", Kind.Number, p => p.Settings.Preprocessing.HeadHeightFactor, (p, v) => p.Settings.Preprocessing.HeadHeightFactor = v!),
         new("preprocessing.head_taper_percent", Kind.Number, p => p.Settings.Preprocessing.HeadTaperPercent, (p, v) => p.Settings.Preprocessing.HeadTaperPercent = v!),

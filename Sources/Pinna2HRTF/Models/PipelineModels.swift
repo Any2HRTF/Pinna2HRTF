@@ -226,6 +226,7 @@ struct PreprocessingSettings: Codable, Equatable {
         set { if side == .left { sourcePositionInputLeft = newValue } else { sourcePositionInputRight = newValue } }
     }
     var headRadiusFactor: String?
+    var headRadiusMM: String?
     var headWidthFactor: String?
     var headHeightFactor: String?
     var headTaperPercent: String?
@@ -254,6 +255,7 @@ struct PreprocessingSettings: Codable, Equatable {
 
     static let geometryFields: [(keyPath: WritableKeyPath<PreprocessingSettings, String?>, config: String, id: String)] = [
         (\.headRadiusFactor, "head_radius_factor", "head.radius_factor"),
+        (\.headRadiusMM, "head_radius_mm", "head.radius_mm"),
         (\.headWidthFactor, "head_width_factor", "head.width_factor"),
         (\.headHeightFactor, "head_height_factor", "head.height_factor"),
         (\.headTaperPercent, "head_taper_percent", "head.taper_percent"),
