@@ -1436,11 +1436,15 @@ public partial class MainWindow : Window
     async Task HandleSettingChangeAsync(string id)
     {
         if (loading || selectedProject is not { } project) return;
-        if (id == "mesh2hrtf.ear_distance") { await EditGeometryAsync("ear", earDistanceBox.Text); return; }
+        if (id == "mesh2hrtf.ear_distance") { await EditGeometryAsync(string.IsNullOrWhiteSpace(earDistanceBox.Text) ? "reset" : "ear", earDistanceBox.Text); return; }
         var desired = CurrentSettingValue(id);
-        if (id == "head.radius_mm" && project.Settings.Preprocessing.HeadRadiusMM == null &&
+        if (id == "head.radius_mm" && !string.IsNullOrWhiteSpace(desired) && project.Settings.Preprocessing.HeadRadiusMM == null &&
             displayedGeometry is { } geometry && HeadGeometry.Parse(desired) == HeadGeometry.Parse(GeometryDisplay(geometry.HeadRadius))) return;
-        if (SameSettingValue(id, desired, StoredSettingValue(project, id))) return;
+        if (SameSettingValue(id, desired, StoredSettingValue(project, id)))
+        {
+            if (id == "head.radius_mm") RefreshGeometry();
+            return;
+        }
         await ChangeProjectSettingAsync(project, id, desired, target => ApplySettingToProject(target, id, desired));
         if (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal)) RequestHeadPreview(true);
     }

@@ -63,7 +63,7 @@
   {
     "id": "mesh2hrtf.ear_distance",
     "title": "Ear distance from head center",
-    "description": "Distance of the ears from the head center, in mm. Both ears move by the same amount and the head size follows. Typical values are around 75 mm.",
+    "description": "Average distance of the ears from the head center, in mm. Both ears move by the same amount and the head size follows. Typical values are around 75 mm.",
     "publications": []
   },
   {
@@ -81,13 +81,13 @@
   {
     "id": "head.width_factor",
     "title": "Front-to-back factor",
-    "description": "Scales the head radius in the front-to-back direction. The resulting diameter is twice the head radius multiplied by this factor. Default: 1.39.",
+    "description": "Scales the head radius in the front-to-back direction. Default: 1.39.",
     "publications": []
   },
   {
     "id": "head.height_factor",
     "title": "Height scaling factor",
-    "description": "Scales the head radius in the vertical direction. The resulting height is twice the head radius multiplied by this factor. Default: 1.5.",
+    "description": "Scales the head radius in the vertical direction. Default: 1.5.",
     "publications": []
   },
   {

@@ -86,7 +86,10 @@ public partial class MainWindow
             {
                 try
                 {
-                    var canonical = NumericInput.Canonical(box.Text, SettingsCatalog.IsInteger(id));
+                    var draft = box.Text;
+                    if (string.IsNullOrWhiteSpace(draft) && textSettings.TryGetValue(id, out var defaults)) draft = defaults.DefaultValue;
+                    var automatic = string.IsNullOrWhiteSpace(draft) && id is "head.radius_mm" or "mesh2hrtf.ear_distance";
+                    var canonical = automatic ? "" : NumericInput.Canonical(draft, SettingsCatalog.IsInteger(id));
                     if (textSettings.TryGetValue(id, out var binding))
                     {
                         var candidate = System.Text.Json.JsonSerializer.Deserialize<ProjectRecord>(System.Text.Json.JsonSerializer.Serialize(originalProject))!;

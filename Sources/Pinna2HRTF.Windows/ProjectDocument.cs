@@ -200,7 +200,7 @@ internal static class ProjectDocument
             var position = side == "left" ? pre.SourcePositionInputLeft : pre.SourcePositionInputRight;
             Set("preprocessing", "source_position_input_" + side, position == null ? null : new[] { position.X, position.Y, position.Z });
         }
-        Set("preprocessing", "title", p.Name); Set("preprocessing", "ear_distance", pre.EarDistance == null ? null : Number(pre.EarDistance));
+        Set("preprocessing", "title", p.Name); Set("preprocessing", "ear_distance", string.IsNullOrWhiteSpace(pre.EarDistance) ? null : Number(pre.EarDistance));
         var acoustic = Acoustic(p);
         foreach (var key in AcousticTorsoSettings.Keys)
         {

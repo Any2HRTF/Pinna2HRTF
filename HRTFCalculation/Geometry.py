@@ -128,14 +128,14 @@ def main():
     parser.add_argument("--config")
     parser.add_argument("--left")
     parser.add_argument("--right")
-    parser.add_argument("--ear-distance", type=float, help="Mean ear distance from the head centre in mm; preserves the left/right difference.")
+    parser.add_argument("--ear-distance", type=float, help="Average ear distance from the head centre in mm; preserves the left/right difference.")
     parser.add_argument("--ear-lateral-offset", type=float, default=0.0, help="Shift both ears toward the person's left (+Y) by this many mm.")
     parser.add_argument("--head-radius", type=float, help="Head radius in mm. Omit to use 1.01 times the ear distance.")
     parser.add_argument("--head-radius-factor", type=float, help=argparse.SUPPRESS)
     parser.add_argument("--head-width-factor", type=float, default=defaults.head_width_factor,
-                        help="Scales the head radius in the front-to-back direction. Diameter = 2 * head radius * factor (default: 1.39).")
+                        help="Scales the head radius in the front-to-back direction. Default: 1.39.")
     parser.add_argument("--head-height-factor", type=float, default=defaults.head_height_factor,
-                        help="Scales the head radius in the vertical direction. Height = 2 * head radius * factor (default: 1.5).")
+                        help="Scales the head radius in the vertical direction. Default: 1.5.")
     args = parser.parse_args()
     if args.config:
         from .RunConfig import preprocessing_input_paths

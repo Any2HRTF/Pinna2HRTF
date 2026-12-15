@@ -20,9 +20,9 @@ internal static class HeadGeometry
     public static List<string> Arguments(PreprocessingSettings settings, string? earDistance)
     {
         var arguments = new List<string>();
-        if (earDistance != null) arguments.Add("--ear-distance=" + Number(Parse(earDistance)));
+        if (!string.IsNullOrWhiteSpace(earDistance)) arguments.Add("--ear-distance=" + Number(Parse(earDistance)));
         if (!string.IsNullOrWhiteSpace(settings.EarLateralOffsetMM)) arguments.Add("--ear-lateral-offset=" + Number(Parse(settings.EarLateralOffsetMM)));
-        if (settings.HeadRadiusMM is { } radius) arguments.Add("--head-radius=" + Number(Parse(radius)));
+        if (!string.IsNullOrWhiteSpace(settings.HeadRadiusMM)) arguments.Add("--head-radius=" + Number(Parse(settings.HeadRadiusMM)));
         else arguments.Add("--head-radius-factor=" + Number(Parse(settings.HeadRadiusFactor)));
         arguments.Add("--head-width-factor=" + Number(Parse(settings.HeadWidthFactor)));
         arguments.Add("--head-height-factor=" + Number(Parse(settings.HeadHeightFactor)));

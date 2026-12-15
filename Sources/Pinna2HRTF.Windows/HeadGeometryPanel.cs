@@ -44,7 +44,7 @@ public partial class MainWindow
 
         settings["head.ear_offset"] = new(earOffsetBox, p => p.Settings.Preprocessing.EarLateralOffsetMM, (p, v) => p.Settings.Preprocessing.EarLateralOffsetMM = v.Trim(), SettingsCatalog.Text("preprocessing.ear_lateral_offset_mm"));
         settings["head.radius_mm"] = new(headRadiusBox, p => p.Settings.Preprocessing.HeadRadiusMM,
-            (p, v) => { p.Settings.Preprocessing.HeadRadiusMM = v.Trim(); p.Settings.Preprocessing.HeadRadiusFactor = SettingsCatalog.Text("preprocessing.head_radius_factor"); }, "");
+            (p, v) => { p.Settings.Preprocessing.HeadRadiusMM = string.IsNullOrWhiteSpace(v) ? null : v.Trim(); p.Settings.Preprocessing.HeadRadiusFactor = SettingsCatalog.Text("preprocessing.head_radius_factor"); }, "");
         settings["head.width_factor"] = new(headWidthFactorBox, p => p.Settings.Preprocessing.HeadWidthFactor, (p, v) => p.Settings.Preprocessing.HeadWidthFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_width_factor"));
         settings["head.height_factor"] = new(headHeightFactorBox, p => p.Settings.Preprocessing.HeadHeightFactor, (p, v) => p.Settings.Preprocessing.HeadHeightFactor = v.Trim(), SettingsCatalog.Text("preprocessing.head_height_factor"));
         settings["head.taper_percent"] = new(headTaperPercentBox, p => p.Settings.Preprocessing.HeadTaperPercent, (p, v) => p.Settings.Preprocessing.HeadTaperPercent = v.Trim(), SettingsCatalog.Text("preprocessing.head_taper_percent"));
@@ -337,9 +337,8 @@ public partial class MainWindow
             geometryEditing = true;
             if (field != "reset")
             {
-                if (before == null) throw new InvalidDataException("Wait for geometry measurements before editing.");
                 var number = HeadGeometry.Parse(text);
-                if (number == before.Distance) return;
+                if (number == before?.Distance) return;
                 desired = HeadGeometry.Number(number);
                 var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
                 var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
