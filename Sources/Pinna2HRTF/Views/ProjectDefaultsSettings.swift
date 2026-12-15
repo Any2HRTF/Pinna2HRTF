@@ -249,7 +249,7 @@ struct ToggleDisclosureGroup<Content: View>: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) { content.disabled(!isOn) } label: {
+        DisclosureGroup(isExpanded: $expanded) { content.environment(\.settingInputsEnabled, isOn) } label: {
             SettingToggle(title: title, helpID: helpID, isOn: $isOn)
         }
         .onChange(of: isOn) { expanded = $1 }

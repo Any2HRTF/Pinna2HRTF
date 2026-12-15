@@ -86,10 +86,12 @@ struct SettingHelpPopover: View {
 struct SettingLabel: View {
     let title: String
     let helpID: String
+    @Environment(\.settingInputsEnabled) private var inputsEnabled
 
     var body: some View {
         HStack(spacing: 4) {
             Text(title)
+                .foregroundStyle(inputsEnabled ? .primary : .tertiary)
             SettingHelpButton(helpID: helpID)
         }
     }
@@ -99,6 +101,7 @@ struct SettingToggle: View {
     let title: String
     let helpID: String
     @Binding var isOn: Bool
+    @Environment(\.settingInputsEnabled) private var inputsEnabled
 
     var body: some View {
         LabeledContent {
@@ -106,6 +109,7 @@ struct SettingToggle: View {
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .disabled(!inputsEnabled)
         } label: {
             SettingLabel(title: title, helpID: helpID)
         }
@@ -187,6 +191,7 @@ struct FieldCheck {
 extension EnvironmentValues {
     @Entry var fieldMessages: [String: String] = [:]
     @Entry var fieldCheck = FieldCheck()
+    @Entry var settingInputsEnabled = true
 }
 
 extension View {
@@ -223,6 +228,7 @@ struct LabeledTextField: View {
     var note: String?
     @Environment(\.fieldMessages) private var fieldMessages
     @Environment(\.fieldCheck) private var fieldCheck
+    @Environment(\.settingInputsEnabled) private var inputsEnabled
     @State private var draft: String?
     @State private var draftMessage: String?
     @FocusState private var focused: Bool
@@ -277,7 +283,7 @@ struct LabeledTextField: View {
                         .multilineTextAlignment(isNumber ? .trailing : .leading)
                         .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
                         .padding(.vertical, 3)
-                        .disabled(!fieldEnabled)
+                        .disabled(!fieldEnabled || !inputsEnabled)
                         .focused($focused)
                         .onSubmit(commit)
                         .onKeyPress(.escape) {
@@ -307,6 +313,7 @@ struct NumberStepperField: View {
     var step = 1
     @Environment(\.fieldMessages) private var fieldMessages
     @Environment(\.fieldCheck) private var fieldCheck
+    @Environment(\.settingInputsEnabled) private var inputsEnabled
     @State private var draft: String?
     @State private var draftMessage: String?
     @State private var pendingStep: Task<Void, Never>?
@@ -366,6 +373,7 @@ struct NumberStepperField: View {
                 Stepper(title, value: steppedValue, in: range, step: step)
                     .labelsHidden()
             }
+            .disabled(!inputsEnabled)
             .onKeyPress(.escape) {
                 guard draft != nil else { return .ignored }
                 revert()
