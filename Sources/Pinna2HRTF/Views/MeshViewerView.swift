@@ -59,7 +59,9 @@ struct MeshViewerView: View {
         ZStack {
             Rectangle()
                 .fill(Color(nsColor: .viewportBackground(darkMode: colorScheme == .dark)))
-            if let source = store.viewer.selectedPressure {
+            if let selection = store.viewer.selectedHRTF {
+                HRTFViewerView(selection: selection).id("\(selection.source.path)|\(selection.ear)")
+            } else if let source = store.viewer.selectedPressure {
                 PressureFieldView(source: source).id(source)
             } else if let image = store.viewer.selectedImage {
                 Image(nsImage: image)
@@ -89,7 +91,7 @@ struct MeshViewerView: View {
         .frame(maxHeight: .infinity)
         .overlay(alignment: .bottom) {
             VStack(alignment: .trailing, spacing: 0) {
-                if store.viewer.selectedMesh != nil && store.viewer.selectedImage == nil && store.viewer.selectedPressure == nil {
+                if store.viewer.selectedMesh != nil && store.viewer.selectedImage == nil && store.viewer.selectedPressure == nil && store.viewer.selectedHRTF == nil {
                     ViewerOverlayControls(resetView: store.viewer.resetSelectedMeshView)
                 }
                 microphonePlacementPanel

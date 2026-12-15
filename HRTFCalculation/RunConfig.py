@@ -637,14 +637,6 @@ def collect_sofa_files(projects: list[Path], output_dir: Path) -> None:
             shutil.copy2(source, output_dir / name)
 
 
-def inspect_sofa_files(output_dir: Path) -> None:
-    from .Postprocessing.sofa_plots import plot_planes
-    for stale in output_dir.glob("HRIR_*_3D_*_plane.jpeg"):
-        stale.unlink()
-    for sofa in sorted(output_dir.glob("HRTF_*.sofa")):
-        plot_planes(sofa, output_dir)
-
-
 SOLVER_HRTF_ARCHIVE = Path("Intermediates/Output2HRTF")
 SOLVER_HRTF_STAGING = ".solver-hrtfs"
 
@@ -912,12 +904,8 @@ def _export_postprocessing(config, output_dir, logger, simulation_grid):
         from .Postprocessing.spatial_upsampling import upsample_hrtf_files
         emit_live_event("Spatially upsampling HRTFs with LocaDyn")
         upsample_hrtf_files(output_dir, config.postprocessing, logger)
-    try:
-        emit_live_event("Creating SOFA inspection plots")
-        inspect_sofa_files(output_dir)
-        logger(f"Wrote SOFA visualizations into {output_dir}")
-    except Exception as error:
-        logger(f"Could not write SOFA visualizations: {error}")
+    from .HRTFViewer import remove_plot_images
+    remove_plot_images(output_dir)
 
 
 def numcalc_cli() -> None:
@@ -997,7 +985,6 @@ def sofa_cli() -> None:
                 speed_of_sound = simulation_parameter(results, "speedOfSound")
                 for hrtf in sorted(export.glob("HRTF_*.sofa")):
                     write_hrir_from_hrtf(hrtf, speed_of_sound)
-            inspect_sofa_files(export)
             _publish_export(export, output_dir, overwrite=False)
 
 

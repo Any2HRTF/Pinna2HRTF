@@ -90,9 +90,10 @@ struct Artifact: Identifiable, Hashable {
     var group: String? = nil
     var exists: Bool { cachedExists ?? FileManager.default.fileExists(atPath: url.path) }
     var isPressure: Bool { url.lastPathComponent == "NC.inp" }
+    var isHRTF: Bool { url.pathExtension.lowercased() == "sofa" }
     var isMesh: Bool { ["stl", "ply"].contains(url.pathExtension.lowercased()) }
     var isImage: Bool { ["jpeg", "jpg", "pdf", "png"].contains(url.pathExtension.lowercased()) }
-    var systemImage: String { isPressure ? "waveform.path" : isImage ? "photo" : "cube" }
+    var systemImage: String { isPressure ? "waveform.path" : isHRTF ? "chart.xyaxis.line" : isImage ? "photo" : "cube" }
 }
 
 struct ViewerCameraState: Codable, Equatable {

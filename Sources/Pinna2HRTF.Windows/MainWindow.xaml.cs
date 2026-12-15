@@ -859,6 +859,7 @@ public partial class MainWindow : Window
         alignmentPanel.Children.Add(alignmentBody);
         scanAlignmentBorder.Child = alignmentPanel;
         viewerGrid.Children.Add(scanAlignmentBorder);
+        InstallHRTFViewer(viewerGrid);
         previewGrid.Children.Add(meshViewerBackground);
         Grid.SetRow(viewerGrid, 2);
         previewGrid.Children.Add(viewerGrid);
@@ -2286,6 +2287,7 @@ public partial class MainWindow : Window
     {
         if (IsRetainedAlignmentMesh(artifact)) return;
         if (artifact.IsHeadPreview) { RequestHeadPreview(true); return; }
+        if (artifact.IsHRTF) { OpenHRTFArtifact(artifact); return; }
         if (artifact.IsPressure && pressureLifetime != null && SamePath(selectedArtifactPath, artifact.Path)) return;
         ShowPreviewLoading(null);
         if (currentMesh != null && selectedArtifactPath != null &&
@@ -2436,6 +2438,7 @@ public partial class MainWindow : Window
     {
         retainedAlignmentMesh = null;
         ClosePressurePreview();
+        CloseHRTFViewer();
         ShowPreviewLoading(null);
         meshLoadCancellation?.Cancel();
         meshLoadGeneration++;
@@ -4004,6 +4007,7 @@ record Artifact(string Title, string Path, string? Side = null, bool IsHeadPrevi
     public bool Exists => IsHeadPreview ? Ready : File.Exists(Path) || IsPressure;
     public bool IsEarSurface => Group is "input" or "prepared" or "parametric";
     public bool IsMesh => new[] { ".stl", ".ply" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
+    public bool IsHRTF => System.IO.Path.GetExtension(Path).Equals(".sofa", StringComparison.OrdinalIgnoreCase);
     public bool IsImage => new[] { ".jpg", ".jpeg", ".png", ".bmp", ".gif" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
     public bool IsText => new[] { ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".out" }.Contains(System.IO.Path.GetExtension(Path), StringComparer.OrdinalIgnoreCase);
 }

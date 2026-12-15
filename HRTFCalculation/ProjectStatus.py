@@ -80,7 +80,7 @@ def is_number(value):
 def artifact(key, group, title, path, side=None):
     path = Path(path)
     suffix = path.suffix.lower()
-    kind = "pressure" if path.name == "NC.inp" else "image" if suffix in IMAGE_SUFFIXES else "mesh" if suffix in MESH_SUFFIXES else "file"
+    kind = "pressure" if path.name == "NC.inp" else "hrtf" if suffix == ".sofa" else "image" if suffix in IMAGE_SUFFIXES else "mesh" if suffix in MESH_SUFFIXES else "file"
     return {"id": key, "group": group, "side": side, "title": title, "path": str(path), "kind": kind, "exists": path.exists()}
 
 
@@ -416,10 +416,8 @@ class ProjectStatus:
             computed = [source / "NC.inp" for source in sorted(sources, key=lambda path: natural_key(path.name))
                         if (source / "NC.inp").exists() and any((step / "pBoundary").exists() or (step / "pEvalGrid").exists() for step in listing(source / "be.out"))]
             found += numbered(computed, f"pressure-{side}", "pressure", f"{side.title()} sound pressure", side)
-        plots = sorted((path for path in listing(self.output_folder or "") if path.suffix.lower() in (".jpeg", ".jpg", ".png")), key=lambda path: path.name)
-        for plane in ("horizontal", "median"):
-            found += numbered([plot for plot in plots if plane in plot.stem.lower()], f"plot-{plane}", "plots", f"HRTF, {plane} plane")
-        found += [artifact(f"plot-{plot.stem}", "plots", plot.stem, plot) for plot in plots if not any(plane in plot.stem.lower() for plane in ("horizontal", "median"))]
+        hrtfs = sorted(path for path in listing(self.output_folder or "") if path.name.startswith("HRTF_") and path.suffix.lower() == ".sofa")
+        found += [artifact(f"hrtf-{side}", "hrtf", f"{side.title()} HRTF", hrtfs[0], side) for side in sides if hrtfs]
         return found
 
     def numcalc(self, include_solver_results):

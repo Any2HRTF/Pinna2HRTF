@@ -20,7 +20,7 @@ STANDALONE = {
 }
 
 
-MACHINE_COMMANDS = ("torso", "project", "mesh", "pressure", "fit-worker", "outputs", "output-worker", "geometry", "ear-canal")
+MACHINE_COMMANDS = ("torso", "project", "mesh", "pressure", "hrtf", "fit-worker", "outputs", "output-worker", "geometry", "ear-canal")
 
 
 def cli() -> None:

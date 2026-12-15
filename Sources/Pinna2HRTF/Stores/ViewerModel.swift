@@ -7,6 +7,7 @@ import AppKit
 @MainActor
 final class ViewerModel: ObservableObject {
     @Published var selectedPressure: URL?
+    @Published var selectedHRTF: HRTFSelection?
     @Published var selectedMesh: URL?
     @Published var selectedArtifactKey: String?
     @Published var selectedImage: NSImage?
@@ -79,6 +80,7 @@ final class ViewerModel: ObservableObject {
         cancelHeadPreview()
         meshLoadID = UUID()
         selectedPressure = nil
+        selectedHRTF = nil
         selectedMesh = nil
         selectedArtifactKey = nil
         selectedImage = nil
@@ -92,7 +94,12 @@ final class ViewerModel: ObservableObject {
         defer { selectedArtifactKey = artifact.id; rememberSelectedArtifact(artifact.url) }
         if artifact.url == headPreviewURL { requestHeadPreview(); return }
         cancelHeadPreview()
-        if artifact.isPressure {
+        if artifact.isHRTF {
+            clearMicrophonePlacementSession()
+            resetViewer()
+            selectedHRTF = HRTFSelection(source: artifact.url, ear: artifact.key?.hasSuffix("right") == true ? "right" : "left")
+            selectedMesh = artifact.url
+        } else if artifact.isPressure {
             clearMicrophonePlacementSession()
             resetViewer()
             selectedPressure = artifact.url
@@ -118,6 +125,7 @@ final class ViewerModel: ObservableObject {
         if url == headPreviewURL { requestHeadPreview(resetCamera: resetCamera); return }
         cancelHeadPreview()
         selectedPressure = nil
+        selectedHRTF = nil
         guard FileManager.default.fileExists(atPath: url.path), ["stl", "ply"].contains(url.pathExtension.lowercased()) else {
             log("Could not open \(url.lastPathComponent).")
             return
@@ -221,6 +229,7 @@ final class ViewerModel: ObservableObject {
         cancelHeadPreview()
         meshLoadID = UUID()
         selectedPressure = nil
+        selectedHRTF = nil
         guard FileManager.default.fileExists(atPath: url.path), let image = NSImage(contentsOf: url) else {
             log("Could not open \(url.lastPathComponent).")
             return

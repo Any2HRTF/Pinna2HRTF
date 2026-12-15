@@ -33,6 +33,7 @@ extension ViewerModel {
         let loadID = UUID()
         meshLoadID = loadID
         selectedPressure = nil
+        selectedHRTF = nil
         selectedImage = nil
         selectedMesh = identity
         if let cached = headPreviewCache[project.id], cached.key == key {
