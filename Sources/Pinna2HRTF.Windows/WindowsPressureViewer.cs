@@ -48,33 +48,18 @@ public partial class MainWindow
         };
     }
 
-    static Grid PressureControls(IReadOnlyList<FrameworkElement> controls)
+    static Grid ViewerToolbar(IEnumerable<(FrameworkElement Control, double MinimumWidth, double MaximumWidth)> controls)
     {
-        var grid = new Grid { ColumnSpacing = 8, RowSpacing = 6 };
-        var columns = 0;
-        void Arrange(double width)
+        var toolbar = new Grid { ColumnSpacing = 8 };
+        foreach (var (control, minimum, maximum) in controls)
         {
-            var count = width >= 650 ? 5 : width >= 400 ? 3 : width >= 260 ? 2 : 1;
-            if (columns == count) return;
-            columns = count;
-            grid.ColumnDefinitions.Clear();
-            grid.RowDefinitions.Clear();
-            for (var index = 0; index < count; index++) grid.ColumnDefinitions.Add(new());
-            for (var index = 0; index * count < controls.Count; index++) grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
-            for (var index = 0; index < controls.Count; index++)
-            {
-                Grid.SetRow(controls[index], index / count);
-                Grid.SetColumn(controls[index], index % count);
-            }
-        }
-        foreach (var control in controls)
-        {
+            toolbar.ColumnDefinitions.Add(minimum > 0 ? new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = minimum } : new ColumnDefinition { Width = GridLength.Auto });
             control.VerticalAlignment = VerticalAlignment.Bottom;
-            grid.Children.Add(control);
+            if (maximum > 0) { control.MaxWidth = maximum; control.HorizontalAlignment = HorizontalAlignment.Left; }
+            Grid.SetColumn(control, toolbar.ColumnDefinitions.Count - 1);
+            toolbar.Children.Add(control);
         }
-        Arrange(650);
-        grid.SizeChanged += (_, args) => Arrange(args.NewSize.Width);
-        return grid;
+        return toolbar;
     }
 
     async Task OpenPressureViewerAsync(Artifact artifact)
@@ -97,7 +82,7 @@ public partial class MainWindow
         ToolTipService.SetToolTip(refresh, "Check for newly calculated frequencies");
         var legend = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = primaryTextBrush, FontSize = 12 };
         pressureInfo.Child = legend;
-        pressureToolbar.Child = PressureControls([earBox, steps, surfaces, quantities, locked, refresh]);
+        pressureToolbar.Child = ViewerToolbar([(earBox, 90, 160), (steps, 110, 200), (surfaces, 110, 190), (quantities, 100, 170), (locked, 0, 0), (refresh, 0, 0)]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var remembered = appPreferences.PressureViewer;

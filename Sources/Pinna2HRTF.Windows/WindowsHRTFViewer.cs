@@ -163,17 +163,7 @@ public partial class MainWindow
         ToolTipService.SetToolTip(optionsButton, "Options");
         ToolTipService.SetToolTip(export, "Export PNG…");
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { showsDirections, optionsButton, export } };
-        var toolbar = new Grid { ColumnSpacing = 8 };
-        foreach (var (control, width) in new (FrameworkElement, double)[] { (earBox, 90), (plane, 100), (display, 140), (range, 100), (upsampled, 0), (actions, 0) })
-        {
-            toolbar.ColumnDefinitions.Add(width > 0 ? new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = width } : new ColumnDefinition { Width = GridLength.Auto });
-            control.VerticalAlignment = VerticalAlignment.Bottom;
-            Grid.SetColumn(control, toolbar.ColumnDefinitions.Count - 1);
-            toolbar.Children.Add(control);
-        }
-        plane.MaxWidth = 180; display.MaxWidth = 240; range.MaxWidth = 160;
-        plane.HorizontalAlignment = display.HorizontalAlignment = range.HorizontalAlignment = HorizontalAlignment.Left;
-        pressureToolbar.Child = toolbar;
+        pressureToolbar.Child = ViewerToolbar([(earBox, 90, 0), (plane, 100, 180), (display, 140, 240), (range, 100, 160), (upsampled, 0, 0), (actions, 0, 0)]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var layout = new Grid { Padding = new Thickness(12, 16, 12, 12), RowSpacing = 10 };

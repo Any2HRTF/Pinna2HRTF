@@ -9,12 +9,9 @@ struct PressureFieldView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { selectors; Spacer(minLength: 0) }
-                VStack(alignment: .leading, spacing: 8) { selectors }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .padding(12)
+            HStack(spacing: 8) { selectors; Spacer(minLength: 0) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
             Divider()
             ZStack(alignment: .bottomLeading) {
                 PersistentSceneView(scene: model.scene,
@@ -57,20 +54,28 @@ struct PressureFieldView: View {
             Text("Left Ear").tag("left")
             Text("Right Ear").tag("right")
         }
-        .frame(width: 140)
+        .labelsHidden()
+        .frame(minWidth: 56, maxWidth: 110)
         .disabled(model.ears.count < 2)
+        .help("Ear")
         Picker("Frequency", selection: remembered(\.step)) {
             ForEach(model.steps) { step in Text(step.label).tag(step.id) }
         }
-        .frame(width: 190)
+        .labelsHidden()
+        .frame(minWidth: 64, maxWidth: 140)
+        .help("Frequency")
         Picker("Surface", selection: remembered(\.surface)) {
             ForEach(model.surfaces, id: \.self) { Text($0).tag($0) }
         }
-        .frame(width: 180)
+        .labelsHidden()
+        .frame(minWidth: 64, maxWidth: 150)
+        .help("Surface")
         Picker("Quantity", selection: remembered(\.quantity)) {
             ForEach(PressureQuantity.allCases) { Text($0.rawValue).tag($0) }
         }
-        .frame(width: 165)
+        .labelsHidden()
+        .frame(minWidth: 56, maxWidth: 120)
+        .help("Quantity")
     }
 
     private var legendHelp: String {
