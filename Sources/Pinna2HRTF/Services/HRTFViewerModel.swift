@@ -58,14 +58,45 @@ struct HRTFDirections: Decodable {
     }
 }
 
+struct HRTFMesh: Decodable {
+    let vertices: [SIMD3<Double>]
+    let faces: [SIMD3<Int>]
+    let normals: [SIMD3<Double>]
+    let extent: Double
+
+    private enum CodingKeys: String, CodingKey { case vertices, faces }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let vertices = try values.decode([[Double]].self, forKey: .vertices).filter { $0.count == 3 }.map { SIMD3($0[0], $0[1], $0[2]) }
+        var faces = try values.decode([[Int]].self, forKey: .faces)
+            .filter { $0.count == 3 && $0.allSatisfy { vertices.indices.contains($0) } }.map { SIMD3($0[0], $0[1], $0[2]) }
+        func normal(_ face: SIMD3<Int>) -> SIMD3<Double> {
+            let a = vertices[face.x], b = vertices[face.y], c = vertices[face.z]
+            let u = b - a, v = c - a
+            return SIMD3(u.y * v.z - u.z * v.y, u.z * v.x - u.x * v.z, u.x * v.y - u.y * v.x)
+        }
+        let outward = faces.reduce(0.0) { total, face in
+            total + (normal(face) * (vertices[face.x] + vertices[face.y] + vertices[face.z])).sum()
+        }
+        if outward < 0 { faces = faces.map { SIMD3($0.x, $0.z, $0.y) } }
+        self.vertices = vertices
+        self.faces = faces
+        normals = faces.map { face in
+            let value = normal(face), length = (value * value).sum().squareRoot()
+            return length > 0 ? value / length : .zero
+        }
+        extent = vertices.map { ($0 * $0).sum().squareRoot() }.max() ?? 0
+    }
+}
+
 enum HRTFPlane: String, CaseIterable, Identifiable, Codable {
-    case median, horizontal, sagittal
+    case median, horizontal
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var offsetTitle: String? {
         switch self {
         case .horizontal: "Elevation"
-        case .sagittal: "Lateral angle"
         case .median: nil
         }
     }
@@ -135,7 +166,6 @@ struct HRTFViewerSettings: Codable, Equatable {
     var lockScale = false
     var lockedScale: [Double]?
     var horizontalOffset = 0.0
-    var lateralOffset = 0.0
     var itdMethod = HRTFITDMethod.threshold
     var showsDirections = false
 
@@ -156,17 +186,16 @@ struct HRTFViewerSettings: Codable, Equatable {
         lockScale = try values.decodeIfPresent(Bool.self, forKey: .lockScale) ?? defaults.lockScale
         lockedScale = try values.decodeIfPresent([Double].self, forKey: .lockedScale)
         horizontalOffset = try values.decodeIfPresent(Double.self, forKey: .horizontalOffset) ?? defaults.horizontalOffset
-        lateralOffset = try values.decodeIfPresent(Double.self, forKey: .lateralOffset) ?? defaults.lateralOffset
         itdMethod = try values.decodeIfPresent(HRTFITDMethod.self, forKey: .itdMethod) ?? defaults.itdMethod
         showsDirections = try values.decodeIfPresent(Bool.self, forKey: .showsDirections) ?? defaults.showsDirections
         if display == .itd && plane != .horizontal { display = .magnitude }
     }
 
     var offset: Double {
-        get { plane == .horizontal ? horizontalOffset : plane == .sagittal ? lateralOffset : 0 }
+        get { plane == .horizontal ? horizontalOffset : 0 }
         set {
             let bounded = min(max(newValue.isFinite ? newValue : 0, -90), 90)
-            if plane == .horizontal { horizontalOffset = bounded } else if plane == .sagittal { lateralOffset = bounded }
+            if plane == .horizontal { horizontalOffset = bounded }
         }
     }
 }
@@ -191,6 +220,8 @@ final class HRTFViewerModel: ObservableObject {
     @Published private(set) var lines: HRTFLines?
     @Published private(set) var directions: HRTFDirections?
     @Published var pinned: [Int] = []
+    @Published private(set) var mesh: HRTFMesh?
+    private var requestedMesh = false
     @Published private(set) var colors: [Color] = []
     @Published private(set) var scale: ClosedRange<Double> = -50...0
     @Published private(set) var loading = false
@@ -255,6 +286,10 @@ final class HRTFViewerModel: ObservableObject {
 
     func loadDirections() async {
         guard !directionsKey.isEmpty else { return }
+        if !requestedMesh {
+            requestedMesh = true
+            mesh = try? await Self.call(["action": "mesh", "source": source.path, "ear": ear], as: HRTFMesh.self)
+        }
         do {
             let result = try await Self.call(directionsRequest, as: HRTFDirections.self)
             guard !Task.isCancelled else { return }

@@ -24,7 +24,7 @@ PARULA = bytes.fromhex(
     "fdcb32fdcd31fdce31fcd030fbd22ffbd32efad52ef9d62df9d82cf8d92bf7db2af7dd2af6de29f6e028f5e128f5e327"
     "f5e526f5e626f5e825f5e924f5eb23f5ec22f5ee21f6ef20f6f11ff6f21ef7f41cf7f51bf8f71af8f818f9f916f9fb15"
 )
-PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)", "sagittal": "Polar angle (deg)"}
+PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)"}
 ITD_METHODS = ("threshold", "maxiacce")
 PLANE_TOLERANCE_DEGREES = 2
 PLOT_IMAGES = ("HRIR_*_3D_*_plane.jpeg", "HRTF_*_plane.png")
@@ -84,22 +84,10 @@ def plane_directions(position, plane, offset=0.0):
         elevation[back], azimuth[back] = 180 - elevation[back], 180 - azimuth[back]
         selected = np.flatnonzero((azimuth < tolerance) & (azimuth > -tolerance))
         angle = elevation[selected]
-    elif plane == "sagittal":
-        lateral, polar = interaural_angles(azimuth, elevation)
-        selected = np.flatnonzero(np.abs(lateral - offset) < tolerance)
-        angle = polar[selected]
     else:
         raise ValueError(f"Unknown plane: {plane}")
     order = np.argsort(angle, kind="stable")
     return selected[order], angle[order]
-
-
-def interaural_angles(azimuth, elevation):
-    azimuth, elevation = np.radians(azimuth), np.radians(elevation)
-    lateral = np.degrees(np.arcsin(np.clip(np.sin(azimuth) * np.cos(elevation), -1, 1)))
-    polar = np.degrees(np.arctan2(np.sin(elevation), np.cos(azimuth) * np.cos(elevation)))
-    polar[polar < -90] += 360
-    return lateral, polar
 
 
 def smooth(power, frequencies, fraction):
@@ -265,7 +253,7 @@ def inspect(command):
 
 def plane_title(command):
     plane, offset = command.get("plane", "median"), float(command.get("offset", 0))
-    shifted = f" at {offset:g}° {'elevation' if plane == 'horizontal' else 'lateral angle'}" if offset and plane in ("horizontal", "sagittal") else ""
+    shifted = f" at {offset:g}° elevation" if offset and plane == "horizontal" else ""
     return f"{plane} plane{shifted}"
 
 
@@ -307,8 +295,36 @@ def export(command):
     return {"output": str(command["output"])}
 
 
+MESH_FACES = 4000
+
+
+def simulation_mesh_folder(source, ear):
+    side = "Right" if ear == "right" else "Left"
+    for folder in Path(source).resolve().parents:
+        mesh = folder / "Projects" / side / "ObjectMeshes" / "Reference"
+        if (mesh / "Nodes.txt").is_file() and (mesh / "Elements.txt").is_file():
+            return mesh
+    return None
+
+
+def mesh(command):
+    folder = simulation_mesh_folder(command["source"], command.get("ear", "left"))
+    if folder is None:
+        return {"path": None, "vertices": [], "faces": []}
+    vertices = np.loadtxt(folder / "Nodes.txt", skiprows=1, ndmin=2)[:, 1:4]
+    faces = np.loadtxt(folder / "Elements.txt", skiprows=1, ndmin=2, dtype=np.int64)[:, 1:4]
+    if len(faces) > MESH_FACES:
+        from .ScanPreparation import _meshlab
+        meshlab = _meshlab()
+        meshes = meshlab.MeshSet()
+        meshes.add_mesh(meshlab.Mesh(vertex_matrix=vertices, face_matrix=faces))
+        meshes.meshing_decimation_quadric_edge_collapse(targetfacenum=MESH_FACES, preservenormal=True, autoclean=True)
+        vertices, faces = meshes.current_mesh().vertex_matrix(), meshes.current_mesh().face_matrix()
+    return {"path": str(folder), "vertices": np.round(vertices, 5).tolist(), "faces": faces.astype(int).tolist()}
+
+
 def execute(command):
     action = command.get("action")
-    if action in ("inspect", "plot", "export", "directions", "itd"):
-        return {"inspect": inspect, "plot": plot, "export": export, "directions": directions, "itd": itd}[action](command)
+    if action in ("inspect", "plot", "export", "directions", "itd", "mesh"):
+        return {"inspect": inspect, "plot": plot, "export": export, "directions": directions, "itd": itd, "mesh": mesh}[action](command)
     raise ValueError("Unknown HRTF viewer command")

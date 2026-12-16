@@ -83,7 +83,7 @@ struct HRTFViewerView: View {
                 }
             }
             .fixedSize()
-            .help(model.settings.plane == .horizontal ? "Elevation of the horizontal plane" : "Lateral angle of the sagittal plane; positive values are on the left")
+            .help("Elevation of the horizontal plane")
         }
         Picker("Display", selection: $model.settings.display) {
             ForEach(HRTFDisplay.allCases.filter { $0 != .itd || model.settings.plane == .horizontal }) { Text($0.title).tag($0) }

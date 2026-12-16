@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct HRTFDirectionSphere: View {
@@ -9,6 +10,11 @@ struct HRTFDirectionSphere: View {
     @State private var cameraElevation = 20.0
     @State private var dragStart: (azimuth: Double, elevation: Double)?
     @State private var hovered: Int?
+    @State private var zoom = 1.0
+    @State private var zoomStart: Double?
+    @State private var turnStart: Double?
+    @State private var pointerInside = false
+    @State private var scrollMonitor: Any?
 
     static let pinColors: [Color] = [.orange, .pink, .purple, .mint, .brown, .cyan]
 
@@ -30,7 +36,7 @@ struct HRTFDirectionSphere: View {
         let right = SIMD3(-sin(azimuth), cos(azimuth), 0)
         let up = SIMD3(-sin(elevation) * cos(azimuth), -sin(elevation) * sin(azimuth), cos(elevation))
         return Projection(right: right, up: up, toward: toward, center: CGPoint(x: size.width / 2, y: size.height / 2),
-                          radius: max(min(size.width, size.height) / 2 - 16, 10))
+                          radius: max(min(size.width, size.height) / 2 - 16, 10) * zoom)
     }
 
     private func unitVector(_ index: Int) -> SIMD3<Double> {
@@ -67,6 +73,62 @@ struct HRTFDirectionSphere: View {
             .map { index -> (Int, CGPoint, Double) in let (point, depth) = view.point(unitVector(index)); return (index, point, depth) }
             .filter { $0.2 > -0.15 && hypot($0.1.x - location.x, $0.1.y - location.y) < 10 }
             .max { $0.2 < $1.2 }?.0
+    }
+
+    private func drawHead(view: Projection, context: GraphicsContext) {
+        let head = view.radius * 0.34
+        let headRect = CGRect(x: view.center.x - head, y: view.center.y - head, width: 2 * head, height: 2 * head)
+        context.fill(Path(ellipseIn: headRect), with: .radialGradient(Gradient(colors: [Color(white: 0.82), Color(white: 0.55)]),
+                                                                      center: CGPoint(x: headRect.midX - head * 0.3, y: headRect.midY - head * 0.3),
+                                                                      startRadius: 0, endRadius: head * 1.4))
+        let (nose, noseDepth) = view.point(SIMD3(0.4, 0, 0))
+        let (headCenter, _) = view.point(.zero)
+        if noseDepth > -0.2 {
+            let angle = atan2(nose.y - headCenter.y, nose.x - headCenter.x)
+            let base = CGPoint(x: headCenter.x + cos(angle) * head * 0.82, y: headCenter.y + sin(angle) * head * 0.82)
+            let tip = CGPoint(x: headCenter.x + cos(angle) * head * 1.18, y: headCenter.y + sin(angle) * head * 1.18)
+            let normal = CGPoint(x: -sin(angle) * head * 0.16, y: cos(angle) * head * 0.16)
+            context.fill(Path { path in
+                path.move(to: CGPoint(x: base.x + normal.x, y: base.y + normal.y)); path.addLine(to: tip); path.addLine(to: CGPoint(x: base.x - normal.x, y: base.y - normal.y))
+            }, with: .color(Color(white: 0.6)))
+        }
+        for side in [1.0, -1.0] {
+            let (ear, depth) = view.point(SIMD3(0, side * 0.34, 0))
+            let earSize = head * 0.22
+            context.fill(Path(ellipseIn: CGRect(x: ear.x - earSize / 2, y: ear.y - earSize, width: earSize, height: 2 * earSize)),
+                         with: .color(((side == 1) == (model.ear == "left") ? Color.accentColor : Color(white: 0.45)).opacity(depth < -0.05 ? 0.35 : 0.9)))
+        }
+    }
+
+    private func drawMesh(_ mesh: HRTFMesh, view: Projection, context: GraphicsContext) {
+        let scale = view.radius * 0.4 / mesh.extent
+        let light = view.toward * 0.8 + view.up * 0.45 - view.right * 0.35
+        let lightDirection = light / (light * light).sum().squareRoot()
+        let earSign = model.ear == "right" ? -1.0 : 1.0
+        let pinna = mesh.vertices.map { -$0.y * earSign }.max() ?? mesh.extent
+        let points = mesh.vertices.map { vertex in
+            CGPoint(x: view.center.x + (vertex * view.right).sum() * scale, y: view.center.y - (vertex * view.up).sum() * scale)
+        }
+        let visible = mesh.faces.indices
+            .filter { (mesh.normals[$0] * view.toward).sum() > 0 }
+            .map { index -> (Int, Double) in
+                let face = mesh.faces[index]
+                return (index, ((mesh.vertices[face.x] + mesh.vertices[face.y] + mesh.vertices[face.z]) * view.toward).sum())
+            }
+            .sorted { $0.1 < $1.1 }
+        for (index, _) in visible {
+            let face = mesh.faces[index]
+            let triangle = Path { path in
+                path.move(to: points[face.x]); path.addLine(to: points[face.y]); path.addLine(to: points[face.z]); path.closeSubpath()
+            }
+            let shade = 0.32 + 0.6 * max((mesh.normals[index] * lightDirection).sum(), 0)
+            context.fill(triangle, with: .color(Color(white: shade)))
+            context.stroke(triangle, with: .color(Color(white: shade)), lineWidth: 0.5)
+            let lateral = (mesh.vertices[face.x].y + mesh.vertices[face.y].y + mesh.vertices[face.z].y) / 3 * earSign
+            if lateral > pinna {
+                context.fill(triangle, with: .color(.accentColor.opacity(0.45)))
+            }
+        }
     }
 
     var body: some View {
@@ -108,27 +170,10 @@ struct HRTFDirectionSphere: View {
                 }
                 order.filter { projected[$0].1 < 0 }.forEach(drawPoint)
                 drawPlane(front: false)
-                let head = view.radius * 0.34
-                let headRect = CGRect(x: view.center.x - head, y: view.center.y - head, width: 2 * head, height: 2 * head)
-                context.fill(Path(ellipseIn: headRect), with: .radialGradient(Gradient(colors: [Color(white: 0.82), Color(white: 0.55)]),
-                                                                              center: CGPoint(x: headRect.midX - head * 0.3, y: headRect.midY - head * 0.3),
-                                                                              startRadius: 0, endRadius: head * 1.4))
-                let (nose, noseDepth) = view.point(SIMD3(0.4, 0, 0))
-                let (headCenter, _) = view.point(.zero)
-                if noseDepth > -0.2 {
-                    let angle = atan2(nose.y - headCenter.y, nose.x - headCenter.x)
-                    let base = CGPoint(x: headCenter.x + cos(angle) * head * 0.82, y: headCenter.y + sin(angle) * head * 0.82)
-                    let tip = CGPoint(x: headCenter.x + cos(angle) * head * 1.18, y: headCenter.y + sin(angle) * head * 1.18)
-                    let normal = CGPoint(x: -sin(angle) * head * 0.16, y: cos(angle) * head * 0.16)
-                    context.fill(Path { path in
-                        path.move(to: CGPoint(x: base.x + normal.x, y: base.y + normal.y)); path.addLine(to: tip); path.addLine(to: CGPoint(x: base.x - normal.x, y: base.y - normal.y))
-                    }, with: .color(Color(white: 0.6)))
-                }
-                for side in [1.0, -1.0] {
-                    let (ear, depth) = view.point(SIMD3(0, side * 0.34, 0))
-                    let earSize = head * 0.22
-                    context.fill(Path(ellipseIn: CGRect(x: ear.x - earSize / 2, y: ear.y - earSize, width: earSize, height: 2 * earSize)),
-                                 with: .color(((side == 1) == (model.ear == "left") ? Color.accentColor : Color(white: 0.45)).opacity(depth < -0.05 ? 0.35 : 0.9)))
+                if let mesh = model.mesh, mesh.extent > 0, !mesh.faces.isEmpty {
+                    drawMesh(mesh, view: view, context: context)
+                } else {
+                    drawHead(view: view, context: context)
                 }
                 order.filter { projected[$0].1 >= 0 }.forEach(drawPoint)
                 drawPlane(front: true)
@@ -154,7 +199,7 @@ struct HRTFDirectionSphere: View {
             }
             .contentShape(Rectangle())
             .onContinuousHover { phase in
-                if case .active(let location) = phase { hovered = nearest(to: location, in: size) } else { hovered = nil }
+                if case .active(let location) = phase { pointerInside = true; hovered = nearest(to: location, in: size) } else { pointerInside = false; hovered = nil }
             }
             .gesture(DragGesture(minimumDistance: 3)
                 .onChanged { drag in
@@ -164,6 +209,36 @@ struct HRTFDirectionSphere: View {
                     cameraElevation = min(max(start.elevation + drag.translation.height * 0.5, -89), 89)
                 }
                 .onEnded { _ in dragStart = nil })
+            .simultaneousGesture(MagnifyGesture()
+                .onChanged { value in
+                    let start = zoomStart ?? zoom
+                    zoomStart = start
+                    zoom = min(max(start * value.magnification, 0.6), 3)
+                }
+                .onEnded { _ in zoomStart = nil })
+            .simultaneousGesture(RotateGesture()
+                .onChanged { value in
+                    let start = turnStart ?? cameraAzimuth
+                    turnStart = start
+                    cameraAzimuth = start - value.rotation.degrees
+                }
+                .onEnded { _ in turnStart = nil })
+            .onAppear {
+                scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in
+                    guard pointerInside else { return event }
+                    if event.hasPreciseScrollingDeltas {
+                        cameraAzimuth -= event.scrollingDeltaX * 0.4
+                        cameraElevation = min(max(cameraElevation + event.scrollingDeltaY * 0.4, -89), 89)
+                    } else {
+                        zoom = min(max(zoom * pow(1.1, event.scrollingDeltaY), 0.6), 3)
+                    }
+                    return nil
+                }
+            }
+            .onDisappear {
+                if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+                scrollMonitor = nil
+            }
             .simultaneousGesture(SpatialTapGesture().onEnded { tap in
                 if let index = nearest(to: tap.location, in: size) { model.togglePin(index) }
             })
@@ -183,7 +258,7 @@ struct HRTFDirectionSphere: View {
                     .padding(8)
             }
         }
-        .help("Drag to rotate. Click a direction to compare its spectrum.")
+        .help("Drag or scroll to rotate, pinch to zoom. Click a direction to compare its spectrum.")
         .accessibilityElement()
         .accessibilityLabel("\(directions.azimuth.count) directions around the head")
     }

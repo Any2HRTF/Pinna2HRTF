@@ -91,6 +91,27 @@ public partial class MainWindow
         public int Nearest(double x) => Enumerable.Range(0, X.Length).MinBy(i => Math.Abs(X[i] - x));
     }
 
+    sealed record HRTFMesh(double[][] Vertices, int[][] Faces, double[][] Normals, double Extent)
+    {
+        public static HRTFMesh? Read(JsonElement json)
+        {
+            var vertices = json.GetProperty("vertices").EnumerateArray().Select(v => v.EnumerateArray().Select(x => x.GetDouble()).ToArray()).Where(v => v.Length == 3).ToArray();
+            var faces = json.GetProperty("faces").EnumerateArray().Select(f => f.EnumerateArray().Select(x => x.GetInt32()).ToArray())
+                .Where(f => f.Length == 3 && f.All(i => i >= 0 && i < vertices.Length)).ToArray();
+            if (faces.Length == 0) return null;
+            double[] Normal(int[] face)
+            {
+                double[] a = vertices[face[0]], b = vertices[face[1]], c = vertices[face[2]];
+                double ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+                return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+            }
+            var outward = faces.Sum(f => { var n = Normal(f); return Enumerable.Range(0, 3).Sum(k => n[k] * (vertices[f[0]][k] + vertices[f[1]][k] + vertices[f[2]][k])); });
+            if (outward < 0) faces = faces.Select(f => new[] { f[0], f[2], f[1] }).ToArray();
+            var normals = faces.Select(f => { var n = Normal(f); var length = Math.Sqrt(n.Sum(x => x * x)); return length > 0 ? n.Select(x => x / length).ToArray() : new double[3]; }).ToArray();
+            return new HRTFMesh(vertices, faces, normals, vertices.Max(v => Math.Sqrt(v.Sum(x => x * x))));
+        }
+    }
+
     static readonly global::Windows.UI.Color[] PinColors = [Colors.Orange, Colors.HotPink, Colors.MediumPurple, Colors.MediumAquamarine, Colors.Peru, Colors.DeepSkyBlue];
 
     static double[] CellEdges(IReadOnlyList<double> values)
@@ -117,15 +138,16 @@ public partial class MainWindow
         var tools = EffectiveTools();
         var ear = artifact.Side == "right" ? "right" : "left";
         var source = artifact.Path;
-        var planes = new[] { "median", "horizontal", "sagittal" };
-        var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal", "Sagittal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var planes = new[] { "median", "horizontal" };
+        var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var offset = new NumberBox { Header = "Elevation (°)", Minimum = -90, Maximum = 90, SmallChange = 5, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Visibility = Visibility.Collapsed };
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve", "Interaural Time Difference" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var itdMethods = new[] { "threshold", "maxiacce" };
         var itdMethod = new ComboBox { Header = "ITD method", ItemsSource = new[] { "Threshold", "Maximum IACC" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var showsDirections = new ToggleButton { Content = "Directions" };
-        ToolTipService.SetToolTip(showsDirections, "Show all directions around the head");
-        double horizontalOffset = 0, lateralOffset = 0;
+        ToolTipService.SetToolTip(showsDirections, "Show all directions around the head. Drag, swipe or scroll to rotate the sphere; pinch or Ctrl+scroll to zoom.");
+        ToolTipService.SetToolTip(offset, "Elevation of the horizontal plane");
+        double horizontalOffset = 0;
         var upsampled = new CheckBox { Content = "Upsampled", Visibility = Visibility.Collapsed, MinWidth = 0 };
         var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "0–3 kHz", "3–18 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var minimum = new NumberBox { Header = "Minimum frequency (Hz)", Value = 1000, Visibility = Visibility.Collapsed };
@@ -177,7 +199,7 @@ public partial class MainWindow
         int? selectedRow = null; var revision = 0;
         (double[] X, double[] Y)? itd = null;
         HRTFDirections? directions = null; var pinned = new List<int>(); int? hoveredColumn = null; var directionsRevision = 0;
-        double cameraAzimuth = 35, cameraElevation = 20; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
+        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; var meshRequested = false; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
         Rect area = default; double[] columns = [], rows = [];
 
         bool Logarithmic() => logarithmic.IsOn && plot is { Frequency: true } current && current.X[0] > 0;
@@ -254,7 +276,7 @@ public partial class MainWindow
         var accent = new SolidColorBrush(Application.Current.Resources.TryGetValue("SystemAccentColor", out var accentValue) && accentValue is global::Windows.UI.Color accentColor ? accentColor : Colors.DodgerBlue);
         string DisplayName() => display.SelectedIndex switch { 1 => "etc", 2 => "itd", _ => "magnitude" };
         string PlaneName() => planes[Math.Max(plane.SelectedIndex, 0)];
-        double CurrentOffset() => PlaneName() switch { "horizontal" => horizontalOffset, "sagittal" => lateralOffset, _ => 0 };
+        double CurrentOffset() => PlaneName() == "horizontal" ? horizontalOffset : 0;
 
         void DrawSpectrum()
         {
@@ -339,7 +361,7 @@ public partial class MainWindow
         {
             if (directions == null) return null;
             var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
-            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10);
+            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10) * zoom;
             return Enumerable.Range(0, directions.Azimuth.Length)
                 .Select(i => { var d = Direction(i); var p = Project(d.X, d.Y, d.Z, center, radius); return (Index: i, p.X, p.Y, p.Depth); })
                 .Where(p => p.Depth > -0.15 && Math.Abs(p.X - location.X) < 10 && Math.Abs(p.Y - location.Y) < 10)
@@ -352,7 +374,7 @@ public partial class MainWindow
             sphereCanvas.Visibility = showsDirections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             if (directions == null || sphereCanvas.Visibility != Visibility.Visible || sphereCanvas.ActualHeight < 50) return;
             var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
-            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10);
+            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10) * zoom;
             var count = directions.Azimuth.Length;
             var dot = Math.Clamp(42 / Math.Sqrt(count), 1.3, 5.5);
             var broadband = directions.Values.Select(levels => 10 * Math.Log10(Math.Max(levels.Average(v => Math.Pow(10, v / 10)), 1e-30))).ToArray();
@@ -395,23 +417,54 @@ public partial class MainWindow
             var order = Enumerable.Range(0, count).OrderBy(i => projected[i].Depth).ToArray();
             foreach (var index in order.Where(i => projected[i].Depth < 0)) DrawPoint(index, 0.25);
             DrawPlane(false);
-            var head = radius * 0.34;
-            var headShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * head, Height = 2 * head, Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 170, 170, 170)) };
-            Canvas.SetLeft(headShape, center.X - head); Canvas.SetTop(headShape, center.Y - head); sphereCanvas.Children.Add(headShape);
-            var nose = Project(0.4, 0, 0, center, radius);
-            if (nose.Depth > -0.2)
+            if (mesh is { Extent: > 0 } model)
             {
-                var angle = Math.Atan2(nose.Y - center.Y, nose.X - center.X);
-                Point NosePoint(double distance, double side) => new(center.X + Math.Cos(angle) * head * distance - Math.Sin(angle) * head * side, center.Y + Math.Sin(angle) * head * distance + Math.Cos(angle) * head * side);
-                sphereCanvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 150, 150, 150)),
-                    Points = { NosePoint(0.82, 0.16), NosePoint(1.18, 0), NosePoint(0.82, -0.16) } });
+                double azimuthRadians = cameraAzimuth * Math.PI / 180, elevationRadians = cameraElevation * Math.PI / 180;
+                double[] toward = [Math.Cos(elevationRadians) * Math.Cos(azimuthRadians), Math.Cos(elevationRadians) * Math.Sin(azimuthRadians), Math.Sin(elevationRadians)];
+                double[] up = [-Math.Sin(elevationRadians) * Math.Cos(azimuthRadians), -Math.Sin(elevationRadians) * Math.Sin(azimuthRadians), Math.Cos(elevationRadians)];
+                double[] right = [-Math.Sin(azimuthRadians), Math.Cos(azimuthRadians), 0];
+                double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                var light = Enumerable.Range(0, 3).Select(k => toward[k] * 0.8 + up[k] * 0.45 - right[k] * 0.35).ToArray();
+                var lightLength = Math.Sqrt(Dot(light, light));
+                var meshScale = radius * 0.4 / model.Extent;
+                var earSign = ear == "right" ? -1.0 : 1.0;
+                var pinna = model.Vertices.Max(v => -v[1] * earSign);
+                var screen = model.Vertices.Select(v => new Point(center.X + Dot(v, right) * meshScale, center.Y - Dot(v, up) * meshScale)).ToArray();
+                var accentColor = accent.Color;
+                foreach (var face in Enumerable.Range(0, model.Faces.Length).Where(i => Dot(model.Normals[i], toward) > 0)
+                             .OrderBy(i => model.Faces[i].Sum(v => Dot(model.Vertices[v], toward))))
+                {
+                    var corners = model.Faces[face];
+                    var shade = 0.32 + 0.6 * Math.Max(Dot(model.Normals[face], light) / lightLength, 0);
+                    var gray = (byte)Math.Round(255 * shade);
+                    var color = ColorHelper.FromArgb(255, gray, gray, gray);
+                    if (corners.Average(v => model.Vertices[v][1]) * earSign > pinna)
+                        color = ColorHelper.FromArgb(255, (byte)((gray + accentColor.R) / 2), (byte)((gray + accentColor.G) / 2), (byte)((gray + accentColor.B) / 2));
+                    var brush = new SolidColorBrush(color);
+                    sphereCanvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon { Fill = brush, Stroke = brush, StrokeThickness = 0.5,
+                        Points = { screen[corners[0]], screen[corners[1]], screen[corners[2]] } });
+                }
             }
-            foreach (var side in new[] { 1.0, -1.0 })
+            else
             {
-                var earPoint = Project(0, side * 0.34, 0, center, radius);
-                var earShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = head * 0.22, Height = head * 0.44, Opacity = earPoint.Depth < -0.05 ? 0.35 : 0.9,
-                    Fill = (side > 0) == (ear == "left") ? accent : new SolidColorBrush(ColorHelper.FromArgb(255, 115, 115, 115)) };
-                Canvas.SetLeft(earShape, earPoint.X - head * 0.11); Canvas.SetTop(earShape, earPoint.Y - head * 0.22); sphereCanvas.Children.Add(earShape);
+                var head = radius * 0.34;
+                var headShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * head, Height = 2 * head, Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 170, 170, 170)) };
+                Canvas.SetLeft(headShape, center.X - head); Canvas.SetTop(headShape, center.Y - head); sphereCanvas.Children.Add(headShape);
+                var nose = Project(0.4, 0, 0, center, radius);
+                if (nose.Depth > -0.2)
+                {
+                    var angle = Math.Atan2(nose.Y - center.Y, nose.X - center.X);
+                    Point NosePoint(double distance, double side) => new(center.X + Math.Cos(angle) * head * distance - Math.Sin(angle) * head * side, center.Y + Math.Sin(angle) * head * distance + Math.Cos(angle) * head * side);
+                    sphereCanvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 150, 150, 150)),
+                        Points = { NosePoint(0.82, 0.16), NosePoint(1.18, 0), NosePoint(0.82, -0.16) } });
+                }
+                foreach (var side in new[] { 1.0, -1.0 })
+                {
+                    var earPoint = Project(0, side * 0.34, 0, center, radius);
+                    var earShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = head * 0.22, Height = head * 0.44, Opacity = earPoint.Depth < -0.05 ? 0.35 : 0.9,
+                        Fill = (side > 0) == (ear == "left") ? accent : new SolidColorBrush(ColorHelper.FromArgb(255, 115, 115, 115)) };
+                    Canvas.SetLeft(earShape, earPoint.X - head * 0.11); Canvas.SetTop(earShape, earPoint.Y - head * 0.22); sphereCanvas.Children.Add(earShape);
+                }
             }
             foreach (var index in order.Where(i => projected[i].Depth >= 0)) DrawPoint(index, count > 500 ? 0.55 : 1);
             DrawPlane(true);
@@ -458,6 +511,13 @@ public partial class MainWindow
         {
             if (showsDirections.IsChecked != true && pinned.Count == 0) { directions = null; DrawSphere(); return; }
             using var snapshot = CaptureTools(tools);
+            if (!meshRequested)
+            {
+                meshRequested = true;
+                try { mesh = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear }, lifetime)); }
+                catch (OperationCanceledException) { return; }
+                catch (Exception) { mesh = null; }
+            }
             var requested = ++directionsRevision;
             var request = Request("directions");
             if (DisplayName() == "itd") request["display"] = "magnitude";
@@ -527,7 +587,6 @@ public partial class MainWindow
         locked.IsOn = remembered.LockScale;
         upsampled.IsChecked = remembered.ShowUpsampled;
         horizontalOffset = Math.Clamp(remembered.HorizontalOffset, -90, 90);
-        lateralOffset = Math.Clamp(remembered.LateralOffset, -90, 90);
         itdMethod.SelectedIndex = Math.Max(0, Array.IndexOf(itdMethods, remembered.ItdMethod));
         showsDirections.IsChecked = remembered.ShowsDirections;
         offset.Value = CurrentOffset();
@@ -547,7 +606,6 @@ public partial class MainWindow
             remembered.LockedScale = locked.IsOn ? [scale.Low, scale.High] : null;
             remembered.ShowUpsampled = upsampled.IsChecked == true;
             remembered.HorizontalOffset = horizontalOffset;
-            remembered.LateralOffset = lateralOffset;
             remembered.ItdMethod = itdMethods[Math.Max(itdMethod.SelectedIndex, 0)];
             remembered.ShowsDirections = showsDirections.IsChecked == true;
             SaveAppPreferences();
@@ -559,9 +617,7 @@ public partial class MainWindow
             updating = true;
             if (PlaneName() != "horizontal" && display.SelectedIndex == 2) display.SelectedIndex = 0;
             offset.Visibility = PlaneName() == "median" ? Visibility.Collapsed : Visibility.Visible;
-            offset.Header = PlaneName() == "horizontal" ? "Elevation (°)" : "Lateral angle (°)";
             offset.Value = CurrentOffset();
-            ToolTipService.SetToolTip(offset, PlaneName() == "horizontal" ? "Elevation of the horizontal plane" : "Lateral angle of the sagittal plane; positive values are on the left");
             range.IsEnabled = display.SelectedIndex == 0;
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
@@ -579,7 +635,7 @@ public partial class MainWindow
         offset.ValueChanged += (_, _) =>
         {
             if (updating || !double.IsFinite(offset.Value)) return;
-            if (PlaneName() == "horizontal") horizontalOffset = Math.Clamp(offset.Value, -90, 90); else if (PlaneName() == "sagittal") lateralOffset = Math.Clamp(offset.Value, -90, 90);
+            if (PlaneName() == "horizontal") horizontalOffset = Math.Clamp(offset.Value, -90, 90);
             Changed();
         };
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
@@ -599,8 +655,29 @@ public partial class MainWindow
         };
         canvas.PointerExited += (_, _) => { readoutHost.Visibility = Visibility.Collapsed; if (hoveredColumn != null) { hoveredColumn = null; DrawSphere(); } };
         canvas.PointerPressed += (_, e) => { if (plot == null) return; selectedRow = CellAt(e.GetCurrentPoint(canvas).Position)?.Row; Draw(); DrawSpectrum(); DrawSphere(); };
+        sphereCanvas.ManipulationMode = Microsoft.UI.Xaml.Input.ManipulationModes.TranslateX | Microsoft.UI.Xaml.Input.ManipulationModes.TranslateY | Microsoft.UI.Xaml.Input.ManipulationModes.Scale | Microsoft.UI.Xaml.Input.ManipulationModes.Rotate;
+        sphereCanvas.ManipulationDelta += (_, e) =>
+        {
+            if (e.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch) return;
+            cameraAzimuth -= e.Delta.Translation.X * 0.5 + e.Delta.Rotation;
+            cameraElevation = Math.Clamp(cameraElevation + e.Delta.Translation.Y * 0.5, -89, 89);
+            zoom = Math.Clamp(zoom * e.Delta.Scale, 0.6, 3);
+            dragged = true;
+            DrawSphere();
+        };
+        sphereCanvas.PointerWheelChanged += (_, e) =>
+        {
+            var point = e.GetCurrentPoint(sphereCanvas);
+            var delta = point.Properties.MouseWheelDelta;
+            if (e.KeyModifiers.HasFlag(global::Windows.System.VirtualKeyModifiers.Control)) zoom = Math.Clamp(zoom * Math.Pow(1.1, delta / 120.0), 0.6, 3);
+            else if (point.Properties.IsHorizontalMouseWheel) cameraAzimuth -= delta * 0.25;
+            else cameraElevation = Math.Clamp(cameraElevation - delta * 0.25, -89, 89);
+            e.Handled = true;
+            DrawSphere();
+        };
         sphereCanvas.PointerPressed += (_, e) =>
         {
+            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch) { dragged = false; return; }
             dragOrigin = e.GetCurrentPoint(sphereCanvas).Position; dragStart = (cameraAzimuth, cameraElevation); dragged = false;
             sphereCanvas.CapturePointer(e.Pointer);
         };
