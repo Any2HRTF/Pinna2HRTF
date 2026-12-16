@@ -91,7 +91,7 @@ public partial class MainWindow
         public int Nearest(double x) => Enumerable.Range(0, X.Length).MinBy(i => Math.Abs(X[i] - x));
     }
 
-    sealed record HRTFMesh(double[][] Vertices, int[][] Faces, double[][] Normals, double Extent)
+    sealed record HRTFMesh(double[][] Vertices, int[][] Faces, double[][] Normals, double Extent, string? Side)
     {
         public static HRTFMesh? Read(JsonElement json)
         {
@@ -108,7 +108,7 @@ public partial class MainWindow
             var outward = faces.Sum(f => { var n = Normal(f); return Enumerable.Range(0, 3).Sum(k => n[k] * (vertices[f[0]][k] + vertices[f[1]][k] + vertices[f[2]][k])); });
             if (outward < 0) faces = faces.Select(f => new[] { f[0], f[2], f[1] }).ToArray();
             var normals = faces.Select(f => { var n = Normal(f); var length = Math.Sqrt(n.Sum(x => x * x)); return length > 0 ? n.Select(x => x / length).ToArray() : new double[3]; }).ToArray();
-            return new HRTFMesh(vertices, faces, normals, vertices.Max(v => Math.Sqrt(v.Sum(x => x * x))));
+            return new HRTFMesh(vertices, faces, normals, vertices.Max(v => Math.Sqrt(v.Sum(x => x * x))), json.TryGetProperty("side", out var side) && side.ValueKind == JsonValueKind.String ? side.GetString() : null);
         }
     }
 
@@ -136,9 +136,11 @@ public partial class MainWindow
     async Task ShowHRTFAsync(Artifact artifact, CancellationToken lifetime)
     {
         var tools = EffectiveTools();
-        var ear = artifact.Side == "right" ? "right" : "left";
+        var ear = "left";
+        var bothEars = false;
         var source = artifact.Path;
         var planes = new[] { "median", "horizontal" };
+        var earBox = new ComboBox { Header = "Ear", ItemsSource = new[] { "Left Ear", "Right Ear" }, SelectedIndex = 0, IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch };
         var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve", "Interaural Time Difference" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var itdMethods = new[] { "threshold", "maxiacce" };
@@ -164,7 +166,7 @@ public partial class MainWindow
         ToolTipService.SetToolTip(export, "Export PNG…");
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { showsDirections, optionsButton, export } };
         var toolbar = new Grid { ColumnSpacing = 8 };
-        foreach (var (control, width) in new (FrameworkElement, double)[] { (plane, 100), (display, 140), (range, 100), (upsampled, 0), (actions, 0) })
+        foreach (var (control, width) in new (FrameworkElement, double)[] { (earBox, 90), (plane, 100), (display, 140), (range, 100), (upsampled, 0), (actions, 0) })
         {
             toolbar.ColumnDefinitions.Add(width > 0 ? new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = width } : new ColumnDefinition { Width = GridLength.Auto });
             control.VerticalAlignment = VerticalAlignment.Bottom;
@@ -208,7 +210,7 @@ public partial class MainWindow
         int? selectedRow = null; var revision = 0;
         (double[] X, double[] Y)? itd = null;
         HRTFDirections? directions = null; var pinned = new List<int>(); int? hoveredColumn = null; var directionsRevision = 0;
-        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; var meshRequested = false; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
+        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; string? meshEar = null; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
         Rect area = default; double[] columns = [], rows = [];
 
         bool Logarithmic() => logarithmic.IsOn && plot is { Frequency: true } current && current.X[0] > 0;
@@ -298,7 +300,7 @@ public partial class MainWindow
                         series.Add((directions.Title(pinned[slot]), directions.X, directions.Values[pinned[slot]], new SolidColorBrush(PinColors[slot % PinColors.Length])));
             if (plot == null || series.Count == 0) { spectrum.Visibility = Visibility.Collapsed; return; }
             spectrum.Visibility = Visibility.Visible;
-            spectrumTitle.Text = $"{(ear == "right" ? "Right" : "Left")} ear: " + string.Join(", ", series.Select(x => x.Title));
+            spectrumTitle.Text = (bothEars ? $"{(ear == "right" ? "Right" : "Left")} ear: " : "") + string.Join(", ", series.Select(x => x.Title));
             if (spectrumCanvas.ActualWidth < 50) return;
             var bounds = new Rect(62, 4, Math.Max(spectrumCanvas.ActualWidth - 62 - 84, 10), spectrumCanvas.Height - 26);
             var logarithmicAxis = Logarithmic() && series.All(x => x.X[0] > 0);
@@ -435,7 +437,7 @@ public partial class MainWindow
                 var light = Enumerable.Range(0, 3).Select(k => toward[k] * 0.8 + up[k] * 0.45 - right[k] * 0.35).ToArray();
                 var lightLength = Math.Sqrt(Dot(light, light));
                 var meshScale = radius * 0.4 / model.Extent;
-                var earSign = ear == "right" ? -1.0 : 1.0;
+                var earSign = (model.Side ?? ear) == "right" ? -1.0 : 1.0;
                 var pinna = model.Vertices.Max(v => -v[1] * earSign);
                 var screen = model.Vertices.Select(v => new Point(center.X + Dot(v, right) * meshScale, center.Y - Dot(v, up) * meshScale)).ToArray();
                 var accentColor = accent.Color;
@@ -519,9 +521,10 @@ public partial class MainWindow
         {
             if (showsDirections.IsChecked != true && pinned.Count == 0) { directions = null; DrawSphere(); return; }
             using var snapshot = CaptureTools(tools);
-            if (!meshRequested)
+            if (meshEar != ear)
             {
-                meshRequested = true;
+                meshEar = ear;
+                mesh = null;
                 try { mesh = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear }, lifetime)); }
                 catch (OperationCanceledException) { return; }
                 catch (Exception) { mesh = null; }
@@ -584,6 +587,7 @@ public partial class MainWindow
 
         var remembered = appPreferences.HRTFViewer;
         plane.SelectedIndex = Math.Max(0, Array.IndexOf(planes, remembered.Plane));
+        earBox.SelectedIndex = remembered.Ear == "right" ? 1 : 0;
         display.SelectedIndex = remembered.Display switch { "etc" => 1, "itd" when remembered.Plane == "horizontal" => 2, _ => 0 };
         range.SelectedIndex = Math.Clamp(remembered.FrequencyRange, 0, 3);
         minimum.Value = remembered.MinimumFrequency;
@@ -600,6 +604,7 @@ public partial class MainWindow
         void Remember()
         {
             remembered.Plane = PlaneName();
+            remembered.Ear = earBox.SelectedIndex == 1 ? "right" : "left";
             remembered.Display = DisplayName();
             remembered.FrequencyRange = Math.Max(range.SelectedIndex, 0);
             if (double.IsFinite(minimum.Value)) remembered.MinimumFrequency = minimum.Value;
@@ -625,6 +630,8 @@ public partial class MainWindow
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
             itdMethod.Visibility = display.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+            earBox.IsEnabled = bothEars && display.SelectedIndex != 2;
+            ear = bothEars && earBox.SelectedIndex == 1 ? "right" : "left";
             updating = false;
         }
         async void Changed() { if (lifetime.IsCancellationRequested || updating) return; UpdateVisibility(); Remember(); await Load(); }
@@ -633,7 +640,7 @@ public partial class MainWindow
             if (display.SelectedIndex == 2 && PlaneName() != "horizontal") { display.SelectedIndex = 0; return; }
             Changed();
         };
-        foreach (var box in new[] { plane, range, smoothing, dynamicRange, itdMethod }) box.SelectionChanged += (_, _) => Changed();
+        foreach (var box in new[] { earBox, plane, range, smoothing, dynamicRange, itdMethod }) box.SelectionChanged += (_, _) => Changed();
         range.SelectionChanged += (_, _) => { if (range.SelectedIndex == 3 && !updating) optionsButton.Flyout.ShowAt(optionsButton); };
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
@@ -734,6 +741,7 @@ public partial class MainWindow
                 var catalog = await RequestPythonAsync("hrtf", new { action = "inspect", source }, lifetime);
                 if (lifetime.IsCancellationRequested) return;
                 var hex = catalog.GetProperty("colormap").GetString() ?? "";
+                bothEars = catalog.GetProperty("ears").GetInt32() > 1;
                 if (catalog.TryGetProperty("upsampled", out var dense) && dense.ValueKind == JsonValueKind.Object)
                 {
                     upsampled.Visibility = Visibility.Visible;

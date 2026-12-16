@@ -417,7 +417,8 @@ class ProjectStatus:
                         if (source / "NC.inp").exists() and any((step / "pBoundary").exists() or (step / "pEvalGrid").exists() for step in listing(source / "be.out"))]
             found += numbered(computed, f"pressure-{side}", "pressure", f"{side.title()} sound pressure", side)
         hrtfs = sorted(path for path in listing(self.output_folder or "") if path.name.startswith("HRTF_") and path.suffix.lower() == ".sofa")
-        found += [artifact(f"hrtf-{side}", "hrtf", f"{side.title()} SOFA plot", hrtfs[0], side) for side in sides if hrtfs]
+        if hrtfs:
+            found.append(artifact("hrtf", "hrtf", "SOFA plot", hrtfs[0], sides[0] if len(sides) == 1 else None))
         return found
 
     def numcalc(self, include_solver_results):

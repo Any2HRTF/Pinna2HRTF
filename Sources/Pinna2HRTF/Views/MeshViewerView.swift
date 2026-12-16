@@ -60,7 +60,7 @@ struct MeshViewerView: View {
             Rectangle()
                 .fill(Color(nsColor: .viewportBackground(darkMode: colorScheme == .dark)))
             if let selection = store.viewer.selectedHRTF {
-                HRTFViewerView(selection: selection).id("\(selection.source.path)|\(selection.ear)")
+                HRTFViewerView(selection: selection).id(selection.source.path)
             } else if let source = store.viewer.selectedPressure {
                 PressureFieldView(source: source).id(source)
             } else if let image = store.viewer.selectedImage {

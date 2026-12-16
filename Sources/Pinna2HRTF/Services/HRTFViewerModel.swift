@@ -4,13 +4,13 @@ import UniformTypeIdentifiers
 
 struct HRTFSelection: Equatable {
     let source: URL
-    let ear: String
 }
 
 struct HRTFCatalog: Decodable {
     struct Upsampled: Decodable { let directions: Int }
     let colormap: String
     let directions: Int
+    let ears: Int
     let upsampled: Upsampled?
 }
 
@@ -63,8 +63,9 @@ struct HRTFMesh: Decodable {
     let faces: [SIMD3<Int>]
     let normals: [SIMD3<Double>]
     let extent: Double
+    let side: String?
 
-    private enum CodingKeys: String, CodingKey { case vertices, faces }
+    private enum CodingKeys: String, CodingKey { case vertices, faces, side }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -87,6 +88,7 @@ struct HRTFMesh: Decodable {
             return length > 0 ? value / length : .zero
         }
         extent = vertices.map { ($0 * $0).sum().squareRoot() }.max() ?? 0
+        side = try values.decodeIfPresent(String.self, forKey: .side)
     }
 }
 
@@ -148,6 +150,7 @@ enum HRTFFrequencyRange: String, CaseIterable, Identifiable, Codable {
 }
 
 struct HRTFViewerSettings: Codable, Equatable {
+    var ear = "left"
     var plane = HRTFPlane.median
     var display = HRTFDisplay.magnitude
     var frequencyRange = HRTFFrequencyRange.full
@@ -180,14 +183,16 @@ struct HRTFViewerSettings: Codable, Equatable {
         lockedScale = try values.decodeIfPresent([Double].self, forKey: .lockedScale)
         itdMethod = try values.decodeIfPresent(HRTFITDMethod.self, forKey: .itdMethod) ?? defaults.itdMethod
         showsDirections = try values.decodeIfPresent(Bool.self, forKey: .showsDirections) ?? defaults.showsDirections
+        ear = try values.decodeIfPresent(String.self, forKey: .ear) == "right" ? "right" : "left"
         if display == .itd && plane != .horizontal { display = .magnitude }
     }
 }
 
 @MainActor
 final class HRTFViewerModel: ObservableObject {
-    let ear: String
     let source: URL
+    var ear: String { catalog?.ears == 1 ? "left" : settings.ear }
+    var hasBothEars: Bool { (catalog?.ears ?? 0) > 1 }
     @Published var settings = AppPreferences.stored(HRTFViewerSettings.self, forKey: AppPreferences.hrtfViewer) ?? HRTFViewerSettings() {
         didSet {
             let lockedScale = settings.lockScale ? settings.lockedScale ?? [scale.lowerBound, scale.upperBound] : nil
@@ -205,7 +210,7 @@ final class HRTFViewerModel: ObservableObject {
     @Published private(set) var directions: HRTFDirections?
     @Published var pinned: [Int] = []
     @Published private(set) var mesh: HRTFMesh?
-    private var requestedMesh = false
+    private var meshEar: String?
     @Published private(set) var colors: [Color] = []
     @Published private(set) var scale: ClosedRange<Double> = -50...0
     @Published private(set) var loading = false
@@ -213,7 +218,6 @@ final class HRTFViewerModel: ObservableObject {
     @Published var exportError: String?
 
     init(selection: HRTFSelection) {
-        ear = selection.ear
         source = selection.source
         if let locked = settings.lockedScale, locked.count == 2, locked[0] < locked[1] { scale = locked[0]...locked[1] }
     }
@@ -270,8 +274,9 @@ final class HRTFViewerModel: ObservableObject {
 
     func loadDirections() async {
         guard !directionsKey.isEmpty else { return }
-        if !requestedMesh {
-            requestedMesh = true
+        if meshEar != ear {
+            meshEar = ear
+            mesh = nil
             mesh = try? await Self.call(["action": "mesh", "source": source.path, "ear": ear], as: HRTFMesh.self)
         }
         do {

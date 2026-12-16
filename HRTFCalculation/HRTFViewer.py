@@ -100,7 +100,7 @@ def smooth(power, frequencies, fraction):
 
 def receiver(sofa, ear):
     count = np.asarray(sofa.ReceiverPosition).shape[0]
-    index = {"left": 0, "right": 1}[ear]
+    index = 0 if count == 1 else {"left": 0, "right": 1}[ear]
     if index >= count:
         raise ValueError(f"The SOFA file has no {ear} ear.")
     return index
@@ -297,18 +297,19 @@ MESH_FACES = 4000
 
 
 def simulation_mesh_folder(source, ear):
-    side = "Right" if ear == "right" else "Left"
+    sides = ("Right", "Left") if ear == "right" else ("Left", "Right")
     for folder in Path(source).resolve().parents:
-        mesh = folder / "Projects" / side / "ObjectMeshes" / "Reference"
-        if (mesh / "Nodes.txt").is_file() and (mesh / "Elements.txt").is_file():
-            return mesh
+        meshes = [folder / "Projects" / side / "ObjectMeshes" / "Reference" for side in sides]
+        found = [mesh for mesh in meshes if (mesh / "Nodes.txt").is_file() and (mesh / "Elements.txt").is_file()]
+        if found:
+            return found[0]
     return None
 
 
 def mesh(command):
     folder = simulation_mesh_folder(command["source"], command.get("ear", "left"))
     if folder is None:
-        return {"path": None, "vertices": [], "faces": []}
+        return {"path": None, "side": None, "vertices": [], "faces": []}
     vertices = np.loadtxt(folder / "Nodes.txt", skiprows=1, ndmin=2)[:, 1:4]
     faces = np.loadtxt(folder / "Elements.txt", skiprows=1, ndmin=2, dtype=np.int64)[:, 1:4]
     if len(faces) > MESH_FACES:
@@ -318,7 +319,7 @@ def mesh(command):
         meshes.add_mesh(meshlab.Mesh(vertex_matrix=vertices, face_matrix=faces))
         meshes.meshing_decimation_quadric_edge_collapse(targetfacenum=MESH_FACES, preservenormal=True, autoclean=True)
         vertices, faces = meshes.current_mesh().vertex_matrix(), meshes.current_mesh().face_matrix()
-    return {"path": str(folder), "vertices": np.round(vertices, 5).tolist(), "faces": faces.astype(int).tolist()}
+    return {"path": str(folder), "side": folder.parents[1].name.lower(), "vertices": np.round(vertices, 5).tolist(), "faces": faces.astype(int).tolist()}
 
 
 def execute(command):

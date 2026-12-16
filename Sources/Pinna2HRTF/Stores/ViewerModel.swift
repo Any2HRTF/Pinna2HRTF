@@ -99,7 +99,7 @@ final class ViewerModel: ObservableObject {
         if artifact.isHRTF {
             clearMicrophonePlacementSession()
             resetViewer()
-            selectedHRTF = HRTFSelection(source: artifact.url, ear: artifact.key?.hasSuffix("right") == true ? "right" : "left")
+            selectedHRTF = HRTFSelection(source: artifact.url)
             selectedMesh = artifact.url
         } else if artifact.isPressure {
             clearMicrophonePlacementSession()

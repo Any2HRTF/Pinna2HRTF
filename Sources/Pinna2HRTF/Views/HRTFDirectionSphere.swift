@@ -104,7 +104,7 @@ struct HRTFDirectionSphere: View {
         let scale = view.radius * 0.4 / mesh.extent
         let light = view.toward * 0.8 + view.up * 0.45 - view.right * 0.35
         let lightDirection = light / (light * light).sum().squareRoot()
-        let earSign = model.ear == "right" ? -1.0 : 1.0
+        let earSign = (mesh.side ?? model.ear) == "right" ? -1.0 : 1.0
         let pinna = mesh.vertices.map { -$0.y * earSign }.max() ?? mesh.extent
         let points = mesh.vertices.map { vertex in
             CGPoint(x: view.center.x + (vertex * view.right).sum() * scale, y: view.center.y - (vertex * view.up).sum() * scale)

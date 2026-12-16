@@ -68,6 +68,14 @@ struct HRTFViewerView: View {
     }
 
     @ViewBuilder private var selectors: some View {
+        Picker("Ear", selection: $model.settings.ear) {
+            Text("Left Ear").tag("left")
+            Text("Right Ear").tag("right")
+        }
+        .labelsHidden()
+        .frame(minWidth: 56, maxWidth: 110)
+        .disabled(!model.hasBothEars || model.settings.display == .itd)
+        .help(model.settings.display == .itd ? "The interaural time difference uses both ears" : "Ear")
         Picker("Plane", selection: $model.settings.plane) {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
@@ -210,7 +218,7 @@ struct HRTFViewerView: View {
         let lower = series.compactMap(\.x.first).min() ?? 0, upper = series.compactMap(\.x.last).max() ?? 1
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
-                Text("\(model.ear.capitalized) ear").font(.callout.weight(.semibold))
+                if model.hasBothEars { Text("\(model.ear.capitalized) ear").font(.callout.weight(.semibold)) }
                 ForEach(series) { line in
                     Label { Text(line.title) } icon: { Circle().fill(line.color).frame(width: 8, height: 8) }
                         .font(.callout)

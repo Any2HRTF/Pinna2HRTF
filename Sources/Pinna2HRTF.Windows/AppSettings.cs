@@ -65,6 +65,7 @@ internal sealed class HRTFViewerPreferences
     public bool ShowUpsampled { get; set; }
     public string ItdMethod { get; set; } = "threshold";
     public bool ShowsDirections { get; set; }
+    public string Ear { get; set; } = "left";
 }
 
 internal sealed class PressureViewerPreferences
