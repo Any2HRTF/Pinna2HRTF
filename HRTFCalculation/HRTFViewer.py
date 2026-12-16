@@ -25,7 +25,6 @@ PARULA = bytes.fromhex(
     "f5e526f5e626f5e825f5e924f5eb23f5ec22f5ee21f6ef20f6f11ff6f21ef7f41cf7f51bf8f71af8f818f9f916f9fb15"
 )
 PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)"}
-ITD_METHODS = ("threshold", "maxiacce")
 PLANE_TOLERANCE_DEGREES = 2
 PLOT_IMAGES = ("HRIR_*_3D_*_plane.jpeg", "HRTF_*_plane.png")
 
@@ -180,8 +179,6 @@ def limited(level, command):
 
 
 def plot(command):
-    if command.get("display") == "itd":
-        raise ValueError("Use the itd action for interaural time differences.")
     sofa = display_sofa(command)
     rows, angle, ear = selected_directions(sofa, command)
     axis, axis_label, level = levels(command, sofa, rows, ear)
@@ -202,41 +199,6 @@ def directions(command):
     return {"azimuth": np.round((position[:, 0] + 180) % 360 - 180, 3).tolist(), "elevation": np.round(position[:, 1], 3).tolist(),
             "x": axis.tolist(), "x_label": axis_label, "values": np.round(level, 1).tolist(), "plane": plane_rows.tolist(),
             "unit": "dB re max" if command.get("normalize", True) else "dB", "minimum": float(level.min()), "maximum": float(level.max())}
-
-
-def interaural_time_differences(impulses, delay, rate, method):
-    from scipy.signal import butter, hilbert, resample_poly, sosfiltfilt
-    oversampling = 8
-    filtered = resample_poly(sosfiltfilt(butter(8, min(3000, rate * 0.45), fs=rate, output="sos"), impulses, axis=-1), oversampling, 1, axis=-1)
-    if method == "threshold":
-        envelope = np.abs(filtered)
-        onset = np.argmax(envelope >= envelope.max(axis=-1, keepdims=True) * 10 ** (-10 / 20), axis=-1)
-        arrival = (onset / oversampling + delay) / rate
-        return arrival[:, 0] - arrival[:, 1]
-    envelope = np.abs(hilbert(filtered, axis=-1))
-    left, right = envelope[:, 0], envelope[:, 1]
-    size = 2 * envelope.shape[-1]
-    correlation = np.fft.irfft(np.fft.rfft(left, size) * np.conj(np.fft.rfft(right, size)), size)
-    lag = np.argmax(correlation, axis=-1)
-    lag = np.where(lag >= size // 2, lag - size, lag)
-    return (lag / oversampling + delay[:, 0] - delay[:, 1]) / rate
-
-
-def itd(command):
-    if command.get("plane", "horizontal") != "horizontal":
-        raise ValueError("Interaural time differences are shown for the horizontal plane.")
-    method = command.get("itd_method", "threshold")
-    if method not in ITD_METHODS:
-        raise ValueError(f"Unknown ITD method: {method}")
-    sofa = impulse_response_sofa(command)
-    if np.asarray(sofa.ReceiverPosition).shape[0] < 2:
-        raise ValueError("Interaural time differences need both ears.")
-    rows, angle = plane_directions(source_positions(sofa), "horizontal")
-    if len(rows) == 0:
-        raise ValueError(f"No directions lie within {PLANE_TOLERANCE_DEGREES}° of this plane.")
-    impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, :2]
-    difference = interaural_time_differences(impulses, sample_delays(sofa)[rows, :2], sampling_rate(sofa), method) * 1e6
-    return {"x": angle.tolist(), "y": np.round(difference, 2).tolist(), "x_label": "Azimuth (deg)", "y_label": "ITD (µs)", "method": method}
 
 
 def inspect(command):
@@ -260,21 +222,15 @@ def export(command):
     from matplotlib.figure import Figure
     from matplotlib.ticker import MaxNLocator, ScalarFormatter
     import matplotlib as mpl
-    interaural = command.get("display") == "itd"
-    data = itd(command) if interaural else plot(command)
+    data = plot(command)
     style = {"font.family": ["Helvetica", "Arial", "DejaVu Sans"], "font.size": 10, "axes.autolimit_mode": "round_numbers",
              "axes.xmargin": 0, "axes.ymargin": 0, "xtick.direction": "in", "ytick.direction": "in"}
     with mpl.rc_context(style):
-        figure = Figure(figsize=(6, 5) if not interaural else (6, 3.6), dpi=200)
+        figure = Figure(figsize=(6, 5), dpi=200)
         axes = figure.add_subplot()
-        if interaural:
-            axes.plot(data["x"], data["y"], color="#0072bd", linewidth=1.5, marker="o", markersize=2.5)
-            axes.axhline(0, color="0.6", linewidth=0.8)
-            axes.grid(True, color="0.9")
-        else:
-            values = np.asarray(data["values"])
-            mesh = axes.pcolormesh(data["x"], data["y"], values[:-1, :-1], shading="flat", vmin=data["minimum"], vmax=data["maximum"],
-                                   cmap=ListedColormap(np.frombuffer(PARULA, dtype=np.uint8).reshape(-1, 3) / 255))
+        values = np.asarray(data["values"])
+        mesh = axes.pcolormesh(data["x"], data["y"], values[:-1, :-1], shading="flat", vmin=data["minimum"], vmax=data["maximum"],
+                               cmap=ListedColormap(np.frombuffer(PARULA, dtype=np.uint8).reshape(-1, 3) / 255))
         if command.get("log_frequency") and data["x_label"].startswith("Frequency"):
             axes.set_xscale("log")
         else:
@@ -284,10 +240,9 @@ def export(command):
         axes.autoscale()
         axes.spines[["top", "right"]].set_visible(False)
         axes.set(xlabel=data["x_label"], ylabel=data["y_label"])
-        subject = "Interaural time difference" if interaural else f"{command.get('ear', 'left').title()} ear"
+        subject = f"{command.get('ear', 'left').title()} ear"
         axes.set_title(f"{subject}, {plane_title(command)}{', upsampled' if command.get('upsampled') else ''}", fontweight="bold")
-        if not interaural:
-            figure.colorbar(mesh, ax=axes, label=data["unit"]).ax.tick_params(direction="in")
+        figure.colorbar(mesh, ax=axes, label=data["unit"]).ax.tick_params(direction="in")
         figure.tight_layout()
         figure.savefig(command["output"], facecolor="white")
     return {"output": str(command["output"])}
@@ -324,6 +279,6 @@ def mesh(command):
 
 def execute(command):
     action = command.get("action")
-    if action in ("inspect", "plot", "export", "directions", "itd", "mesh"):
-        return {"inspect": inspect, "plot": plot, "export": export, "directions": directions, "itd": itd, "mesh": mesh}[action](command)
+    if action in ("inspect", "plot", "export", "directions", "mesh"):
+        return {"inspect": inspect, "plot": plot, "export": export, "directions": directions, "mesh": mesh}[action](command)
     raise ValueError("Unknown HRTF viewer command")

@@ -19,13 +19,7 @@ struct HRTFViewerView: View {
             .padding(12)
             Divider()
             ZStack {
-                if let lines = model.lines, model.settings.display == .itd {
-                    HStack(spacing: 0) {
-                        interauralTimeDifference(lines).padding(16)
-                        directionsPanel
-                    }
-                    .opacity(model.loading ? 0.5 : 1)
-                } else if let plot = model.plot {
+                if let plot = model.plot {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic(plot), hover: $hover)
@@ -47,7 +41,7 @@ struct HRTFViewerView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.regularMaterial)
-                } else if model.plot == nil && model.lines == nil {
+                } else if model.plot == nil {
                     ProgressView("Loading HRTF…")
                 }
             }
@@ -60,7 +54,6 @@ struct HRTFViewerView: View {
         }
         .task(id: model.directionsKey) { await model.loadDirections() }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
-        .onChange(of: model.settings.plane) { if model.settings.plane != .horizontal && model.settings.display == .itd { model.settings.display = .magnitude } }
         .onChange(of: model.settings.frequencyRange) { if model.settings.frequencyRange == .custom { showsOptions = true } }
         .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
             Button("OK") { model.exportError = nil }
@@ -74,8 +67,8 @@ struct HRTFViewerView: View {
         }
         .labelsHidden()
         .frame(minWidth: 56, maxWidth: 110)
-        .disabled(!model.hasBothEars || model.settings.display == .itd)
-        .help(model.settings.display == .itd ? "The interaural time difference uses both ears" : "Ear")
+        .disabled(!model.hasBothEars)
+        .help("Ear")
         Picker("Plane", selection: $model.settings.plane) {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
@@ -83,7 +76,7 @@ struct HRTFViewerView: View {
         .frame(minWidth: 56, maxWidth: 120)
         .help("Plane")
         Picker("Display", selection: $model.settings.display) {
-            ForEach(HRTFDisplay.allCases.filter { $0 != .itd || model.settings.plane == .horizontal }) { Text($0.title).tag($0) }
+            ForEach(HRTFDisplay.allCases) { Text($0.title).tag($0) }
         }
         .labelsHidden()
         .frame(minWidth: 64, maxWidth: 210)
@@ -115,7 +108,7 @@ struct HRTFViewerView: View {
         Button("Export PNG…", systemImage: "square.and.arrow.up") { model.export() }
             .labelStyle(.iconOnly)
             .help("Export PNG…")
-            .disabled(model.plot == nil && model.lines == nil)
+            .disabled(model.plot == nil)
     }
 
     private var options: some View {
@@ -128,11 +121,6 @@ struct HRTFViewerView: View {
                         TextField("Maximum", value: $model.settings.maximumFrequency, format: .number.grouping(.never)).labelsHidden().frame(width: 64)
                         Text("Hz")
                     }
-                }
-            }
-            if model.settings.display == .itd {
-                Picker("ITD method", selection: $model.settings.itdMethod) {
-                    ForEach(HRTFITDMethod.allCases) { Text($0.title).tag($0) }
                 }
             }
             Toggle("Logarithmic frequency axis", isOn: $model.settings.logFrequency).disabled(model.settings.display != .magnitude)
@@ -247,21 +235,6 @@ struct HRTFViewerView: View {
             .chartXAxisLabel(plot.xLabel)
             .chartYAxisLabel(plot.unit)
         }
-    }
-
-    private func interauralTimeDifference(_ lines: HRTFLines) -> some View {
-        Chart {
-            RuleMark(y: .value(lines.yLabel, 0)).foregroundStyle(.secondary.opacity(0.5))
-            ForEach(Array(zip(lines.x, lines.y).enumerated()), id: \.offset) { _, point in
-                LineMark(x: .value(lines.xLabel, point.0), y: .value(lines.yLabel, point.1))
-                PointMark(x: .value(lines.xLabel, point.0), y: .value(lines.yLabel, point.1)).symbolSize(lines.x.count > 60 ? 8 : 24)
-            }
-        }
-        .chartXScale(domain: -180...180)
-        .chartXAxis { AxisMarks(values: Array(stride(from: -180.0, through: 180, by: 45))) }
-        .chartXAxisLabel(lines.xLabel)
-        .chartYAxisLabel(lines.yLabel)
-        .accessibilityLabel("Interaural time difference over azimuth")
     }
 }
 

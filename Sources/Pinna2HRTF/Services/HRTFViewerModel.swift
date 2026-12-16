@@ -27,15 +27,6 @@ struct HRTFPlot: Decodable {
     enum CodingKeys: String, CodingKey { case x, y, values, unit, minimum, maximum, xLabel = "x_label", yLabel = "y_label" }
 }
 
-struct HRTFLines: Decodable {
-    let x: [Double]
-    let y: [Double]
-    let xLabel: String
-    let yLabel: String
-
-    enum CodingKeys: String, CodingKey { case x, y, xLabel = "x_label", yLabel = "y_label" }
-}
-
 struct HRTFDirections: Decodable {
     let azimuth: [Double]
     let elevation: [Double]
@@ -102,26 +93,16 @@ enum HRTFPlane: String, CaseIterable, Identifiable, Codable {
 }
 
 enum HRTFDisplay: String, CaseIterable, Identifiable, Codable {
-    case magnitude, etc, itd
+    case magnitude, etc
     var id: String { rawValue }
     var title: String {
         switch self {
         case .magnitude: "Magnitude Spectrum"
         case .etc: "Energy–Time Curve"
-        case .itd: "Interaural Time Difference"
         }
     }
     init(from decoder: Decoder) throws {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .magnitude
-    }
-}
-
-enum HRTFITDMethod: String, CaseIterable, Identifiable, Codable {
-    case threshold, maxiacce
-    var id: String { rawValue }
-    var title: String { self == .threshold ? "Threshold" : "Maximum IACC" }
-    init(from decoder: Decoder) throws {
-        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .threshold
     }
 }
 
@@ -162,7 +143,6 @@ struct HRTFViewerSettings: Codable, Equatable {
     var normalize = true
     var lockScale = false
     var lockedScale: [Double]?
-    var itdMethod = HRTFITDMethod.threshold
     var showsDirections = false
 
     init() {}
@@ -181,10 +161,8 @@ struct HRTFViewerSettings: Codable, Equatable {
         normalize = try values.decodeIfPresent(Bool.self, forKey: .normalize) ?? defaults.normalize
         lockScale = try values.decodeIfPresent(Bool.self, forKey: .lockScale) ?? defaults.lockScale
         lockedScale = try values.decodeIfPresent([Double].self, forKey: .lockedScale)
-        itdMethod = try values.decodeIfPresent(HRTFITDMethod.self, forKey: .itdMethod) ?? defaults.itdMethod
         showsDirections = try values.decodeIfPresent(Bool.self, forKey: .showsDirections) ?? defaults.showsDirections
         ear = try values.decodeIfPresent(String.self, forKey: .ear) == "right" ? "right" : "left"
-        if display == .itd && plane != .horizontal { display = .magnitude }
     }
 }
 
@@ -206,7 +184,6 @@ final class HRTFViewerModel: ObservableObject {
     @Published private(set) var catalog: HRTFCatalog?
     @Published var selectedRow: Int?
     @Published private(set) var plot: HRTFPlot?
-    @Published private(set) var lines: HRTFLines?
     @Published private(set) var directions: HRTFDirections?
     @Published var pinned: [Int] = []
     @Published private(set) var mesh: HRTFMesh?
@@ -229,7 +206,6 @@ final class HRTFViewerModel: ObservableObject {
         let bounds = settings.frequencyRange == .custom ? (settings.minimumFrequency, settings.maximumFrequency) : settings.frequencyRange.bounds
         if let bounds { command["min_frequency"] = bounds.0; command["max_frequency"] = bounds.1 }
         if showsUpsampled, catalog?.upsampled != nil { command["upsampled"] = true }
-        if settings.display == .itd { command["itd_method"] = settings.itdMethod.rawValue }
         return command
     }
 
@@ -261,10 +237,7 @@ final class HRTFViewerModel: ObservableObject {
     }
 
     var directionsRequest: [String: Any] {
-        var command = request.merging(["action": "directions"]) { $1 }
-        if settings.display == .itd { command["display"] = HRTFDisplay.magnitude.rawValue }
-        command.removeValue(forKey: "itd_method")
-        return command
+        request.merging(["action": "directions"]) { $1 }
     }
 
     var directionsKey: String {
@@ -298,22 +271,6 @@ final class HRTFViewerModel: ObservableObject {
 
     func load() async {
         loading = true
-        if settings.display == .itd {
-            do {
-                let result = try await Self.call(request.merging(["action": "itd"]) { $1 }, as: HRTFLines.self)
-                guard !Task.isCancelled else { return }
-                lines = result
-                plot = nil
-                selectedRow = nil
-                error = nil
-            } catch {
-                guard !Task.isCancelled else { return }
-                lines = nil
-                self.error = error.localizedDescription
-            }
-            loading = false
-            return
-        }
         let command = request.merging(["action": "plot"]) { $1 }
         do {
             let result = try await Self.call(command, as: HRTFPlot.self)
@@ -322,7 +279,6 @@ final class HRTFViewerModel: ObservableObject {
                 throw ProjectValidation.Failure(message: "Invalid HRTF plot data.")
             }
             plot = result
-            lines = nil
             error = nil
             if !settings.lockScale { scale = result.minimum...max(result.maximum, result.minimum + 0.001) }
             if let row = selectedRow, row >= result.y.count { selectedRow = nil }
@@ -344,8 +300,7 @@ final class HRTFViewerModel: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.directoryURL = source.deletingLastPathComponent()
-        let subject = settings.display == .itd ? "itd" : ear
-        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(subject)_\(settings.plane.rawValue)\(request["upsampled"] == nil ? "" : "_upsampled").png"
+        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(ear)_\(settings.plane.rawValue)\(request["upsampled"] == nil ? "" : "_upsampled").png"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let command = request.merging(["action": "export", "output": url.path]) { $1 }
         Task {

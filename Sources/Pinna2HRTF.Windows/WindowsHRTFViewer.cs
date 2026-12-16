@@ -142,9 +142,7 @@ public partial class MainWindow
         var planes = new[] { "median", "horizontal" };
         var earBox = new ComboBox { Header = "Ear", ItemsSource = new[] { "Left Ear", "Right Ear" }, SelectedIndex = 0, IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch };
         var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve", "Interaural Time Difference" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var itdMethods = new[] { "threshold", "maxiacce" };
-        var itdMethod = new ComboBox { Header = "ITD method", ItemsSource = new[] { "Threshold", "Maximum IACC" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var showsDirections = new ToggleButton { Content = new SymbolIcon(Symbol.World), VerticalAlignment = VerticalAlignment.Bottom };
         ToolTipService.SetToolTip(showsDirections, "Show all directions around the head. Drag, swipe or scroll to rotate the sphere; pinch or Ctrl+scroll to zoom.");
         var upsampled = new CheckBox { Content = "Upsampled", Visibility = Visibility.Collapsed, MinWidth = 0 };
@@ -159,7 +157,7 @@ public partial class MainWindow
         var normalize = new ToggleSwitch { Header = "Normalize to maximum", IsOn = true };
         var locked = new ToggleSwitch { Header = "Lock color scale" };
         ToolTipService.SetToolTip(locked, "Keep the color range when changing the plane or display");
-        var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, itdMethod, logarithmic, smoothing, dynamicRange, normalize, locked } };
+        var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, logarithmic, smoothing, dynamicRange, normalize, locked } };
         var optionsButton = new DropDownButton { Content = new SymbolIcon(Symbol.Setting), VerticalAlignment = VerticalAlignment.Bottom, Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
         var export = new Button { Content = new SymbolIcon(Symbol.Save), IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
         ToolTipService.SetToolTip(optionsButton, "Options");
@@ -208,7 +206,6 @@ public partial class MainWindow
 
         HRTFPlot? plot = null; SolidColorBrush[] palette = []; (double Low, double High) scale = (-50, 0);
         int? selectedRow = null; var revision = 0;
-        (double[] X, double[] Y)? itd = null;
         HRTFDirections? directions = null; var pinned = new List<int>(); int? hoveredColumn = null; var directionsRevision = 0;
         double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; string? meshEar = null; string? meshLoading = null; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
         Rect area = default; double[] columns = [], rows = [];
@@ -285,7 +282,7 @@ public partial class MainWindow
         }
 
         var accent = new SolidColorBrush(Application.Current.Resources.TryGetValue("SystemAccentColor", out var accentValue) && accentValue is global::Windows.UI.Color accentColor ? accentColor : Colors.DodgerBlue);
-        string DisplayName() => display.SelectedIndex switch { 1 => "etc", 2 => "itd", _ => "magnitude" };
+        string DisplayName() => display.SelectedIndex == 1 ? "etc" : "magnitude";
         string PlaneName() => planes[Math.Max(plane.SelectedIndex, 0)];
 
         void DrawSpectrum()
@@ -324,31 +321,6 @@ public partial class MainWindow
             }
             foreach (var tick in AxisTicks(low, high, 3))
                 Label(spectrumCanvas, $"{tick:0}", bounds.Left - 56, SY(tick) - 8, 50, TextAlignment.Right);
-        }
-
-        void DrawITD()
-        {
-            canvas.Children.Clear();
-            if (itd is not { } curve || curve.X.Length == 0 || canvas.ActualWidth < 50 || canvas.ActualHeight < 50) return;
-            var bounds = new Rect(62, 4, Math.Max(canvas.ActualWidth - 62 - 24, 10), Math.Max(canvas.ActualHeight - 4 - 46, 10));
-            var limit = Math.Max(curve.Y.Max(value => Math.Abs(value)) * 1.1, 100);
-            double SX(double v) => bounds.X + (v + 180) / 360 * bounds.Width;
-            double SY(double v) => bounds.Y + (limit - v) / (2 * limit) * bounds.Height;
-            Stroke(canvas, bounds.Left, bounds.Top, bounds.Left, bounds.Bottom);
-            Stroke(canvas, bounds.Left, bounds.Bottom, bounds.Right, bounds.Bottom);
-            Stroke(canvas, bounds.Left, SY(0), bounds.Right, SY(0));
-            var line = new Polyline { Stroke = accent, StrokeThickness = 1.5 };
-            for (var i = 0; i < curve.X.Length; i++) line.Points.Add(new Point(SX(curve.X[i]), SY(curve.Y[i])));
-            canvas.Children.Add(line);
-            for (var tick = -180.0; tick <= 180; tick += 45)
-            {
-                Stroke(canvas, SX(tick), bounds.Bottom, SX(tick), bounds.Bottom + 4);
-                Label(canvas, $"{tick:0}", SX(tick) - 30, bounds.Bottom + 6, 60, TextAlignment.Center);
-            }
-            foreach (var tick in AxisTicks(-limit, limit, Math.Max((int)(bounds.Height / 45), 2)))
-                Label(canvas, $"{tick:0}", bounds.Left - 56, SY(tick) - 8, 50, TextAlignment.Right);
-            Label(canvas, "Azimuth (deg)", bounds.Left, bounds.Bottom + 24, bounds.Width, TextAlignment.Center, muted: false);
-            Label(canvas, "ITD (µs)", 2, bounds.Bottom, bounds.Height, TextAlignment.Center, -90, muted: false);
         }
 
         (double X, double Y, double Depth) Project(double x, double y, double z, Point center, double radius)
@@ -513,7 +485,6 @@ public partial class MainWindow
             (double Low, double High)? bounds = range.SelectedIndex switch { 1 => (0, 3000), 2 => (3000, 18000), 3 => (minimum.Value, maximum.Value), _ => null };
             if (bounds is { } b && double.IsFinite(b.Low) && double.IsFinite(b.High)) { request["min_frequency"] = b.Low; request["max_frequency"] = b.High; }
             if (upsampled.Visibility == Visibility.Visible && upsampled.IsChecked == true) request["upsampled"] = true;
-            if (DisplayName() == "itd") request["itd_method"] = itdMethods[Math.Max(itdMethod.SelectedIndex, 0)];
             return request;
         }
 
@@ -533,12 +504,9 @@ public partial class MainWindow
                 if (wanted == ear) { mesh = loaded; meshEar = wanted; DrawSphere(); }
             }
             var requested = ++directionsRevision;
-            var request = Request("directions");
-            if (DisplayName() == "itd") request["display"] = "magnitude";
-            request.Remove("itd_method");
             try
             {
-                var result = HRTFDirections.Read(await RequestPythonAsync("hrtf", request, lifetime));
+                var result = HRTFDirections.Read(await RequestPythonAsync("hrtf", Request("directions"), lifetime));
                 if (lifetime.IsCancellationRequested || requested != directionsRevision) return;
                 if (directions == null || !directions.Azimuth.SequenceEqual(result.Azimuth)) pinned.Clear();
                 directions = result;
@@ -555,34 +523,20 @@ public partial class MainWindow
             hrtfStatus.Text = "Loading HRTF…";
             try
             {
-                if (DisplayName() == "itd")
-                {
-                    var result = await RequestPythonAsync("hrtf", Request("itd"), lifetime);
-                    if (lifetime.IsCancellationRequested || requested != revision) return;
-                    double[] Numbers(JsonElement array) => array.EnumerateArray().Select(x => x.GetDouble()).ToArray();
-                    itd = (Numbers(result.GetProperty("x")), Numbers(result.GetProperty("y")));
-                    plot = null; selectedRow = null;
-                    export.IsEnabled = true;
-                    hrtfStatus.Text = $"{itd.Value.X.Length} directions";
-                    DrawITD(); DrawSpectrum();
-                }
-                else
-                {
-                    var result = HRTFPlot.Read(await RequestPythonAsync("hrtf", Request("plot"), lifetime));
-                    if (lifetime.IsCancellationRequested || requested != revision) return;
-                    plot = result; itd = null;
-                    if (!locked.IsOn) scale = (result.Minimum, Math.Max(result.Maximum, result.Minimum + 0.001));
-                    if (selectedRow >= result.Y.Length) selectedRow = null;
-                    export.IsEnabled = true;
-                    hrtfStatus.Text = $"{result.Y.Length} directions";
-                    Draw(); DrawSpectrum();
-                }
+                var result = HRTFPlot.Read(await RequestPythonAsync("hrtf", Request("plot"), lifetime));
+                if (lifetime.IsCancellationRequested || requested != revision) return;
+                plot = result;
+                if (!locked.IsOn) scale = (result.Minimum, Math.Max(result.Maximum, result.Minimum + 0.001));
+                if (selectedRow >= result.Y.Length) selectedRow = null;
+                export.IsEnabled = true;
+                hrtfStatus.Text = $"{result.Y.Length} directions";
+                Draw(); DrawSpectrum();
             }
             catch (OperationCanceledException) { }
             catch (Exception error)
             {
                 if (lifetime.IsCancellationRequested || requested != revision) return;
-                plot = null; itd = null; export.IsEnabled = false; canvas.Children.Clear(); spectrum.Visibility = Visibility.Collapsed;
+                plot = null; export.IsEnabled = false; canvas.Children.Clear(); spectrum.Visibility = Visibility.Collapsed;
                 hrtfStatus.Text = error.Message;
             }
             await LoadDirections();
@@ -591,7 +545,7 @@ public partial class MainWindow
         var remembered = appPreferences.HRTFViewer;
         plane.SelectedIndex = Math.Max(0, Array.IndexOf(planes, remembered.Plane));
         earBox.SelectedIndex = remembered.Ear == "right" ? 1 : 0;
-        display.SelectedIndex = remembered.Display switch { "etc" => 1, "itd" when remembered.Plane == "horizontal" => 2, _ => 0 };
+        display.SelectedIndex = remembered.Display == "etc" ? 1 : 0;
         range.SelectedIndex = Math.Clamp(remembered.FrequencyRange, 0, 3);
         minimum.Value = remembered.MinimumFrequency;
         maximum.Value = remembered.MaximumFrequency;
@@ -601,7 +555,6 @@ public partial class MainWindow
         normalize.IsOn = remembered.Normalize;
         locked.IsOn = remembered.LockScale;
         upsampled.IsChecked = remembered.ShowUpsampled;
-        itdMethod.SelectedIndex = Math.Max(0, Array.IndexOf(itdMethods, remembered.ItdMethod));
         showsDirections.IsChecked = remembered.ShowsDirections;
         if (remembered.LockScale && remembered.LockedScale is [var lockedLow, var lockedHigh] && lockedLow < lockedHigh) scale = (lockedLow, lockedHigh);
         void Remember()
@@ -619,7 +572,6 @@ public partial class MainWindow
             remembered.LockScale = locked.IsOn;
             remembered.LockedScale = locked.IsOn ? [scale.Low, scale.High] : null;
             remembered.ShowUpsampled = upsampled.IsChecked == true;
-            remembered.ItdMethod = itdMethods[Math.Max(itdMethod.SelectedIndex, 0)];
             remembered.ShowsDirections = showsDirections.IsChecked == true;
             SaveAppPreferences();
         }
@@ -628,29 +580,22 @@ public partial class MainWindow
         void UpdateVisibility()
         {
             updating = true;
-            if (PlaneName() != "horizontal" && display.SelectedIndex == 2) display.SelectedIndex = 0;
             range.IsEnabled = display.SelectedIndex == 0;
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
-            itdMethod.Visibility = display.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
-            earBox.IsEnabled = bothEars && display.SelectedIndex != 2;
+            earBox.IsEnabled = bothEars;
             ear = bothEars && earBox.SelectedIndex == 1 ? "right" : "left";
             updating = false;
         }
         async void Changed() { if (lifetime.IsCancellationRequested || updating) return; UpdateVisibility(); Remember(); await Load(); }
-        display.SelectionChanged += (_, _) =>
-        {
-            if (display.SelectedIndex == 2 && PlaneName() != "horizontal") { display.SelectedIndex = 0; return; }
-            Changed();
-        };
-        foreach (var box in new[] { earBox, plane, range, smoothing, dynamicRange, itdMethod }) box.SelectionChanged += (_, _) => Changed();
+        foreach (var box in new[] { earBox, plane, display, range, smoothing, dynamicRange }) box.SelectionChanged += (_, _) => Changed();
         range.SelectionChanged += (_, _) => { if (range.SelectedIndex == 3 && !updating) optionsButton.Flyout.ShowAt(optionsButton); };
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
         upsampled.Click += (_, _) => Changed();
         showsDirections.Click += async (_, _) => { Remember(); DrawSphere(); await LoadDirections(); };
         locked.Toggled += (_, _) => { if (locked.IsOn) Remember(); else Changed(); };
-        canvas.SizeChanged += (_, _) => { if (itd != null) DrawITD(); else Draw(); };
+        canvas.SizeChanged += (_, _) => Draw();
         spectrumCanvas.SizeChanged += (_, _) => DrawSpectrum();
         sphereCanvas.SizeChanged += (_, _) => DrawSphere();
         canvas.PointerMoved += (_, e) =>
@@ -722,8 +667,7 @@ public partial class MainWindow
         {
             try
             {
-                var subject = DisplayName() == "itd" ? "itd" : ear;
-                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{subject}_{PlaneName()}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{ear}_{PlaneName()}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
                 picker.FileTypeChoices.Add("PNG image", new List<string> { ".png" });
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                 var file = await picker.PickSaveFileAsync();
