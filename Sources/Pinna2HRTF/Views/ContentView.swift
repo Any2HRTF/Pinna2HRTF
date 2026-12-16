@@ -49,6 +49,7 @@ struct ContentView: View {
             if let request = store.ppmFittingRequest { PPMFittingView.present(request, store: store) }
         }
         .onChange(of: store.editorRevealRequest) { EditorWindowController.revealOpenEditors() }
+        .modifier(SolverResultsRefresh(store: store))
         .alert("Original head scan needed", isPresented: Binding(get: { store.missingOriginalScan != nil }, set: { if !$0 { store.missingOriginalScan = nil } })) {
             Button("Choose Scan…") { store.missingOriginalScan = nil; store.chooseHeadScanAndAlign() }
             Button("Cancel", role: .cancel) { store.missingOriginalScan = nil }
@@ -154,5 +155,19 @@ private struct ProminentToolbarButtonStyle: ViewModifier {
         } else {
             content.buttonStyle(.borderedProminent)
         }
+    }
+}
+
+private struct SolverResultsRefresh: ViewModifier {
+    @ObservedObject var store: AppStore
+
+    func body(content: Content) -> some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                store.refreshSolverResultsIfPending()
+            }
+            .onChange(of: store.workflowStep) {
+                if store.workflowStep == .calculate { store.refreshSolverResultsIfPending() }
+            }
     }
 }

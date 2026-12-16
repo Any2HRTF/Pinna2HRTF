@@ -79,6 +79,18 @@ final class AppStore: ObservableObject {
         status.refresh(restoringViewer: restoringViewer)
     }
 
+    func refreshSolverResultsIfPending() {
+        guard let project = library.selectedProject,
+              let current = selectedProjectStatus,
+              !current.completed.contains(.numcalc),
+              !current.checkingSolverResults,
+              !status.isCheckingProjectFiles,
+              !runner.isBusy(project.id),
+              meshEditorRequest == nil,
+              ppmFittingRequest == nil else { return }
+        refreshArtifacts()
+    }
+
     var environment: EnvironmentConfig { AppPreferences.effectiveEnvironment(library.environment) }
     var artifacts: [Artifact] {
         status.artifacts.compactMap { artifact in
