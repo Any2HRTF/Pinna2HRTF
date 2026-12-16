@@ -3689,6 +3689,8 @@ public partial class MainWindow : Window
         windowChrome?.Dispose();
         meshNavigation?.Dispose();
         editorLifetime.Cancel();
+        geometryValueWorker.Stop();
+        geometryPreviewWorker.Stop();
         OwnedProcess.StopAll();
         foreach (var editor in editorWindows.ToArray()) { try { editor.Close(); } catch { } }
         if (shutdownCleanupDone) return;

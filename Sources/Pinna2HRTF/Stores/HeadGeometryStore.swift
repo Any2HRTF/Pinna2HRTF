@@ -67,17 +67,10 @@ extension AppStore {
         var payload: [String: Any] = ["preprocessing": preprocessing]
         for (side, path) in paths { payload[side] = path }
         if let measurement { payload["measurement"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(measurement)) }
-        let process = try ProcessLauncher.shared.makeProcess(.python(["-m", "HRTFCalculation", "geometry", "--state-json"]), environment: environment)
-        let result = try await ProcessLauncher.shared.runHelperAsync(process, timeout: 180, input: JSONSerialization.data(withJSONObject: payload))
-        guard result.status == 0 else { throw HeadGeometrySettings.error(ProjectConfigDocument.commandError(result.text)?["message"] as? String ?? result.text) }
-        return try JSONDecoder().decode(GeometryValues.self, from: result.output)
-    }
-
-    private static func measureGeometry(_ arguments: [String], environment: EnvironmentConfig, failure: String) async throws -> GeometryValues {
-        let process = try ProcessLauncher.shared.makeProcess(.python(arguments), environment: environment)
-        let result = try await ProcessLauncher.shared.runHelperAsync(process, timeout: 180)
-        guard result.status == 0 else { throw HeadGeometrySettings.error(ProjectConfigDocument.commandError(result.text)?["message"] as? String ?? (result.text.isEmpty ? failure : result.text)) }
-        return try JSONDecoder().decode(GeometryValues.self, from: result.output)
+        let data = try await Task.detached(priority: .userInitiated) {
+            try GeometryService.shared.request("geometry-state", payload: payload, environment: environment)
+        }.value
+        return try JSONDecoder().decode(GeometryValues.self, from: data)
     }
 
     func editGeometry(ear: Bool, text: String, reset: Bool = false) {
@@ -111,15 +104,9 @@ extension AppStore {
     }
 
     func geometry(_ project: ProjectRecord, earDistance: String?) async throws -> GeometryValues {
-        var arguments = ["-m", "HRTFCalculation", "geometry"]
-        let projectStatus = status.latestStatus(for: project.id)
-        for side in EarSide.allCases {
-            guard let source = projectStatus?.sourceEar(side) else { continue }
-            let mesh = projectStatus?.preprocessingMesh(side) ?? source
-            arguments += [side == .left ? "--left" : "--right", mesh.path]
-        }
-        arguments += try HeadGeometrySettings.arguments(project.settings.preprocessing, earDistance: earDistance)
-        return try await Self.measureGeometry(arguments, environment: environment, failure: "Distance measurement failed.")
+        let paths = geometryPaths(project)
+        let preprocessing = try HeadGeometrySettings.preprocessing(project.settings.preprocessing, earDistance: earDistance)
+        return try await Self.resolveGeometry(paths: paths, preprocessing: preprocessing, measurement: nil, environment: environment)
     }
 
     func checkEarDistanceAndRun(_ project: ProjectRecord) {

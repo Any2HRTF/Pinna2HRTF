@@ -25,6 +25,11 @@ def project():
 
 
 def run_command(command):
+    if command == "geometry-worker":
+        argparse.ArgumentParser(prog="Pinna2HRTF geometry-worker").parse_args()
+        from .Geometry import serve
+        serve()
+        return
     if command == "output-worker":
         argparse.ArgumentParser(prog="Pinna2HRTF output-worker").parse_args()
         from .Outputs import serve

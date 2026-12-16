@@ -124,10 +124,7 @@ final class ProcessLauncher: @unchecked Sendable {
         }
     }
 
-    func runHelper(_ process: Process, timeout: TimeInterval, input: Data? = nil) throws -> HelperResult {
-        let stdin = input.map { _ in Pipe() }
-        if let stdin { process.standardInput = stdin }
-        defer { try? stdin?.fileHandleForReading.close(); try? stdin?.fileHandleForWriting.close() }
+    func runHelper(_ process: Process, timeout: TimeInterval) throws -> HelperResult {
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = pipe
@@ -138,12 +135,6 @@ final class ProcessLauncher: @unchecked Sendable {
         let exited = DispatchSemaphore(value: 0)
         process.terminationHandler = { _ in exited.signal() }
         try launch(process)
-        if let input, let stdin {
-            DispatchQueue.global(qos: .userInitiated).async {
-                try? stdin.fileHandleForWriting.write(contentsOf: input)
-                try? stdin.fileHandleForWriting.close()
-            }
-        }
         DispatchQueue.global(qos: .userInitiated).async {
             let data = Self.drain(reader.fileDescriptor) { stopReading.value }
             output.value = data
@@ -163,10 +154,10 @@ final class ProcessLauncher: @unchecked Sendable {
         return HelperResult(status: process.terminationStatus, output: output.value)
     }
 
-    func runHelperAsync(_ process: Process, timeout: TimeInterval, input: Data? = nil) async throws -> HelperResult {
+    func runHelperAsync(_ process: Process, timeout: TimeInterval) async throws -> HelperResult {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                do { continuation.resume(returning: try self.runHelper(process, timeout: timeout, input: input)) }
+                do { continuation.resume(returning: try self.runHelper(process, timeout: timeout)) }
                 catch { continuation.resume(throwing: error) }
             }
         }

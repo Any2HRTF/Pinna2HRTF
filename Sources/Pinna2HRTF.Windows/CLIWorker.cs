@@ -12,9 +12,13 @@ internal sealed class CLIWorker : IDisposable
     readonly StringBuilder pending = new();
     string diagnosticTail = "";
     readonly TimeSpan requestTimeout;
+    readonly bool keepAliveOnCommandError;
+    internal sealed class CommandFailure(string message) : IOException(message);
+    public bool IsRunning => !disposed && !owned.Process.HasExited;
     volatile bool disposed;
-    public CLIWorker(ProcessStartInfo info, Guid project, TimeSpan? requestTimeout = null)
+    public CLIWorker(ProcessStartInfo info, Guid project, TimeSpan? requestTimeout = null, bool keepAliveOnCommandError = false)
     {
+        this.keepAliveOnCommandError = keepAliveOnCommandError;
         this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(DefaultRequestTimeoutSeconds);
         owned = OwnedProcess.Start(info, project);
         diagnostics = DrainDiagnosticsAsync();
@@ -63,11 +67,16 @@ internal sealed class CLIWorker : IDisposable
                 if (!response.TrimStart().StartsWith('{')) continue;
                 using var document = JsonDocument.Parse(response);
                 if (document.RootElement.ValueKind != JsonValueKind.Object) throw new IOException("Invalid CLI worker response.");
-                if (document.RootElement.TryGetProperty("error", out var error)) throw new IOException(error.GetString());
+                if (document.RootElement.TryGetProperty("error", out var error))
+                {
+                    if (keepAliveOnCommandError) throw new CommandFailure(error.GetString() ?? "The CLI operation failed.");
+                    throw new IOException(error.GetString());
+                }
                 return document.RootElement.Clone();
             }
             throw new IOException("The CLI worker returned diagnostics without a JSON response.");
         }
+        catch (CommandFailure) { throw; }
         catch { Dispose(); throw; }
         finally { gate.Release(); }
     }

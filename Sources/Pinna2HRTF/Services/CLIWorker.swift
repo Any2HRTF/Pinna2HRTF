@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 
 final class CLIWorker: @unchecked Sendable {
-    private let process = Process()
+    private let process: Process
     private let inputPipe = Pipe()
     private let outputPipe = Pipe()
     private let errorPipe = Pipe()
@@ -12,11 +12,22 @@ final class CLIWorker: @unchecked Sendable {
 
     private let timeout: TimeInterval
 
-    init(pythonURL: URL, workingDirectory: URL, command: String, timeout: TimeInterval = 120) throws {
-        self.timeout = timeout
+    convenience init(pythonURL: URL, workingDirectory: URL, command: String, timeout: TimeInterval = 120) throws {
+        let process = Process()
         process.executableURL = pythonURL
         process.arguments = ["-B", "-u", "-m", "HRTFCalculation", command]
         process.currentDirectoryURL = workingDirectory
+        try self.init(process: process, timeout: timeout)
+    }
+
+    convenience init(command: String, environment: EnvironmentConfig, timeout: TimeInterval = 120) throws {
+        let process = try ProcessLauncher.shared.makeProcess(.python(["-B", "-u", "-m", "HRTFCalculation", command]), environment: environment)
+        try self.init(process: process, timeout: timeout)
+    }
+
+    private init(process: Process, timeout: TimeInterval) throws {
+        self.process = process
+        self.timeout = timeout
         process.standardInput = inputPipe
         process.standardOutput = outputPipe
         process.standardError = errorPipe
@@ -37,7 +48,7 @@ final class CLIWorker: @unchecked Sendable {
         defer { lock.unlock() }
 
         guard !stopped.value, process.isRunning else {
-            throw ProjectValidation.Failure(message: "The PPM CLI worker stopped unexpectedly.")
+            throw ProjectValidation.Failure(message: "The CLI worker stopped unexpectedly.")
         }
 
         var line = request
@@ -46,7 +57,7 @@ final class CLIWorker: @unchecked Sendable {
             try inputPipe.fileHandleForWriting.write(contentsOf: line)
         } catch {
             stopLocked()
-            throw ProjectValidation.Failure(message: "The PPM CLI worker stopped unexpectedly.")
+            throw ProjectValidation.Failure(message: "The CLI worker stopped unexpectedly.")
         }
 
         let descriptor = outputPipe.fileHandleForReading.fileDescriptor
@@ -76,7 +87,7 @@ final class CLIWorker: @unchecked Sendable {
                 continue
             } else {
                 stopLocked()
-                throw ProjectValidation.Failure(message: "The PPM CLI worker closed its output unexpectedly.")
+                throw ProjectValidation.Failure(message: "The CLI worker closed its output unexpectedly.")
             }
         }
     }

@@ -20,6 +20,8 @@ public partial class MainWindow
         var payload = JsonSerializer.Serialize(request);
         using var command = JsonDocument.Parse(payload);
         var action = command.RootElement.GetProperty("action").GetString();
+        if (commandName == "project" && action is "geometry-state" or "head-preview")
+            return await RequestGeometryWorkerAsync(action, request, linked.Token);
         var arguments = new List<string> { "-B", "-m", "HRTFCalculation", commandName };
         if (commandName == "project") arguments.Add(action!);
         var info = CliProcess(arguments.ToArray());

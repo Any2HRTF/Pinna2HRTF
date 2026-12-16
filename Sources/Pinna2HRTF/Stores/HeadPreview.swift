@@ -60,11 +60,8 @@ extension ViewerModel {
             for node in cached.loaded.scene.rootNode.childNodes { scene.rootNode.addChildNode(node.clone()) }
             return LoadedScene(scene: scene, center: cached.loaded.center, maximumDimension: cached.loaded.maximumDimension, cameraPosition: cached.loaded.cameraPosition)
         }
-        guard let input = try? JSONSerialization.data(withJSONObject: payload),
-              let process = try? ProcessLauncher.shared.makeProcess(.python(["-m", "HRTFCalculation", "project", "head-preview"]), environment: store.environment) else {
-            headPreviewMessage = "The head preview could not be started."
-            return
-        }
+        let environment = store.environment
+        let cancelled = LockedValue(false)
         headPreviewPendingKey = key
         headPreviewTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(nanoseconds: 400_000_000) } catch { return }
@@ -72,10 +69,8 @@ extension ViewerModel {
                 await Task.detached(priority: .userInitiated) { () -> Result<LoadedScene, Error> in
                     defer { try? FileManager.default.removeItem(at: folder) }
                     return Result {
-                        let result = try ProcessLauncher.shared.runHelper(process, timeout: 120, input: input)
-                        guard result.status == 0 else { throw ProjectValidation.Failure(message: ProjectConfigDocument.commandError(result.text)?["message"] as? String ?? result.text) }
-                        guard let line = result.text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\n").last,
-                              let reply = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: String] else {
+                        let data = try GeometryService.shared.request("head-preview", payload: payload, environment: environment, cancelled: cancelled)
+                        guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: String] else {
                             throw ProjectValidation.Failure(message: "The head preview is unavailable.")
                         }
                         if let head = reply["head"], let scene = Self.loadScene(url: URL(fileURLWithPath: head), savedCamera: camera, microphonePreview: nil,
@@ -104,7 +99,9 @@ extension ViewerModel {
                         return retained
                     }
                 }.value
-            } onCancel: { ProcessLauncher.shared.cancel(process) }
+            } onCancel: {
+                cancelled.value = true
+            }
             guard let self, !Task.isCancelled, self.meshLoadID == loadID, self.store?.library.selectedProjectID == project.id, self.selectedMesh == identity else { return }
             self.headPreviewPendingKey = nil
             switch result {

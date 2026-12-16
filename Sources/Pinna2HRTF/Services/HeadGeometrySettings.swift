@@ -51,17 +51,4 @@ enum HeadGeometrySettings {
         return values
     }
 
-    static func arguments(_ settings: PreprocessingSettings, earDistance: String?) throws -> [String] {
-        var arguments: [String] = []
-        if let earDistance, !earDistance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { arguments.append("--ear-distance=" + String(try number(earDistance))) }
-        if let offset = settings.earLateralOffsetMM, !offset.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { arguments.append("--ear-lateral-offset=" + String(try number(offset))) }
-        if let radius = settings.headRadiusMM, !radius.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            arguments.append("--head-radius=" + String(try number(radius)))
-        } else if let factor = settings.headRadiusFactor {
-            arguments.append("--head-radius-factor=" + String(try number(factor)))
-        }
-        if let factor = settings.headWidthFactor { arguments.append("--head-width-factor=" + String(try number(factor))) }
-        if let factor = settings.headHeightFactor { arguments.append("--head-height-factor=" + String(try number(factor))) }
-        return arguments
-    }
 }

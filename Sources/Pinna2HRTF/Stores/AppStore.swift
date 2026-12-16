@@ -111,6 +111,7 @@ final class AppStore: ObservableObject {
 
     func stopRunningProcess() { if let id = library.selectedProjectID { runner.stop(id) } }
     func stopAllRunningProcesses(completion: @escaping @MainActor () -> Void) {
+        GeometryService.shared.stop()
         viewer.headPreviewTask?.cancel()
         runner.stopAll(completion: completion)
     }
@@ -121,6 +122,7 @@ final class AppStore: ObservableObject {
     }
 
     func prepareForTermination() {
+        GeometryService.shared.stop()
         library.flushPersistence()
         ProcessLauncher.shared.terminateAll()
     }
