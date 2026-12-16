@@ -4,9 +4,7 @@ import argparse
 from pathlib import Path
 import json
 import math
-import networkx as nx
-import numpy as np
-import trimesh
+from statistics import fmean
 from .Config import DEFAULT_HEAD_RADIUS_FACTOR
 
 TORSO_TOP_Z_MM = -139.6
@@ -19,6 +17,8 @@ def load_mesh(path, process=False, merge=True, validate=False):
     merge welds duplicate vertices and drops unreferenced ones. validate
     rejects empty or non-finite geometry.
     """
+    import trimesh
+    import numpy as np
     mesh = trimesh.load_mesh(path, process=process)
     if isinstance(mesh, trimesh.Scene):
         mesh = trimesh.util.concatenate(tuple(mesh.geometry.values()))
@@ -32,6 +32,8 @@ def load_mesh(path, process=False, merge=True, validate=False):
 
 def boundary_graph(mesh):
     """Return per-edge face counts and the graph of edges used by one face only."""
+    import networkx as nx
+    import numpy as np
     edges = np.asarray(mesh.edges_sorted)
     if not len(edges):
         return np.zeros(0, dtype=int), nx.Graph()
@@ -47,7 +49,7 @@ def boundary(ear):
 
 
 def boundary_y(ear):
-    return float(np.mean(boundary(ear), axis=0)[1])
+    return fmean(float(point[1]) for point in boundary(ear))
 
 
 def positive(value, name="Ear distance", allow_zero=False):
@@ -63,11 +65,14 @@ def resolve_head_radius(ear_distance, radius_mm=None, radius_factor=None):
 
 
 def resolve_geometry(ears, settings, validate=True):
-    centers = {side: boundary_y(ear) for side, ear in ears.items() if ear is not None}
+    return resolve_measurements({side: boundary_y(ear) for side, ear in ears.items() if ear is not None}, settings, validate)
+
+
+def resolve_measurements(centers, settings, validate=True):
     if not centers:
         raise ValueError("Load at least one ear mesh to calculate its distance.")
     measured = {side: abs(center) for side, center in centers.items()}
-    mean = float(np.mean(list(measured.values()))) if settings.ear_distance is None else positive(settings.ear_distance)
+    mean = fmean(measured.values()) if settings.ear_distance is None else positive(settings.ear_distance)
     measured_offset = (measured["left"] - measured["right"]) / 2 if len(measured) == 2 else 0.0
     offset = measured_offset if settings.ear_lateral_offset_mm is None else settings.ear_lateral_offset_mm
     distances = {side: positive(mean + (offset if side == "left" else -offset), f"{side.title()} ear distance", allow_zero=True)
@@ -85,31 +90,79 @@ def resolve_geometry(ears, settings, validate=True):
             "head_depth_mm": 2 * radius * settings.head_width_factor, "head_height_mm": 2 * radius * settings.head_height_factor}
 
 
-def head_preview(command):
-    import trimesh
+def geometry_state(command):
     from .Config import PreprocessingConfig
-    from .Preprocessing.src.create_head import head
+    from .FileIdentity import json_digest, sha256
+    settings = PreprocessingConfig.model_validate(command.get("preprocessing") or {})
+    paths = {side: Path(command[side]).resolve() for side in ("left", "right") if command.get(side)}
+    sources = {}
+    for side, path in paths.items():
+        before = path.stat()
+        sources[side] = json_digest([str(path), before.st_size, before.st_mtime_ns, sha256(path)])
+        after = path.stat()
+        if (after.st_size, after.st_mtime_ns, after.st_ino) != (before.st_size, before.st_mtime_ns, before.st_ino):
+            raise ValueError("An ear mesh changed during geometry inspection. Try again.")
+    previous = command.get("measurement") or {}
+    if previous.get("sources") == sources and set(previous.get("centers", {})) == set(sources):
+        centers = {side: float(value) for side, value in previous["centers"].items()}
+        if not all(math.isfinite(value) for value in centers.values()):
+            raise ValueError("Invalid cached ear measurement.")
+    else:
+        centers = {side: boundary_y(load_mesh(path, process=True)) for side, path in paths.items()}
+        for side, path in paths.items():
+            stat = path.stat()
+            if json_digest([str(path), stat.st_size, stat.st_mtime_ns, sha256(path)]) != sources[side]:
+                raise ValueError("An ear mesh changed during geometry inspection. Try again.")
+    result = resolve_measurements(centers, settings)
+    result["measurement"] = {"sources": sources, "centers": centers}
+    shape = {"radius": round(result["head_radius_mm"], 9), "width": round(settings.head_width_factor, 9),
+             "height": round(settings.head_height_factor, 9), "taper": round(settings.head_taper_percent, 9),
+             "geometric_torso": settings.torso_mode == "geometric"}
+    if shape["geometric_torso"]:
+        shape["torso"] = [round(value, 9) for value in (settings.torso_width_mm, settings.torso_depth_mm, settings.torso_height_mm)]
+    result["shape_key"] = json_digest(shape)
+    result["ear_keys"] = {side: json_digest([sources[side], [round(value, 9) for value in result["translations"][side]]]) for side in sources}
+    result["preview_key"] = json_digest([result["shape_key"], result["ear_keys"]])
+    result.pop("head_ear_distances")
+    return result
+
+
+def head_preview(command):
+    from .Config import PreprocessingConfig
     from .SettingsRules import check
     found = check({"preprocessing": command.get("preprocessing") or {}})
     if found:
         raise ValueError(found[0]["message"])
     settings = PreprocessingConfig.model_validate(command.get("preprocessing") or {})
-    ears = {side: trimesh.load(command[side], force="mesh") if command.get(side) else None for side in ("left", "right")}
-    geometry = resolve_geometry(ears, settings)
+    geometry = geometry_state(command)
+    if command.get("expected_preview_key") and command["expected_preview_key"] != geometry["preview_key"]:
+        raise ValueError("Ear geometry changed while preparing the preview. Try again.")
     folder = Path(command["folder"])
     folder.mkdir(parents=True, exist_ok=True)
-    result = {}
-    for side, ear in ears.items():
-        if ear is None:
-            continue
-        ear.apply_translation(geometry["translations"][side])
-        ear.export(folder / f"{side}.stl")
-        result[side] = str(folder / f"{side}.stl")
-    head(geometry["head_ear_distances"], folder / "head.stl", radius_mm=geometry["head_radius_mm"], width_factor=settings.head_width_factor,
-         height_factor=settings.head_height_factor, taper_percent=settings.head_taper_percent,
-         subdivisions=4, torso_mode="geometric" if settings.torso_mode == "geometric" else "off", torso_width_mm=settings.torso_width_mm,
-         torso_depth_mm=settings.torso_depth_mm, torso_height_mm=settings.torso_height_mm)
-    result["head"] = str(folder / "head.stl")
+    previous = command.get("previous") or {}
+    shape_changed = previous.get("shape_key") != geometry["shape_key"]
+    result = {"shape_key": geometry["shape_key"], "preview_key": geometry["preview_key"]}
+    for side, key in geometry["ear_keys"].items():
+        result[side + "_key"] = key
+        if (previous.get("ear_keys") or {}).get(side) != key:
+            ear = load_mesh(command[side], process=True)
+            ear.apply_translation(geometry["translations"][side])
+            ear.export(folder / f"{side}.stl")
+            result[side] = str(folder / f"{side}.stl")
+    if shape_changed:
+        from .Preprocessing.src.create_head import head
+        head({side: geometry["ear_distance"] for side in geometry["ear_keys"]}, folder / "head.stl",
+             radius_mm=geometry["head_radius_mm"], width_factor=settings.head_width_factor,
+             height_factor=settings.head_height_factor, taper_percent=settings.head_taper_percent,
+             subdivisions=4, torso_mode="geometric" if settings.torso_mode == "geometric" else "off",
+             torso_width_mm=settings.torso_width_mm, torso_depth_mm=settings.torso_depth_mm, torso_height_mm=settings.torso_height_mm)
+        result["head"] = str(folder / "head.stl")
+    from .FileIdentity import json_digest, sha256
+    for side, expected in geometry["measurement"]["sources"].items():
+        path = Path(command[side]).resolve()
+        stat = path.stat()
+        if json_digest([str(path), stat.st_size, stat.st_mtime_ns, sha256(path)]) != expected:
+            raise ValueError("An ear mesh changed while preparing the preview. Try again.")
     return result
 
 
@@ -121,6 +174,7 @@ def main():
     from .Config import PreprocessingConfig, load_config
     defaults = PreprocessingConfig()
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--state-json", action="store_true", help="Read a geometry request from stdin and reuse validated source measurements.")
     parser.add_argument("--config")
     parser.add_argument("--left")
     parser.add_argument("--right")
@@ -133,6 +187,10 @@ def main():
     parser.add_argument("--head-height-factor", type=float, default=defaults.head_height_factor,
                         help="Scales the head radius in the vertical direction. Default: 1.5.")
     args = parser.parse_args()
+    if args.state_json:
+        import sys
+        print(json.dumps(geometry_state(json.load(sys.stdin)), allow_nan=False))
+        return
     if args.config:
         from .RunConfig import preprocessing_input_paths
         config = load_config(args.config)

@@ -2,60 +2,72 @@ import Foundation
 import AppKit
 
 extension AppStore {
-    func refreshGeometry() {
-        guard let project = library.selectedProject else { geometryValues = nil; return }
-        guard let projectStatus = status.latestStatus(for: project.id) else { geometryValues = nil; return }
-        let generation = UUID().uuidString
-        geometryKey = generation
-        Task { @MainActor in
-            let discovered = await Task.detached(priority: .utility) { () -> ([String], [String]) in
-        var arguments = ["-m", "HRTFCalculation", "geometry"]
-        var stamps = [project.id.uuidString]
-        for side in EarSide.allCases {
-            guard let source = projectStatus.sourceEar(side) else { continue }
-            let mesh = projectStatus.preprocessingMesh(side) ?? source
-            guard let identity = MeshIdentity.of(mesh) else { continue }
-            arguments += [side == .left ? "--left" : "--right", mesh.path]
-            stamps.append(mesh.standardizedFileURL.path + "|" + identity)
-        }
-                return (arguments, stamps)
-            }.value
-            guard self.geometryKey == generation, self.library.selectedProject == project else { return }
-            self.applyGeometryDiscovery(project, arguments: discovered.0, stamps: discovered.1)
-        }
+    func geometryPaths(_ project: ProjectRecord) -> [String: String] {
+        let snapshot = status.latestStatus(for: project.id)
+        return Dictionary(uniqueKeysWithValues: project.includedEars.compactMap { side in
+            (snapshot?.preprocessingMesh(side) ?? snapshot?.sourceEar(side)).map { (side.rawValue, $0.path) }
+        })
     }
 
-    private func applyGeometryDiscovery(_ project: ProjectRecord, arguments: [String], stamps: [String]) {
-        let settings: [String]
-        do { settings = try HeadGeometrySettings.arguments(project.settings.preprocessing, earDistance: project.settings.preprocessing.earDistance) }
-        catch { geometryKey = ""; geometryValues = nil; geometryMessage = error.localizedDescription; return }
-        let key = (stamps + settings).joined(separator: "|")
-        geometryKey = key
-        guard stamps.count > 1 else { geometryValues = nil; geometryMessage = "Load an ear mesh to calculate geometry."; return }
-        if let values = geometryCache[key] {
-            geometryValues = values
-            geometryMessage = ""
-            return
-        }
-        geometryValues = nil
-        geometryMessage = "Calculating ear distance…"
-        guard !geometryRequests.contains(key) else { return }
-        geometryRequests.insert(key)
-        let environment = environment
-        Task { @MainActor [weak self] in
-            let result: Result<GeometryValues, Error>
-            do { result = .success(try await Self.measureGeometry(arguments + settings, environment: environment, failure: "Geometry inspection failed.")) }
-            catch { result = .failure(error) }
-            guard let self else { return }
-            self.geometryRequests.remove(key)
-            switch result {
-            case .success(let values):
-                self.geometryCache[key] = values
-                if self.geometryKey == key { self.refreshGeometry() }
-            case .failure(let error):
-                if self.geometryKey == key { self.geometryValues = nil; self.geometryMessage = error.localizedDescription }
+    func geometryStateKey(_ project: ProjectRecord, paths: [String: String], preprocessing: [String: Any]) throws -> String {
+        let parameters = try JSONSerialization.data(withJSONObject: preprocessing, options: [.sortedKeys]).base64EncodedString()
+        let tools = try JSONEncoder().encode(environment).base64EncodedString()
+        let sources = paths.keys.sorted().map { side in side + "=" + paths[side]! + ":" + (MeshIdentity.of(URL(fileURLWithPath: paths[side]!)) ?? "missing") }
+        return ([project.id.uuidString, tools, parameters] + sources).joined(separator: "|")
+    }
+
+    func refreshGeometry() {
+        guard let project = library.selectedProject else { geometryValues = nil; geometryProjectID = nil; return }
+        do {
+            let paths = geometryPaths(project)
+            let preprocessing = try HeadGeometrySettings.preprocessing(project.settings.preprocessing, earDistance: project.settings.preprocessing.earDistance)
+            let key = try geometryStateKey(project, paths: paths, preprocessing: preprocessing)
+            geometryKey = key
+            geometrySources = paths
+            if geometryProjectID != project.id { geometryValues = nil; resolvedGeometryKey = "" }
+            geometryProjectID = project.id
+            guard !paths.isEmpty else { geometryValues = nil; geometryMessage = "Load an ear mesh to calculate geometry."; return }
+            if let values = geometryCache[key] {
+                applyResolvedGeometry(values, key: key)
+                return
             }
-        }
+            geometryMessage = "Calculating ear distance…"
+            guard !geometryRequests.contains(key) else { return }
+            geometryRequests.insert(key)
+            let environment = environment
+            let measurement = geometryMeasurements[project.id]
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                defer { self.geometryRequests.remove(key) }
+                do {
+                    let values = try await Self.resolveGeometry(paths: paths, preprocessing: preprocessing, measurement: measurement, environment: environment)
+                    self.geometryCache[key] = values
+                    self.geometryMeasurements[project.id] = values.measurement
+                    if self.geometryKey == key && self.library.selectedProjectID == project.id {
+                        self.applyResolvedGeometry(values, key: key)
+                    }
+                } catch {
+                    if self.geometryKey == key { self.geometryMessage = error.localizedDescription }
+                }
+            }
+        } catch { geometryMessage = error.localizedDescription }
+    }
+
+    private func applyResolvedGeometry(_ values: GeometryValues, key: String) {
+        if geometryValues != values { geometryValues = values }
+        resolvedGeometryKey = key
+        geometryMessage = ""
+        if viewer.selectedMesh == viewer.headPreviewURL { viewer.requestHeadPreview() }
+    }
+
+    private static func resolveGeometry(paths: [String: String], preprocessing: [String: Any], measurement: GeometryMeasurement?, environment: EnvironmentConfig) async throws -> GeometryValues {
+        var payload: [String: Any] = ["preprocessing": preprocessing]
+        for (side, path) in paths { payload[side] = path }
+        if let measurement { payload["measurement"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(measurement)) }
+        let process = try ProcessLauncher.shared.makeProcess(.python(["-m", "HRTFCalculation", "geometry", "--state-json"]), environment: environment)
+        let result = try await ProcessLauncher.shared.runHelperAsync(process, timeout: 180, input: JSONSerialization.data(withJSONObject: payload))
+        guard result.status == 0 else { throw HeadGeometrySettings.error(ProjectConfigDocument.commandError(result.text)?["message"] as? String ?? result.text) }
+        return try JSONDecoder().decode(GeometryValues.self, from: result.output)
     }
 
     private static func measureGeometry(_ arguments: [String], environment: EnvironmentConfig, failure: String) async throws -> GeometryValues {
@@ -67,6 +79,7 @@ extension AppStore {
 
     func editGeometry(ear: Bool, text: String, reset: Bool = false) {
         guard let project = library.selectedProject, !selectedProjectIsRunning, !geometryEditing else { return }
+        if (reset || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) && project.settings.preprocessing.earDistance == nil { return }
         Task { @MainActor in
             do {
                 var desired: String?
@@ -76,7 +89,14 @@ extension AppStore {
                     desired = String(value)
                     geometryEditing = true
                     defer { geometryEditing = false }
-                    _ = try await geometry(project, earDistance: desired)
+                    let paths = geometryPaths(project)
+                    let preprocessing = try HeadGeometrySettings.preprocessing(project.settings.preprocessing, earDistance: desired)
+                    let key = try geometryStateKey(project, paths: paths, preprocessing: preprocessing)
+                    if geometryCache[key] == nil {
+                        let values = try await Self.resolveGeometry(paths: paths, preprocessing: preprocessing, measurement: geometryMeasurements[project.id], environment: environment)
+                        geometryCache[key] = values
+                        geometryMeasurements[project.id] = values.measurement
+                    }
                 }
                 guard self.library.selectedProjectID == project.id else { return }
                 let distance = desired

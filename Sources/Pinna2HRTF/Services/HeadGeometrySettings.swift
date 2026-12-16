@@ -1,6 +1,15 @@
 import Foundation
 
+struct GeometryMeasurement: Codable, Equatable {
+    var sources: [String: String]
+    var centers: [String: Double]
+}
+
 struct GeometryValues: Codable, Equatable {
+    var measurement: GeometryMeasurement?
+    var shapeKey: String?
+    var previewKey: String?
+    var earKeys: [String: String]?
     var left: Double?
     var right: Double?
     var offset: Double
@@ -12,6 +21,8 @@ struct GeometryValues: Codable, Equatable {
     var headDepth: Double
     var headHeight: Double
     enum CodingKeys: String, CodingKey {
+        case measurement
+        case shapeKey = "shape_key", previewKey = "preview_key", earKeys = "ear_keys"
         case left = "ear_distance_left", right = "ear_distance_right", distance = "ear_distance"
         case offset = "ear_lateral_offset_mm"
         case neckDiameter = "neck_diameter_mm", neckHeight = "neck_height_above_torso_mm"
@@ -29,6 +40,17 @@ enum HeadGeometrySettings {
         }
         return value
     }
+    static func preprocessing(_ settings: PreprocessingSettings, earDistance: String?) throws -> [String: Any] {
+        var values: [String: Any] = ["torso_mode": settings.torsoMode ?? SettingsCatalog.text("preprocessing.torso_mode")]
+        for field in PreprocessingSettings.geometryFields {
+            if let text = settings[keyPath: field.keyPath], !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                values[field.config] = try number(text)
+            }
+        }
+        if let earDistance, !earDistance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { values["ear_distance"] = try number(earDistance) }
+        return values
+    }
+
     static func arguments(_ settings: PreprocessingSettings, earDistance: String?) throws -> [String] {
         var arguments: [String] = []
         if let earDistance, !earDistance.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { arguments.append("--ear-distance=" + String(try number(earDistance))) }

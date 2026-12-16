@@ -110,7 +110,15 @@ public partial class MainWindow
                     if (string.IsNullOrWhiteSpace(draft) && textSettings.TryGetValue(id, out var defaults)) draft = defaults.DefaultValue;
                     var automatic = string.IsNullOrWhiteSpace(draft) && id is "head.radius_mm" or "mesh2hrtf.ear_distance" or "head.ear_offset";
                     var canonical = automatic ? "" : NumericInput.Canonical(draft, SettingsCatalog.IsInteger(id));
-                    if (textSettings.TryGetValue(id, out var binding))
+                    if (SameSettingValue(id, canonical, StoredSettingValue(originalProject, id)))
+                    {
+                        box.Text = canonical;
+                        RebaseSettingInput(box);
+                        DraftError(box, originalProject, id, null);
+                        if (id is "head.radius_mm" or "head.ear_offset" or "mesh2hrtf.ear_distance") RefreshGeometry();
+                        return;
+                    }
+                    if (textSettings.TryGetValue(id, out var binding) && !id.StartsWith("head.", StringComparison.Ordinal) && !id.StartsWith("torso.", StringComparison.Ordinal))
                     {
                         var candidate = System.Text.Json.JsonSerializer.Deserialize<ProjectRecord>(System.Text.Json.JsonSerializer.Serialize(originalProject))!;
                         binding.Write(candidate, canonical);

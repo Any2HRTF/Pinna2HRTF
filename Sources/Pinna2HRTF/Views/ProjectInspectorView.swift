@@ -387,6 +387,10 @@ struct ProjectInspectorView: View {
 
     private var headRadius: Binding<String> {
         Binding(get: {
+            if let saved = store.library.selectedProject?.settings.preprocessing.headRadiusMM,
+               let radius = try? HeadGeometrySettings.number(saved) {
+                return String(format: "%.2f", locale: .posix, radius)
+            }
             if let value = store.geometryValues?.headRadius {
                 return String(format: "%.2f", locale: Locale(identifier: "en_US_POSIX"), value)
             }

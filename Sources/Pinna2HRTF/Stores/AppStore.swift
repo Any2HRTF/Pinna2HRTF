@@ -34,6 +34,10 @@ final class AppStore: ObservableObject {
     @Published var geometryMessage = "Load an ear mesh to calculate geometry."
     @Published var geometryEditing = false
     var geometryCache: [String: GeometryValues] = [:]
+    var geometryMeasurements: [UUID: GeometryMeasurement] = [:]
+    var geometrySources: [String: String] = [:]
+    var geometryProjectID: UUID?
+    var resolvedGeometryKey = ""
     var geometryRequests = Set<String>()
     var geometryKey = ""
 
@@ -244,6 +248,12 @@ final class AppStore: ObservableObject {
     }
 
     func environmentPreferencesDidChange() {
+        geometryKey = ""
+        resolvedGeometryKey = ""
+        geometryCache.removeAll()
+        geometryMeasurements.removeAll()
+        viewer.cancelHeadPreview()
+        viewer.headPreviewCache.removeAll()
         objectWillChange.send()
         refreshArtifacts()
     }

@@ -28,11 +28,12 @@ public partial class MainWindow
     void UpdateTorsoControls() { if (torsoShapeControls != null) torsoShapeControls.Visibility = SelectedTorsoMode == "geometric" ? Visibility.Visible : Visibility.Collapsed; UpdateAcousticControls(); }
     Expander? headShapeExpander;
     DispatcherTimer? headPreviewTimer;
+    CancellationTokenSource? headPreviewCancellation;
     int headPreviewGeneration;
     string? requestedHeadPreviewKey;
     string? displayedHeadPreviewKey;
     bool headPreviewPending;
-    sealed record CachedHeadPreview(string Key, MeshData Head, MeshGeometry3D[] Ears);
+    sealed record CachedHeadPreview(string Key, string ShapeKey, Dictionary<string, string> EarKeys, MeshData Head, Dictionary<string, MeshGeometry3D> Ears);
     readonly Dictionary<Guid, CachedHeadPreview> headPreviewCache = [];
     string HeadPreviewPath(ProjectRecord project) => Path.Combine(appData, "Cache", "Head Preview", project.Id.ToString(), "head.stl");
 
@@ -55,9 +56,6 @@ public partial class MainWindow
         if (selectedProject is not { } project || scanAlignmentMode || placementSide != null || shutdownCleanupDone) return;
         var path = HeadPreviewPath(project);
         if (!focus && !SamePath(selectedArtifactPath, path)) return;
-        var sources = new[] { "left", "right" }.Select(side => PreprocessingMesh(project, side) ?? (side == "left" ? project.LeftEar : project.RightEar));
-        var key = project.Id + "|" + project.Settings.Preprocessing.HeadRadiusFactor + "|" + string.Join("|", sources.Select(source => source + ":" + (File.Exists(source) ? MeshIdentity(source) : "missing"))) + "|" +
-            JsonSerializer.Serialize(ProjectDocument.FormValues(project).Where(pair => (pair.Key.StartsWith("head.", StringComparison.Ordinal) || pair.Key.StartsWith("torso.", StringComparison.Ordinal)) || pair.Key == "mesh2hrtf.ear_distance").OrderBy(pair => pair.Key));
         if (focus)
         {
             if (!SamePath(selectedArtifactPath, path)) { SaveMeshCamera(); ResetViewer(); }
@@ -71,9 +69,18 @@ public partial class MainWindow
             try { artifactPicker.SelectedItem = artifact; }
             finally { refreshingArtifacts = false; }
         }
+        var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
+        var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
+        var stamp = GeometryRequestKey(project, left, right, HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance));
+        if (displayedGeometryProject != project.Id || displayedGeometryRequestKey != stamp || displayedGeometry?.PreviewKey is not string key)
+        {
+            RefreshGeometry();
+            return;
+        }
         if (headPreviewCache.TryGetValue(project.Id, out var cached) && cached.Key == key)
         {
             headPreviewTimer?.Stop();
+            headPreviewCancellation?.Cancel();
             headPreviewGeneration++;
             headPreviewPending = false;
             requestedHeadPreviewKey = key;
@@ -82,7 +89,9 @@ public partial class MainWindow
             return;
         }
         if (headPreviewPending && requestedHeadPreviewKey == key) return;
-        if (!focus && requestedHeadPreviewKey == key) return;
+        headPreviewCancellation?.Cancel();
+        headPreviewCancellation?.Dispose();
+        headPreviewCancellation = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
         requestedHeadPreviewKey = key;
         headPreviewPending = true;
         headPreviewGeneration++;
@@ -102,6 +111,7 @@ public partial class MainWindow
     async Task RefreshHeadPreviewAsync()
     {
         var generation = headPreviewGeneration;
+        var token = headPreviewCancellation?.Token ?? editorLifetime.Token;
         var key = requestedHeadPreviewKey ?? "";
         if (selectedProject is not { } project || !SamePath(selectedArtifactPath, HeadPreviewPath(project))) return;
         bool Current() => !shutdownCleanupDone && generation == headPreviewGeneration && selectedProject?.Id == project.Id && SamePath(selectedArtifactPath, HeadPreviewPath(project));
@@ -113,28 +123,42 @@ public partial class MainWindow
         ShowPreviewLoading("Updating head preview…");
         try
         {
-            var invalid = (await FieldMessagesAsync(ProjectDocument.FormValues(project)))
-                .Where(pair => pair.Key.StartsWith("head.", StringComparison.Ordinal) || pair.Key.StartsWith("torso.", StringComparison.Ordinal) || pair.Key == "mesh2hrtf.ear_distance")
-                .Select(pair => pair.Value).FirstOrDefault();
-            if (invalid != null) { Message(invalid); return; }
             var preprocessing = ProjectDocument.Build(project, currentEnvironment)["preprocessing"];
-            var reply = await RequestPythonAsync("project", new { action = "head-preview", left, right, preprocessing, folder });
+            headPreviewCache.TryGetValue(project.Id, out var previous);
+            var state = displayedGeometry;
+            var reply = await RequestPythonAsync("project", new {
+                action = "head-preview", left, right, preprocessing, folder,
+                measurement = state?.Measurement, expected_preview_key = key,
+                previous = previous == null ? null : new { shape_key = previous.ShapeKey, ear_keys = previous.EarKeys }
+            }, token);
             if (!Current()) return;
-            var head = reply.GetProperty("head").GetString()!;
-            var ears = new[] { "left", "right" }.Where(side => reply.TryGetProperty(side, out _)).Select(side => reply.GetProperty(side).GetString()!).ToArray();
             var loaded = await Task.Run(() => {
-                var mesh = MeshLoader.Load(head);
-                var earMeshes = ears.Select(path => {
-                    var geometry = NativeEditor.RawMesh(path);
+                var mesh = reply.TryGetProperty("head", out var head) ? MeshLoader.Load(head.GetString()!)
+                    : previous?.Head ?? throw new InvalidDataException("The head preview is unavailable.");
+                var ears = new Dictionary<string, MeshGeometry3D>();
+                foreach (var side in new[] { "left", "right" }.Where(side => reply.TryGetProperty(side + "_key", out _)))
+                {
+                    if (!reply.TryGetProperty(side, out var path))
+                    {
+                        var retained = previous?.Ears.GetValueOrDefault(side) ?? throw new InvalidDataException("The ear preview is unavailable.");
+                        ears[side] = ReferenceEquals(mesh, previous!.Head) ? retained : new MeshGeometry3D {
+                            Positions = new Vector3Collection((retained.Positions ?? throw new InvalidDataException("The cached ear preview contains no vertices.")).Select(point => mesh.ToDisplay(previous.Head.ToRaw(point)))),
+                            Indices = retained.Indices, Normals = retained.Normals
+                        };
+                        continue;
+                    }
+                    var geometry = NativeEditor.RawMesh(path.GetString()!);
                     var positions = geometry.Positions ?? throw new InvalidDataException("Ear preview contains no vertices.");
                     for (var i = 0; i < positions.Count; i++) positions[i] = mesh.ToDisplay(positions[i]);
                     MeshLoader.CalculateNormals(geometry);
-                    return geometry;
-                }).ToArray();
-                return (mesh, earMeshes);
+                    ears[side] = geometry;
+                }
+                return (mesh, ears);
             });
             if (!Current()) return;
-            var cached = new CachedHeadPreview(key, loaded.mesh, loaded.earMeshes);
+            var earKeys = new[] { "left", "right" }.Where(side => reply.TryGetProperty(side + "_key", out _))
+                .ToDictionary(side => side, side => reply.GetProperty(side + "_key").GetString()!);
+            var cached = new CachedHeadPreview(key, reply.GetProperty("shape_key").GetString()!, earKeys, loaded.mesh, loaded.ears);
             headPreviewCache[project.Id] = cached;
             ShowHeadPreview(project, cached);
         }
@@ -151,19 +175,27 @@ public partial class MainWindow
     {
         displayedHeadPreviewKey = cached.Key;
         SaveMeshCamera();
-        RemoveMeshVisuals();
+        var retainCamera = currentMesh != null && SamePath(currentMesh.Path, HeadPreviewPath(project));
+        var retainHead = retainCamera && ReferenceEquals(currentMesh!.Geometry, cached.Head.Geometry) && meshVisual != null;
+        if (retainHead)
+        {
+            foreach (var visual in meshVisuals.Where(visual => visual != meshVisual).ToList()) meshViewport.Items.Remove(visual);
+            meshVisuals.Clear();
+        }
+        else RemoveMeshVisuals();
         currentMesh = new MeshData(HeadPreviewPath(project), cached.Head.Geometry, cached.Head.Center, cached.Head.Scale, cached.Head.MaximumDimension);
         RefreshViewerAxes();
-        meshVisual = NativeEditor.Model(currentMesh.Geometry);
+        meshVisual = retainHead ? meshVisual! : NativeEditor.Model(currentMesh.Geometry);
         meshVisual.Material = new PhongMaterial { DiffuseColor = new Color4(.7f, .7f, .7f, 1), AmbientColor = new Color4(.5f, .5f, .5f, 1) };
-        meshViewport.Items.Add(meshVisual); meshVisuals.Add(meshVisual);
-        foreach (var geometry in cached.Ears)
+        if (!retainHead) meshViewport.Items.Add(meshVisual);
+        meshVisuals.Add(meshVisual);
+        foreach (var geometry in cached.Ears.Values)
         {
             var ear = NativeEditor.Model(geometry);
             ear.Material = new PhongMaterial { DiffuseColor = new Color4(1f, .58f, .12f, 1), AmbientColor = new Color4(.5f, .5f, .5f, 1) };
             meshViewport.Items.Add(ear); meshVisuals.Add(ear);
         }
-        ResetMeshCamera();
+        if (!retainCamera) ResetMeshCamera();
         viewerPlaceholder.Visibility = Visibility.Collapsed;
         viewerInteractionHint.Visibility = Visibility.Visible;
         resetViewButtonHost.Visibility = Visibility.Visible;
@@ -175,6 +207,14 @@ public partial class MainWindow
     readonly Dictionary<string, GeometryValues> geometryCache = [];
     readonly Dictionary<string, Task<GeometryValues>> geometryRequests = [];
     GeometryValues? displayedGeometry;
+    Guid? displayedGeometryProject;
+    string? displayedGeometryRequestKey;
+    readonly Dictionary<string, System.Text.Json.JsonElement> geometryMeasurements = [];
+
+    string GeometryRequestKey(ProjectRecord project, string? left, string? right, IEnumerable<string> arguments) =>
+        toolEnvironmentRevision + "|" + project.Id + "|" + left + "|" + (left == null ? "" : MeshIdentity(left)) + "|" +
+        right + "|" + (right == null ? "" : MeshIdentity(right)) + "|" + string.Join("|", arguments);
+
     bool geometryEditing;
     bool registrySavingBlocked;
     static string GeometryDisplay(double value) => value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
@@ -237,8 +277,7 @@ public partial class MainWindow
             var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
             var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
             var settings = HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance);
-            var key = toolRevision + "|" + project.Id + "|" + left + "|" + (left == null ? "" : MeshIdentity(left)) + "|" + right + "|" + (right == null ? "" : MeshIdentity(right)) + "|" + string.Join("|", settings);
-            RequestHeadPreview();
+            var key = GeometryRequestKey(project, left, right, settings);
             if (left == null && right == null)
             {
                 displayedGeometry = null;
@@ -262,14 +301,17 @@ public partial class MainWindow
             var nowLeft = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
             var nowRight = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
             var nowSettings = HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance);
-            var currentKey = toolRevision + "|" + project.Id + "|" + nowLeft + "|" + (nowLeft == null ? "" : MeshIdentity(nowLeft)) + "|" + nowRight + "|" + (nowRight == null ? "" : MeshIdentity(nowRight)) + "|" + string.Join("|", nowSettings);
+            var currentKey = GeometryRequestKey(project, nowLeft, nowRight, nowSettings);
             if (currentKey != key) { RefreshGeometry(); return; }
             displayedGeometry = resolved;
+            displayedGeometryProject = project.Id;
+            displayedGeometryRequestKey = key;
             loading = true;
             SetGeometryInputText(GeometryDisplay(displayedGeometry.Distance));
             SetGeometryInputText(GeometryDisplay(displayedGeometry.Offset), earOffsetBox);
             ShowHeadDimensions(resolved);
             loading = false;
+            RequestHeadPreview();
             geometryDescription.Text = $"Left: {(displayedGeometry.Left is double l ? GeometryDisplay(l) : "—")} mm; Right: {(displayedGeometry.Right is double r ? GeometryDisplay(r) : "—")} mm.";
         }
         catch (Exception error)
@@ -293,13 +335,24 @@ public partial class MainWindow
 
     async Task<GeometryValues> InspectGeometry(string? left, string? right, IEnumerable<string> settings)
     {
-        var info = CliProcess("-m", "HRTFCalculation", "geometry");
-        if (left != null) { info.ArgumentList.Add("--left"); info.ArgumentList.Add(left); }
-        if (right != null) { info.ArgumentList.Add("--right"); info.ArgumentList.Add(right); }
-        foreach (var argument in settings) info.ArgumentList.Add(argument);
-        var result = await ToolProcess.RunAsync(info, null, TimeSpan.FromSeconds(180), editorLifetime.Token);
-        if (result.ExitCode != 0) throw new IOException(CommandError(result.Error.Trim()).Message ?? result.Error.Trim());
-        return JsonSerializer.Deserialize<GeometryValues>(result.Output) ?? throw new IOException("No geometry measurements returned.");
+        var preprocessing = new Dictionary<string, object?>();
+        foreach (var argument in settings)
+        {
+            var parts = argument.Split('=', 2);
+            var field = parts[0][2..].Replace('-', '_') switch {
+                "ear_lateral_offset" => "ear_lateral_offset_mm", "head_radius" => "head_radius_mm", var name => name
+            };
+            preprocessing[field] = field == "torso_mode" ? parts[1] : HeadGeometry.Parse(parts[1]);
+        }
+        var sourceKey = toolEnvironmentRevision + "|" + left + "|" + right;
+        geometryMeasurements.TryGetValue(sourceKey, out var measurement);
+        var result = await RequestPythonAsync("project", new {
+            action = "geometry-state", left, right, preprocessing,
+            measurement = measurement.ValueKind == JsonValueKind.Undefined ? (JsonElement?)null : measurement
+        });
+        var values = result.Deserialize<GeometryValues>() ?? throw new IOException("No geometry measurements returned.");
+        geometryMeasurements[sourceKey] = values.Measurement;
+        return values;
     }
 
     async Task EditGeometryAsync(string field, string text)
@@ -311,6 +364,7 @@ public partial class MainWindow
         if (field != "reset" && before != null && text == GeometryDisplay(before.Distance)) return;
         if (resetPromptsPending.Contains(project.Id)) { LoadSelectedProject(); return; }
         string? desired = null;
+        if (field == "reset" && string.IsNullOrWhiteSpace(project.Settings.Preprocessing.EarDistance)) { RefreshGeometry(); return; }
         try
         {
             geometryEditing = true;
@@ -321,10 +375,11 @@ public partial class MainWindow
                 desired = HeadGeometry.Number(number);
                 var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
                 var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
-                await InspectGeometry(left, right, HeadGeometry.Arguments(project.Settings.Preprocessing, desired));
+                var arguments = HeadGeometry.Arguments(project.Settings.Preprocessing, desired);
+                var values = await InspectGeometry(left, right, arguments);
+                geometryCache[GeometryRequestKey(project, left, right, arguments)] = values;
                 if (selectedProject != project) return;
             }
-            LoadSelectedProject();
             if (await ChangeProjectSettingAsync(project, "mesh2hrtf.ear_distance", desired ?? "",
                 target => target.Settings.Preprocessing.EarDistance = desired))
                 RequestHeadPreview(true);

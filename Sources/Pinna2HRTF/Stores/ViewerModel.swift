@@ -23,6 +23,8 @@ final class ViewerModel: ObservableObject {
     var headPreviewPendingKey: String?
     struct CachedHeadPreview {
         let key: String
+        let shapeKey: String
+        let earKeys: [String: String]
         var loaded: LoadedScene
         var camera: ViewerCameraState?
     }
@@ -171,7 +173,7 @@ final class ViewerModel: ObservableObject {
     }
 
     nonisolated static func loadScene(url: URL, savedCamera: ViewerCameraState?,
-                                      microphonePreview: MicrophonePreview?, ears: [URL] = []) -> LoadedScene? {
+                                      microphonePreview: MicrophonePreview?, ears: [URL] = [], earNodes: [SCNNode] = []) -> LoadedScene? {
         let microphone = microphonePreview?.microphonePosition(for: url)
         let asset = MDLAsset(url: url)
         guard asset.count > 0 else { return nil }
@@ -188,11 +190,13 @@ final class ViewerModel: ObservableObject {
             for index in 0..<earAsset.count {
                 let node = SCNNode(mdlObject: earAsset.object(at: index))
                 node.categoryBitMask = 2
+                node.name = "pinna-preview-ear-" + ear.deletingPathExtension().lastPathComponent
                 node.geometry?.firstMaterial?.diffuse.contents = NSColor.systemOrange
                 node.geometry?.firstMaterial?.roughness.contents = 0.72
                 scene.rootNode.addChildNode(node)
             }
         }
+        for node in earNodes { scene.rootNode.addChildNode(node) }
         let bounds = scene.rootNode.boundingBox
         let center = SCNVector3((bounds.min.x + bounds.max.x) / 2, (bounds.min.y + bounds.max.y) / 2, (bounds.min.z + bounds.max.z) / 2)
         let maximumDimension = max(bounds.max.x - bounds.min.x, bounds.max.y - bounds.min.y, bounds.max.z - bounds.min.z)

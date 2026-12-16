@@ -1249,7 +1249,7 @@ public partial class MainWindow : Window
         rightEarBox.Text = project?.RightEar ?? "";
         saveLocationBox.Text = project?.SaveLocation ?? "";
         scanPathBox.Text = project?.Settings.ScanPreparation.ScanPath ?? "";
-        earDistanceBox.Text = "";
+        earDistanceBox.Text = project?.Settings.Preprocessing.EarDistance ?? (displayedGeometryProject == project?.Id && displayedGeometry != null ? GeometryDisplay(displayedGeometry.Distance) : "");
         var flagSource = project ?? new ProjectRecord();
         foreach (var binding in flagSettings.Values) binding.IsOn = binding.Read(flagSource);
         torsoModePicker.SelectedIndex = project?.Settings.Preprocessing.TorsoMode switch { "geometric" => 1, "acoustic" => 2, _ => 0 };
@@ -1258,11 +1258,15 @@ public partial class MainWindow : Window
         LoadEarSettings(project);
         foreach (var binding in textSettings.Values)
             binding.Control.Text = project == null ? binding.DefaultValue : binding.Read(project) ?? binding.DefaultValue;
+        if (project != null && project.Id == displayedGeometryProject && displayedGeometry != null)
+        {
+            if (string.IsNullOrWhiteSpace(project.Settings.Preprocessing.HeadRadiusMM)) headRadiusBox.Text = GeometryDisplay(displayedGeometry.HeadRadius);
+            if (string.IsNullOrWhiteSpace(project.Settings.Preprocessing.EarLateralOffsetMM)) earOffsetBox.Text = GeometryDisplay(displayedGeometry.Offset);
+        }
         SelectModel(project);
         LoadSelectedProjectLog();
         loading = false;
         UpdatePostprocessingControls();
-        RequestHeadPreview();
         UpdatePlacementButtons();
         RebaseSettingInputs();
         RestoreSettingDrafts(project);
@@ -1371,6 +1375,7 @@ public partial class MainWindow : Window
     string StoredSettingValue(ProjectRecord project, string id) => textSettings.TryGetValue(id, out var binding) ? binding.Read(project) ?? ""
         : flagSettings.TryGetValue(id, out var flag) ? flag.Read(project).ToString() : id switch
     {
+        "mesh2hrtf.ear_distance" => project.Settings.Preprocessing.EarDistance ?? "",
         "project.left_ear" => project.LeftEar,
         "project.right_ear" => project.RightEar,
         "scan.path" => project.Settings.ScanPreparation.ScanPath,
@@ -1431,6 +1436,8 @@ public partial class MainWindow : Window
     }
 
     static bool SameSettingValue(string id, string first, string second) =>
+        SettingsCatalog.IsNumeric(id) && double.TryParse(first, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) &&
+        double.TryParse(second, NumberStyles.Float, CultureInfo.InvariantCulture, out var b) && double.IsFinite(a) && a == b ||
         string.Equals(first, second, id == "inference.model" ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     async Task HandleSettingChangeAsync(string id)
@@ -1446,8 +1453,24 @@ public partial class MainWindow : Window
             if (id is "head.radius_mm" or "head.ear_offset") RefreshGeometry();
             return;
         }
-        await ChangeProjectSettingAsync(project, id, desired, target => ApplySettingToProject(target, id, desired));
-        if (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal)) RequestHeadPreview(true);
+        if (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal))
+        {
+            var candidate = Clone(project);
+            ApplySettingToProject(candidate, id, desired);
+            var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
+            var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
+            if (left != null || right != null)
+            {
+                var arguments = HeadGeometry.Arguments(candidate.Settings.Preprocessing, candidate.Settings.Preprocessing.EarDistance);
+                var key = GeometryRequestKey(candidate, left, right, arguments);
+                if (!geometryCache.ContainsKey(key)) geometryCache[key] = await InspectGeometry(left, right, arguments);
+                if (selectedProject != project) return;
+            }
+            else if ((await FieldMessagesAsync(ProjectDocument.FormValues(candidate))).TryGetValue(id, out var error))
+                throw new InvalidDataException(error);
+        }
+        if (await ChangeProjectSettingAsync(project, id, desired, target => ApplySettingToProject(target, id, desired)) &&
+            (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal))) RequestHeadPreview(true);
     }
 
     async Task<bool> ChangeProjectSettingAsync(ProjectRecord project, string id, string desired, Action<ProjectRecord> apply)
@@ -2448,6 +2471,7 @@ public partial class MainWindow : Window
         meshLoadCancellation?.Cancel();
         meshLoadGeneration++;
         headPreviewGeneration++;
+        headPreviewCancellation?.Cancel();
         headPreviewPending = false;
         headPreviewTimer?.Stop();
         alignmentLoadingRing.IsActive = false;
@@ -3670,6 +3694,7 @@ public partial class MainWindow : Window
         if (shutdownCleanupDone) return;
         shutdownCleanupDone = true;
         headPreviewGeneration++;
+        headPreviewCancellation?.Cancel();
         headPreviewPending = false;
         headPreviewTimer?.Stop();
         try { if (placementSide != null) EndPlacement(); } catch { }

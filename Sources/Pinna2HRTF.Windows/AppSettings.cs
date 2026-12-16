@@ -218,6 +218,12 @@ public partial class MainWindow
         }
         currentEnvironment = next;
         geometryCache.Clear();
+        geometryMeasurements.Clear();
+        headPreviewCache.Clear();
+        displayedGeometryRequestKey = null;
+        headPreviewGeneration++;
+        headPreviewPending = false;
+        headPreviewCancellation?.Cancel();
         statusSnapshots.Clear();
         if (statusTimer.IsRunning) { RefreshPipelineStatus(); RefreshGeometry(); }
     }

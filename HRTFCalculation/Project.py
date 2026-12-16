@@ -592,6 +592,7 @@ ACTIONS = {
     "rules": lambda command: importlib.import_module(".SettingsRules", __package__).rules(),
     "check": check_settings,
     "setting-reset": delegated(".SettingsRules", "setting_reset"),
+    "geometry-state": delegated(".Geometry", "geometry_state"),
     "head-preview": delegated(".Geometry", "head_preview"),
     "acoustic-torso-status": delegated(".AcousticTorso", "grid_status"),
     "save-defaults": save_project_defaults,

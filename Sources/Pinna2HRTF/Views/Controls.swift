@@ -228,6 +228,11 @@ struct LabeledTextField: View {
     private func commit() {
         guard let submitted = draft else { return }
         let value = isNumber && submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? SettingsCatalog.resetText(helpID) : submitted
+        if isNumber {
+            let original = fieldCheck.formValues()[helpID] ?? text
+            if value.isEmpty && original.isEmpty { revert(); return }
+            if let number = Double(value), let previous = Double(text), number == previous { revert(); return }
+        }
         guard value != text else { revert(); return }
         let stored = $text
         let check = fieldCheck
