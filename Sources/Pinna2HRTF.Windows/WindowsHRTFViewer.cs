@@ -163,17 +163,18 @@ public partial class MainWindow
         ToolTipService.SetToolTip(optionsButton, "Options");
         ToolTipService.SetToolTip(export, "Export PNG…");
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { showsDirections, optionsButton, export } };
-        pressureToolbar.Child = ViewerToolbar([(earBox, 90, 0), (plane, 100, 180), (display, 140, 240), (range, 100, 160), (upsampled, 0, 0), (actions, 0, 0)]);
+        pressureToolbar.Child = ViewerToolbar([(earBox, 70, 120), (plane, 75, 180), (display, 110, 240), (range, 75, 160), (upsampled, 0, 0), (actions, 0, 0)]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var layout = new Grid { Padding = new Thickness(12, 16, 12, 12), RowSpacing = 10 };
         layout.RowDefinitions.Add(new());
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
         layout.ColumnDefinitions.Add(new());
-        layout.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var sphereColumn = new ColumnDefinition { Width = new GridLength(0), MaxWidth = 292 };
+        layout.ColumnDefinitions.Add(sphereColumn);
         var canvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent) };
         layout.Children.Add(canvas);
-        var sphereCanvas = new Canvas { Width = 280, Background = new SolidColorBrush(Colors.Transparent), Visibility = Visibility.Collapsed, Margin = new Thickness(12, 0, 0, 0) };
+        var sphereCanvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent), Visibility = Visibility.Collapsed, Margin = new Thickness(12, 0, 0, 0) };
         ToolTipService.SetToolTip(sphereCanvas, "Drag to rotate. Click a direction to compare its spectrum.");
         Grid.SetColumn(sphereCanvas, 1);
         layout.Children.Add(sphereCanvas);
@@ -344,6 +345,7 @@ public partial class MainWindow
         {
             sphereCanvas.Children.Clear();
             sphereCanvas.Visibility = showsDirections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            sphereColumn.Width = showsDirections.IsChecked == true ? new GridLength(0.65, GridUnitType.Star) : new GridLength(0);
             if (directions == null || sphereCanvas.Visibility != Visibility.Visible || sphereCanvas.ActualHeight < 50) return;
             var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
             var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10) * zoom;
@@ -498,7 +500,7 @@ public partial class MainWindow
             {
                 var result = HRTFDirections.Read(await RequestPythonAsync("hrtf", Request("directions"), lifetime));
                 if (lifetime.IsCancellationRequested || requested != directionsRevision) return;
-                if (directions == null || !directions.Azimuth.SequenceEqual(result.Azimuth)) pinned.Clear();
+                if (directions == null || !directions.Azimuth.SequenceEqual(result.Azimuth) || !directions.Elevation.SequenceEqual(result.Elevation)) pinned.Clear();
                 directions = result;
                 DrawSphere(); DrawSpectrum();
             }

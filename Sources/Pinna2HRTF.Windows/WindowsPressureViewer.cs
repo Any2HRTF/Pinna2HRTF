@@ -48,7 +48,7 @@ public partial class MainWindow
         };
     }
 
-    static Grid ViewerToolbar(IEnumerable<(FrameworkElement Control, double MinimumWidth, double MaximumWidth)> controls)
+    static ScrollViewer ViewerToolbar(IEnumerable<(FrameworkElement Control, double MinimumWidth, double MaximumWidth)> controls)
     {
         var toolbar = new Grid { ColumnSpacing = 8 };
         foreach (var (control, minimum, maximum) in controls)
@@ -59,7 +59,7 @@ public partial class MainWindow
             Grid.SetColumn(control, toolbar.ColumnDefinitions.Count - 1);
             toolbar.Children.Add(control);
         }
-        return toolbar;
+        return new ScrollViewer { Content = toolbar, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled };
     }
 
     async Task OpenPressureViewerAsync(Artifact artifact)
@@ -82,7 +82,7 @@ public partial class MainWindow
         ToolTipService.SetToolTip(refresh, "Check for newly calculated frequencies");
         var legend = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = primaryTextBrush, FontSize = 12 };
         pressureInfo.Child = legend;
-        pressureToolbar.Child = ViewerToolbar([(earBox, 90, 160), (steps, 110, 200), (surfaces, 110, 190), (quantities, 100, 170), (locked, 0, 0), (refresh, 0, 0)]);
+        pressureToolbar.Child = ViewerToolbar([(earBox, 70, 160), (steps, 80, 200), (surfaces, 80, 190), (quantities, 70, 170), (locked, 0, 0), (refresh, 0, 0)]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var remembered = appPreferences.PressureViewer;
