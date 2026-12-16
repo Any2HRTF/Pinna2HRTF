@@ -8,7 +8,10 @@ struct HRTFSelection: Equatable {
 }
 
 struct HRTFCatalog: Decodable {
+    struct Upsampled: Decodable { let directions: Int }
     let colormap: String
+    let directions: Int
+    let upsampled: Upsampled?
 }
 
 struct HRTFPlot: Decodable {
@@ -85,6 +88,10 @@ final class HRTFViewerModel: ObservableObject {
             AppPreferences.store(settings, forKey: AppPreferences.hrtfViewer)
         }
     }
+    @Published var showsUpsampled = UserDefaults.standard.bool(forKey: AppPreferences.hrtfViewerUpsampled) {
+        didSet { UserDefaults.standard.set(showsUpsampled, forKey: AppPreferences.hrtfViewerUpsampled) }
+    }
+    @Published private(set) var catalog: HRTFCatalog?
     @Published var selectedRow: Int?
     @Published private(set) var plot: HRTFPlot?
     @Published private(set) var colors: [Color] = []
@@ -105,6 +112,7 @@ final class HRTFViewerModel: ObservableObject {
                                       "range": settings.dynamicRange, "normalize": settings.normalize]
         let bounds = settings.frequencyRange == .custom ? (settings.minimumFrequency, settings.maximumFrequency) : settings.frequencyRange.bounds
         if let bounds { command["min_frequency"] = bounds.0; command["max_frequency"] = bounds.1 }
+        if showsUpsampled, catalog?.upsampled != nil { command["upsampled"] = true }
         return command
     }
 
@@ -120,6 +128,7 @@ final class HRTFViewerModel: ObservableObject {
     }
 
     func open() async {
+        guard catalog == nil else { return }
         do {
             let catalog = try await Self.call(["action": "inspect", "source": source.path], as: HRTFCatalog.self)
             let bytes = stride(from: 0, to: catalog.colormap.count - 5, by: 6).map { offset -> Color in
@@ -128,6 +137,7 @@ final class HRTFViewerModel: ObservableObject {
                 return Color(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
             }
             colors = bytes
+            self.catalog = catalog
         } catch {
             self.error = error.localizedDescription
         }
@@ -164,7 +174,7 @@ final class HRTFViewerModel: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.directoryURL = source.deletingLastPathComponent()
-        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(ear)_\(settings.plane.rawValue).png"
+        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(ear)_\(settings.plane.rawValue)\(request["upsampled"] == nil ? "" : "_upsampled").png"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let command = request.merging(["action": "export", "output": url.path]) { $1 }
         Task {

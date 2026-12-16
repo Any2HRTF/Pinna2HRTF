@@ -45,8 +45,10 @@ struct HRTFViewerView: View {
             .frame(maxHeight: .infinity)
             .overlay(alignment: .topTrailing) { readout.padding(18) }
         }
-        .task { await model.open() }
-        .task(id: model.requestKey) { await model.load() }
+        .task(id: model.requestKey) {
+            await model.open()
+            await model.load()
+        }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
         .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
             Button("OK") { model.exportError = nil }
@@ -62,6 +64,12 @@ struct HRTFViewerView: View {
             ForEach(HRTFDisplay.allCases) { Text($0.title).tag($0) }
         }
         .frame(width: 220)
+        if let catalog = model.catalog, let upsampled = catalog.upsampled {
+            Toggle("Upsampled", isOn: $model.showsUpsampled)
+                .toggleStyle(.checkbox)
+                .fixedSize()
+                .help("Show the spatially upsampled HRTFs (\(upsampled.directions) instead of \(catalog.directions) directions)")
+        }
     }
 
     @ViewBuilder private var frequencySelectors: some View {

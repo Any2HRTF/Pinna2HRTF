@@ -62,6 +62,7 @@ internal sealed class HRTFViewerPreferences
     public bool Normalize { get; set; } = true;
     public bool LockScale { get; set; }
     public double[]? LockedScale { get; set; }
+    public bool ShowUpsampled { get; set; }
 }
 
 internal sealed class PressureViewerPreferences

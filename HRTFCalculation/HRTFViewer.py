@@ -44,6 +44,25 @@ def impulse_response_file(hrtf):
     return candidates[0]
 
 
+def upsampled_file(hrtf):
+    import json
+    from .Postprocessing.spatial_upsampling import dense_name
+    try:
+        folder = Path(hrtf).parent / "Upsampled" / impulse_response_file(hrtf).stem
+        subdivisions = json.loads((folder / "upsampling.json").read_text(encoding="utf-8"))["subdivisions"]
+    except (ValueError, OSError, KeyError, TypeError):
+        return None
+    target = folder / dense_name(subdivisions)
+    return target if target.is_file() else None
+
+
+def required_upsampled_file(hrtf):
+    target = upsampled_file(hrtf)
+    if target is None:
+        raise ValueError("No spatially upsampled HRTFs for this SOFA file. Run SOFA export with spatial upsampling.")
+    return target
+
+
 def source_positions(sofa):
     position = np.asarray(sofa.SourcePosition, dtype=float).copy()
     if str(sofa.SourcePosition_Type).lower() == "cartesian":
@@ -94,7 +113,8 @@ def selected_directions(sofa, command):
 
 
 def energy_time_curve(command):
-    sofa = sf.read_sofa(str(impulse_response_file(command["source"])), verify=False)
+    source = required_upsampled_file(command["source"]) if command.get("upsampled") else impulse_response_file(command["source"])
+    sofa = sf.read_sofa(str(source), verify=False)
     rows, angle, ear = selected_directions(sofa, command)
     impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, ear]
     delay = np.broadcast_to(np.rint(np.asarray(sofa.Data_Delay, dtype=float)).astype(int), np.asarray(sofa.Data_IR).shape[:2])[rows, ear]
@@ -108,10 +128,22 @@ def energy_time_curve(command):
 
 
 def magnitude_spectrum(command):
-    sofa = sf.read_sofa(str(command["source"]), verify=False)
-    rows, angle, ear = selected_directions(sofa, command)
-    frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
-    magnitude = np.abs(np.asarray(sofa.Data_Real)[rows, ear] + 1j * np.asarray(sofa.Data_Imag)[rows, ear])
+    if command.get("upsampled"):
+        sofa = sf.read_sofa(str(required_upsampled_file(command["source"])), verify=False)
+        rows, angle, ear = selected_directions(sofa, command)
+        impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, ear]
+        rate = float(np.asarray(sofa.Data_SamplingRate).reshape(-1)[0])
+        frequencies = np.fft.rfftfreq(impulses.shape[-1], 1 / rate)
+        magnitude = np.abs(np.fft.rfft(impulses, axis=-1))
+        simulated = np.asarray(sf.read_sofa(str(command["source"]), verify=False).N, dtype=float).reshape(-1)
+        half_bin = (frequencies[1] - frequencies[0]) / 2
+        within = (frequencies >= simulated.min() - half_bin) & (frequencies <= simulated.max() + half_bin)
+        frequencies, magnitude = frequencies[within], magnitude[:, within]
+    else:
+        sofa = sf.read_sofa(str(command["source"]), verify=False)
+        rows, angle, ear = selected_directions(sofa, command)
+        frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
+        magnitude = np.abs(np.asarray(sofa.Data_Real)[rows, ear] + 1j * np.asarray(sofa.Data_Imag)[rows, ear])
     power = smooth(magnitude ** 2, frequencies, int(command.get("smoothing", 0)))
     keep = (frequencies >= float(command.get("min_frequency", 0))) & (frequencies <= float(command.get("max_frequency", np.inf)))
     if keep.sum() < 2:
@@ -135,9 +167,13 @@ def plot(command):
 def inspect(command):
     sofa = sf.read_sofa(str(command["source"]), verify=False)
     frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
+    upsampled = upsampled_file(command["source"])
+    if upsampled is not None:
+        dense = sf.read_sofa(str(upsampled), verify=False)
+        upsampled = {"path": str(upsampled), "directions": int(np.asarray(dense.SourcePosition).shape[0])}
     return {"frequency_range": [float(frequencies.min()), float(frequencies.max())],
             "directions": int(np.asarray(sofa.SourcePosition).shape[0]), "ears": int(np.asarray(sofa.ReceiverPosition).shape[0]),
-            "colormap": PARULA.hex()}
+            "upsampled": upsampled, "colormap": PARULA.hex()}
 
 
 def export(command):
@@ -163,7 +199,7 @@ def export(command):
         axes.autoscale()
         axes.spines[["top", "right"]].set_visible(False)
         axes.set(xlabel=data["x_label"], ylabel=data["y_label"])
-        axes.set_title(f"{command.get('ear', 'left').title()} ear, {command.get('plane', 'median')} plane", fontweight="bold")
+        axes.set_title(f"{command.get('ear', 'left').title()} ear, {command.get('plane', 'median')} plane{', upsampled' if command.get('upsampled') else ''}", fontweight="bold")
         figure.colorbar(mesh, ax=axes, label=data["unit"]).ax.tick_params(direction="in")
         figure.tight_layout()
         figure.savefig(command["output"], facecolor="white")

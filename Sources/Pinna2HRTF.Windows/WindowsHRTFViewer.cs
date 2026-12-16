@@ -106,6 +106,7 @@ public partial class MainWindow
         var planes = new[] { "median", "horizontal" };
         var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var upsampled = new CheckBox { Content = "Upsampled", Visibility = Visibility.Collapsed, MinWidth = 0 };
         var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "0–3 kHz", "3–18 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var minimum = new NumberBox { Header = "Minimum frequency (Hz)", Value = 1000, Visibility = Visibility.Collapsed };
         var maximum = new NumberBox { Header = "Maximum frequency (Hz)", Value = 18000, Visibility = Visibility.Collapsed };
@@ -120,7 +121,7 @@ public partial class MainWindow
         var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, logarithmic, smoothing, dynamicRange, normalize, locked } };
         var optionsButton = new DropDownButton { Content = "Options", Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
         var export = new Button { Content = "Export PNG…", IsEnabled = false };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { optionsButton, export } };
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { upsampled, optionsButton, export } };
         pressureToolbar.Child = PressureControls([plane, display, range, actions]);
         pressureToolbar.Visibility = Visibility.Visible;
 
@@ -266,6 +267,7 @@ public partial class MainWindow
             };
             (double Low, double High)? bounds = range.SelectedIndex switch { 1 => (0, 3000), 2 => (3000, 18000), 3 => (minimum.Value, maximum.Value), _ => null };
             if (bounds is { } b && double.IsFinite(b.Low) && double.IsFinite(b.High)) { request["min_frequency"] = b.Low; request["max_frequency"] = b.High; }
+            if (upsampled.Visibility == Visibility.Visible && upsampled.IsChecked == true) request["upsampled"] = true;
             return request;
         }
 
@@ -305,6 +307,7 @@ public partial class MainWindow
         dynamicRange.SelectedIndex = Array.IndexOf(ranges, remembered.DynamicRange) is var rangeIndex and >= 0 ? rangeIndex : 2;
         normalize.IsOn = remembered.Normalize;
         locked.IsOn = remembered.LockScale;
+        upsampled.IsChecked = remembered.ShowUpsampled;
         if (remembered.LockScale && remembered.LockedScale is [var lockedLow, var lockedHigh] && lockedLow < lockedHigh) scale = (lockedLow, lockedHigh);
         void Remember()
         {
@@ -319,6 +322,7 @@ public partial class MainWindow
             remembered.Normalize = normalize.IsOn;
             remembered.LockScale = locked.IsOn;
             remembered.LockedScale = locked.IsOn ? [scale.Low, scale.High] : null;
+            remembered.ShowUpsampled = upsampled.IsChecked == true;
             SaveAppPreferences();
         }
 
@@ -332,6 +336,7 @@ public partial class MainWindow
         foreach (var box in new[] { plane, display, range, smoothing, dynamicRange }) box.SelectionChanged += (_, _) => Changed();
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
+        upsampled.Click += (_, _) => Changed();
         locked.Toggled += (_, _) => { if (locked.IsOn) Remember(); else Changed(); };
         canvas.SizeChanged += (_, _) => Draw();
         spectrumCanvas.SizeChanged += (_, _) => DrawSpectrum();
@@ -349,7 +354,7 @@ public partial class MainWindow
         {
             try
             {
-                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{ear}_{planes[Math.Max(plane.SelectedIndex, 0)]}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{ear}_{planes[Math.Max(plane.SelectedIndex, 0)]}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
                 picker.FileTypeChoices.Add("PNG image", new List<string> { ".png" });
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                 var file = await picker.PickSaveFileAsync();
@@ -370,6 +375,11 @@ public partial class MainWindow
                 var catalog = await RequestPythonAsync("hrtf", new { action = "inspect", source }, lifetime);
                 if (lifetime.IsCancellationRequested) return;
                 var hex = catalog.GetProperty("colormap").GetString() ?? "";
+                if (catalog.TryGetProperty("upsampled", out var dense) && dense.ValueKind == JsonValueKind.Object)
+                {
+                    upsampled.Visibility = Visibility.Visible;
+                    ToolTipService.SetToolTip(upsampled, $"Show the spatially upsampled HRTFs ({dense.GetProperty("directions").GetInt32()} instead of {catalog.GetProperty("directions").GetInt32()} directions)");
+                }
                 palette = Enumerable.Range(0, hex.Length / 6).Select(i => new SolidColorBrush(ColorHelper.FromArgb(255,
                     Convert.ToByte(hex.Substring(i * 6, 2), 16), Convert.ToByte(hex.Substring(i * 6 + 2, 2), 16), Convert.ToByte(hex.Substring(i * 6 + 4, 2), 16)))).ToArray();
             }

@@ -24,6 +24,7 @@ enum AppPreferences {
     static let workflow = "preferences.workflow"
     static let showAxes = "preferences.showAxes"
     static let hrtfViewer = "preferences.hrtfViewer"
+    static let hrtfViewerUpsampled = "preferences.hrtfViewerUpsampled"
     static let pressureViewer = "preferences.pressureViewer"
 
     static func stored<Value: Decodable>(_ type: Value.Type, forKey key: String) -> Value? {
