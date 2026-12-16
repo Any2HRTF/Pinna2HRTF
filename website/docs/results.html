@@ -40,7 +40,6 @@
     <main class="docs-content" id="main">
       <h1>Simulation and results</h1>
       <p class="lede">Check the simulation geometry, place the microphones, follow the solver, and look at the acoustic results before you export them.</p>
-      <p class="version-note">Written for version 2.0. The current download is v1.1.0, so a few things may look different in your copy.</p>
 
       <h2 id="check-simulation-settings">Check simulation settings</h2>
       <p>In Project Settings, expand <strong>Mesh2HRTF</strong> to choose an evaluation grid, ear distance from head center, maximum frequency, frequency steps, and number of microphone faces. Use at least three frequency steps. The count includes 0 Hz, which NumCalc skips, so 129 steps give 128 simulated frequencies. <strong>Mesh Grading</strong> controls edge lengths and grading parameters. Grading keeps fine detail near the active ear and coarsens the rest of the head, which keeps the simulation small. Turning <strong>Mesh grading</strong> off simulates the stitched head as it is: the generated head alone has about 330,000 faces, so the mesh can have ten or more times as many faces, and NumCalc becomes much slower and needs much more memory. Simulation setup logs the face count and a warning for each ear. Prepare and inspect the geometry before starting a long simulation.</p>

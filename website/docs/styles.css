@@ -20,7 +20,6 @@ body { font-size: 17px; line-height: 1.7; }
 .docs-content h3 { margin: 2em 0 .5em; font-size: 20px; font-weight: 700; }
 .docs-content p { margin-bottom: 1.05em; }
 .lede { color: var(--muted); font: italic 500 23px/1.45 var(--serif); }
-.version-note { color: var(--quiet); font-size: 14px; }
 .docs-content ul, .docs-content ol { margin: 0 0 1.2em; padding-left: 1.3em; }
 .docs-content li { margin-bottom: .55em; padding-left: .2em; }
 .docs-content ol > li::marker { color: var(--quiet); font-weight: 650; }
