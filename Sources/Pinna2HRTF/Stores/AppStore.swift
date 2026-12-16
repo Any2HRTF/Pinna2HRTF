@@ -40,6 +40,7 @@ final class AppStore: ObservableObject {
     var resolvedGeometryKey = ""
     var geometryRequests = Set<String>()
     var geometryKey = ""
+    var isRefreshingGeometry = false
 
     init() {
         library.store = self

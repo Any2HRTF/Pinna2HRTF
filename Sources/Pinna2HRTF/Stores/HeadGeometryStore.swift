@@ -17,6 +17,9 @@ extension AppStore {
     }
 
     func refreshGeometry() {
+        guard !isRefreshingGeometry else { return }
+        isRefreshingGeometry = true
+        defer { isRefreshingGeometry = false }
         guard let project = library.selectedProject else { geometryValues = nil; geometryProjectID = nil; return }
         do {
             let paths = geometryPaths(project)
