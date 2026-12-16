@@ -210,7 +210,7 @@ public partial class MainWindow
         int? selectedRow = null; var revision = 0;
         (double[] X, double[] Y)? itd = null;
         HRTFDirections? directions = null; var pinned = new List<int>(); int? hoveredColumn = null; var directionsRevision = 0;
-        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; string? meshEar = null; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
+        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; string? meshEar = null; string? meshLoading = null; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
         Rect area = default; double[] columns = [], rows = [];
 
         bool Logarithmic() => logarithmic.IsOn && plot is { Frequency: true } current && current.X[0] > 0;
@@ -455,7 +455,7 @@ public partial class MainWindow
                         Points = { screen[corners[0]], screen[corners[1]], screen[corners[2]] } });
                 }
             }
-            else
+            else if (meshEar != null)
             {
                 var head = radius * 0.34;
                 var headShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * head, Height = 2 * head, Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 170, 170, 170)) };
@@ -521,13 +521,16 @@ public partial class MainWindow
         {
             if (showsDirections.IsChecked != true && pinned.Count == 0) { directions = null; DrawSphere(); return; }
             using var snapshot = CaptureTools(tools);
-            if (meshEar != ear)
+            if (meshEar != ear && meshLoading != ear)
             {
-                meshEar = ear;
-                mesh = null;
-                try { mesh = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear }, lifetime)); }
+                var wanted = ear;
+                meshLoading = wanted;
+                HRTFMesh? loaded;
+                try { loaded = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear = wanted }, lifetime)); }
                 catch (OperationCanceledException) { return; }
-                catch (Exception) { mesh = null; }
+                catch (Exception) { loaded = null; }
+                if (meshLoading == wanted) meshLoading = null;
+                if (wanted == ear) { mesh = loaded; meshEar = wanted; DrawSphere(); }
             }
             var requested = ++directionsRevision;
             var request = Request("directions");

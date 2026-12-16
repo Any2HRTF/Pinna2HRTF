@@ -172,7 +172,7 @@ struct HRTFDirectionSphere: View {
                 drawPlane(front: false)
                 if let mesh = model.mesh, mesh.extent > 0, !mesh.faces.isEmpty {
                     drawMesh(mesh, view: view, context: context)
-                } else {
+                } else if model.meshEar != nil {
                     drawHead(view: view, context: context)
                 }
                 order.filter { projected[$0].1 >= 0 }.forEach(drawPoint)

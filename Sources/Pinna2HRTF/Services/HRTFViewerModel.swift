@@ -210,7 +210,7 @@ final class HRTFViewerModel: ObservableObject {
     @Published private(set) var directions: HRTFDirections?
     @Published var pinned: [Int] = []
     @Published private(set) var mesh: HRTFMesh?
-    private var meshEar: String?
+    @Published private(set) var meshEar: String?
     @Published private(set) var colors: [Color] = []
     @Published private(set) var scale: ClosedRange<Double> = -50...0
     @Published private(set) var loading = false
@@ -275,9 +275,11 @@ final class HRTFViewerModel: ObservableObject {
     func loadDirections() async {
         guard !directionsKey.isEmpty else { return }
         if meshEar != ear {
-            meshEar = ear
-            mesh = nil
-            mesh = try? await Self.call(["action": "mesh", "source": source.path, "ear": ear], as: HRTFMesh.self)
+            let wanted = ear
+            let loaded = try? await Self.call(["action": "mesh", "source": source.path, "ear": wanted], as: HRTFMesh.self)
+            guard !Task.isCancelled, wanted == ear else { return }
+            mesh = loaded
+            meshEar = wanted
         }
         do {
             let result = try await Self.call(directionsRequest, as: HRTFDirections.self)
