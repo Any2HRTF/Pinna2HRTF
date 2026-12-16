@@ -19,13 +19,22 @@ struct HRTFViewerView: View {
             .padding(12)
             Divider()
             ZStack {
-                if let plot = model.plot {
+                if let lines = model.lines, model.settings.display == .itd {
+                    HStack(spacing: 0) {
+                        interauralTimeDifference(lines).padding(16)
+                        directionsPanel
+                    }
+                    .opacity(model.loading ? 0.5 : 1)
+                } else if let plot = model.plot {
                     VStack(spacing: 0) {
-                        HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic(plot), hover: $hover)
-                            .padding(.init(top: 16, leading: 12, bottom: 12, trailing: 12))
-                        if let row = model.selectedRow, row < plot.y.count {
+                        HStack(spacing: 0) {
+                            HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic(plot), hover: $hover)
+                                .padding(.init(top: 16, leading: 12, bottom: 12, trailing: 12))
+                            directionsPanel
+                        }
+                        if !spectrumSeries(plot).isEmpty {
                             Divider()
-                            spectrum(plot, row: row).frame(height: 180).padding(12)
+                            spectrum(plot).frame(height: 200).padding(12)
                         }
                     }
                     .opacity(model.loading ? 0.5 : 1)
@@ -38,7 +47,7 @@ struct HRTFViewerView: View {
                     .padding(20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(.regularMaterial)
-                } else if model.plot == nil {
+                } else if model.plot == nil && model.lines == nil {
                     ProgressView("Loading HRTF…")
                 }
             }
@@ -49,7 +58,9 @@ struct HRTFViewerView: View {
             await model.open()
             await model.load()
         }
+        .task(id: model.directionsKey) { await model.loadDirections() }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
+        .onChange(of: model.settings.plane) { if model.settings.plane != .horizontal && model.settings.display == .itd { model.settings.display = .magnitude } }
         .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
             Button("OK") { model.exportError = nil }
         } message: { Text(model.exportError ?? "") }
@@ -60,10 +71,24 @@ struct HRTFViewerView: View {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
         .frame(width: 170)
-        Picker("Display", selection: $model.settings.display) {
-            ForEach(HRTFDisplay.allCases) { Text($0.title).tag($0) }
+        if let title = model.settings.plane.offsetTitle {
+            LabeledContent(title) {
+                HStack(spacing: 2) {
+                    TextField(title, value: $model.settings.offset, format: .number.precision(.fractionLength(0...1)))
+                        .labelsHidden()
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 44)
+                    Stepper(title, value: $model.settings.offset, in: -90...90, step: 5).labelsHidden()
+                    Text("°")
+                }
+            }
+            .fixedSize()
+            .help(model.settings.plane == .horizontal ? "Elevation of the horizontal plane" : "Lateral angle of the sagittal plane; positive values are on the left")
         }
-        .frame(width: 220)
+        Picker("Display", selection: $model.settings.display) {
+            ForEach(HRTFDisplay.allCases.filter { $0 != .itd || model.settings.plane == .horizontal }) { Text($0.title).tag($0) }
+        }
+        .frame(width: 250)
         if let catalog = model.catalog, let upsampled = catalog.upsampled {
             Toggle("Upsampled", isOn: $model.showsUpsampled)
                 .toggleStyle(.checkbox)
@@ -88,14 +113,22 @@ struct HRTFViewerView: View {
     }
 
     @ViewBuilder private var actions: some View {
+        Toggle("Directions", systemImage: "globe", isOn: $model.settings.showsDirections)
+            .toggleStyle(.button)
+            .help("Show all directions around the head")
         Button("Options", systemImage: "slider.horizontal.3") { showsOptions.toggle() }
             .popover(isPresented: $showsOptions, arrowEdge: .bottom) { options }
         Button("Export PNG…") { model.export() }
-            .disabled(model.plot == nil)
+            .disabled(model.plot == nil && model.lines == nil)
     }
 
     private var options: some View {
         Form {
+            if model.settings.display == .itd {
+                Picker("ITD method", selection: $model.settings.itdMethod) {
+                    ForEach(HRTFITDMethod.allCases) { Text($0.title).tag($0) }
+                }
+            }
             Toggle("Logarithmic frequency axis", isOn: $model.settings.logFrequency).disabled(model.settings.display != .magnitude)
             Picker("Smoothing", selection: $model.settings.smoothing) {
                 Text("Off").tag(0)
@@ -128,29 +161,101 @@ struct HRTFViewerView: View {
         model.settings.logFrequency && plot.xLabel.hasPrefix("Frequency") && (plot.x.first ?? 0) > 0
     }
 
-    private func spectrum(_ plot: HRTFPlot, row: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("\(model.ear.capitalized) ear, \(Int(plot.y[row].rounded()))° \(plot.yLabel.components(separatedBy: " (").first?.lowercased() ?? "")")
-                    .font(.callout.weight(.semibold))
+    private struct SpectrumSeries: Identifiable {
+        let id: String
+        let title: String
+        let x: [Double]
+        let values: [Double]
+        let color: Color
+    }
+
+    private func spectrumSeries(_ plot: HRTFPlot) -> [SpectrumSeries] {
+        var series: [SpectrumSeries] = []
+        if let row = model.selectedRow, row < plot.y.count {
+            series.append(SpectrumSeries(id: "row", title: "\(Int(plot.y[row].rounded()))° \(plot.yLabel.components(separatedBy: " (").first?.lowercased() ?? "")",
+                                         x: plot.x, values: plot.values[row], color: .accentColor))
+        }
+        if let directions = model.directions {
+            for (slot, index) in model.pinned.enumerated() where index < directions.values.count {
+                series.append(SpectrumSeries(id: "pin-\(index)", title: directions.title(index), x: directions.x, values: directions.values[index],
+                                             color: HRTFDirectionSphere.pinColors[slot % HRTFDirectionSphere.pinColors.count]))
+            }
+        }
+        return series
+    }
+
+    private var selectedDirection: Int? {
+        guard let row = model.selectedRow, let directions = model.directions, row < directions.plane.count else { return nil }
+        return directions.plane[row]
+    }
+
+    @ViewBuilder private var directionsPanel: some View {
+        if model.settings.showsDirections {
+            Divider()
+            Group {
+                if let directions = model.directions {
+                    HRTFDirectionSphere(directions: directions, model: model,
+                                        highlightedX: hover.flatMap { hover in model.plot.flatMap { hover.column < $0.x.count ? $0.x[hover.column] : nil } },
+                                        selectedDirection: selectedDirection)
+                } else {
+                    ProgressView()
+                }
+            }
+            .frame(minWidth: 200, idealWidth: 280, maxWidth: 280)
+            .frame(maxHeight: .infinity)
+        }
+    }
+
+    private func spectrum(_ plot: HRTFPlot) -> some View {
+        let series = spectrumSeries(plot)
+        let frequency = plot.xLabel.hasPrefix("Frequency")
+        let lower = series.compactMap(\.x.first).min() ?? 0, upper = series.compactMap(\.x.last).max() ?? 1
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 12) {
+                Text("\(model.ear.capitalized) ear").font(.callout.weight(.semibold))
+                ForEach(series) { line in
+                    Label { Text(line.title) } icon: { Circle().fill(line.color).frame(width: 8, height: 8) }
+                        .font(.callout)
+                }
                 Spacer()
-                Button("Close", systemImage: "xmark") { model.selectedRow = nil }
+                Button("Clear", systemImage: "xmark") { model.selectedRow = nil; model.pinned = [] }
                     .labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help("Clear the compared directions")
             }
-            Chart(Array(zip(plot.x, plot.values[row])), id: \.0) { point in
-                LineMark(x: .value(plot.xLabel, point.0), y: .value(plot.unit, point.1))
+            Chart {
+                ForEach(series) { line in
+                    ForEach(Array(zip(line.x, line.values).enumerated()), id: \.offset) { _, point in
+                        LineMark(x: .value(plot.xLabel, point.0), y: .value(plot.unit, point.1), series: .value("Direction", line.id))
+                            .foregroundStyle(line.color)
+                    }
+                }
             }
-            .chartXScale(domain: (plot.x.first ?? 0)...(plot.x.last ?? 1), type: logarithmic(plot) ? .log : .linear)
+            .chartXScale(domain: lower...max(upper, lower + 1e-6), type: logarithmic(plot) && lower > 0 ? .log : .linear)
             .chartXAxis {
-                AxisMarks(values: HRTFHeatmap.axisTicks(plot.x, logarithmic: logarithmic(plot), count: 6)) { value in
+                AxisMarks(values: HRTFHeatmap.axisTicks([lower, upper], logarithmic: logarithmic(plot) && lower > 0, count: 6)) { value in
                     AxisGridLine()
                     AxisTick()
-                    AxisValueLabel { Text(HRTFHeatmap.tickLabel(value.as(Double.self) ?? 0, frequency: plot.xLabel.hasPrefix("Frequency"))) }
+                    AxisValueLabel { Text(HRTFHeatmap.tickLabel(value.as(Double.self) ?? 0, frequency: frequency)) }
                 }
             }
             .chartXAxisLabel(plot.xLabel)
             .chartYAxisLabel(plot.unit)
         }
+    }
+
+    private func interauralTimeDifference(_ lines: HRTFLines) -> some View {
+        Chart {
+            RuleMark(y: .value(lines.yLabel, 0)).foregroundStyle(.secondary.opacity(0.5))
+            ForEach(Array(zip(lines.x, lines.y).enumerated()), id: \.offset) { _, point in
+                LineMark(x: .value(lines.xLabel, point.0), y: .value(lines.yLabel, point.1))
+                PointMark(x: .value(lines.xLabel, point.0), y: .value(lines.yLabel, point.1)).symbolSize(lines.x.count > 60 ? 8 : 24)
+            }
+        }
+        .chartXScale(domain: -180...180)
+        .chartXAxis { AxisMarks(values: Array(stride(from: -180.0, through: 180, by: 45))) }
+        .chartXAxisLabel(lines.xLabel)
+        .chartYAxisLabel(lines.yLabel)
+        .accessibilityLabel("Interaural time difference over azimuth")
     }
 }
 

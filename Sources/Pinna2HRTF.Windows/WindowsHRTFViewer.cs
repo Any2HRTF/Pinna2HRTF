@@ -79,6 +79,20 @@ public partial class MainWindow
         public bool Frequency => XLabel.StartsWith("Frequency", StringComparison.Ordinal);
     }
 
+    sealed record HRTFDirections(double[] Azimuth, double[] Elevation, double[] X, double[][] Values, int[] Plane)
+    {
+        public static HRTFDirections Read(JsonElement json)
+        {
+            double[] Numbers(JsonElement array) => array.EnumerateArray().Select(x => x.GetDouble()).ToArray();
+            return new HRTFDirections(Numbers(json.GetProperty("azimuth")), Numbers(json.GetProperty("elevation")), Numbers(json.GetProperty("x")),
+                json.GetProperty("values").EnumerateArray().Select(Numbers).ToArray(), json.GetProperty("plane").EnumerateArray().Select(x => x.GetInt32()).ToArray());
+        }
+        public string Title(int index) => $"{Azimuth[index]:0}° az, {Elevation[index]:0}° el";
+        public int Nearest(double x) => Enumerable.Range(0, X.Length).MinBy(i => Math.Abs(X[i] - x));
+    }
+
+    static readonly global::Windows.UI.Color[] PinColors = [Colors.Orange, Colors.HotPink, Colors.MediumPurple, Colors.MediumAquamarine, Colors.Peru, Colors.DeepSkyBlue];
+
     static double[] CellEdges(IReadOnlyList<double> values)
     {
         if (values.Count < 2) return [(values.Count == 0 ? 0 : values[0]) - 1, (values.Count == 0 ? 0 : values[0]) + 1];
@@ -103,9 +117,15 @@ public partial class MainWindow
         var tools = EffectiveTools();
         var ear = artifact.Side == "right" ? "right" : "left";
         var source = artifact.Path;
-        var planes = new[] { "median", "horizontal" };
-        var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var planes = new[] { "median", "horizontal", "sagittal" };
+        var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal", "Sagittal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var offset = new NumberBox { Header = "Elevation (°)", Minimum = -90, Maximum = 90, SmallChange = 5, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Visibility = Visibility.Collapsed };
+        var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve", "Interaural Time Difference" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var itdMethods = new[] { "threshold", "maxiacce" };
+        var itdMethod = new ComboBox { Header = "ITD method", ItemsSource = new[] { "Threshold", "Maximum IACC" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var showsDirections = new ToggleButton { Content = "Directions" };
+        ToolTipService.SetToolTip(showsDirections, "Show all directions around the head");
+        double horizontalOffset = 0, lateralOffset = 0;
         var upsampled = new CheckBox { Content = "Upsampled", Visibility = Visibility.Collapsed, MinWidth = 0 };
         var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "0–3 kHz", "3–18 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var minimum = new NumberBox { Header = "Minimum frequency (Hz)", Value = 1000, Visibility = Visibility.Collapsed };
@@ -118,18 +138,24 @@ public partial class MainWindow
         var normalize = new ToggleSwitch { Header = "Normalize to maximum", IsOn = true };
         var locked = new ToggleSwitch { Header = "Lock color scale" };
         ToolTipService.SetToolTip(locked, "Keep the color range when changing the plane or display");
-        var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, logarithmic, smoothing, dynamicRange, normalize, locked } };
+        var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, itdMethod, logarithmic, smoothing, dynamicRange, normalize, locked } };
         var optionsButton = new DropDownButton { Content = "Options", Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
         var export = new Button { Content = "Export PNG…", IsEnabled = false };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { upsampled, optionsButton, export } };
-        pressureToolbar.Child = PressureControls([plane, display, range, actions]);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { upsampled, showsDirections, optionsButton, export } };
+        pressureToolbar.Child = PressureControls([plane, offset, display, range, actions]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var layout = new Grid { Padding = new Thickness(12, 16, 12, 12), RowSpacing = 10 };
         layout.RowDefinitions.Add(new());
         layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        layout.ColumnDefinitions.Add(new());
+        layout.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var canvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent) };
         layout.Children.Add(canvas);
+        var sphereCanvas = new Canvas { Width = 280, Background = new SolidColorBrush(Colors.Transparent), Visibility = Visibility.Collapsed, Margin = new Thickness(12, 0, 0, 0) };
+        ToolTipService.SetToolTip(sphereCanvas, "Drag to rotate. Click a direction to compare its spectrum.");
+        Grid.SetColumn(sphereCanvas, 1);
+        layout.Children.Add(sphereCanvas);
         var readout = new TextBlock { FontSize = 12, Foreground = primaryTextBrush };
         var readoutHost = new Border { Background = surfaceBrush, BorderBrush = borderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
             Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 90, 0),
@@ -143,11 +169,15 @@ public partial class MainWindow
         spectrumHeader.Children.Add(spectrumTitle); spectrumHeader.Children.Add(closeSpectrum);
         var spectrum = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed, Children = { spectrumHeader, spectrumCanvas } };
         Grid.SetRow(spectrum, 1);
+        Grid.SetColumnSpan(spectrum, 2);
         layout.Children.Add(spectrum);
         hrtfViewer.Children.Add(layout);
 
         HRTFPlot? plot = null; SolidColorBrush[] palette = []; (double Low, double High) scale = (-50, 0);
         int? selectedRow = null; var revision = 0;
+        (double[] X, double[] Y)? itd = null;
+        HRTFDirections? directions = null; var pinned = new List<int>(); int? hoveredColumn = null; var directionsRevision = 0;
+        double cameraAzimuth = 35, cameraElevation = 20; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
         Rect area = default; double[] columns = [], rows = [];
 
         bool Logarithmic() => logarithmic.IsOn && plot is { Frequency: true } current && current.X[0] > 0;
@@ -221,32 +251,184 @@ public partial class MainWindow
             Label(canvas, plot.Unit, bar.Right + 34, area.Bottom, area.Height, TextAlignment.Center, -90);
         }
 
+        var accent = new SolidColorBrush(Application.Current.Resources.TryGetValue("SystemAccentColor", out var accentValue) && accentValue is global::Windows.UI.Color accentColor ? accentColor : Colors.DodgerBlue);
+        string DisplayName() => display.SelectedIndex switch { 1 => "etc", 2 => "itd", _ => "magnitude" };
+        string PlaneName() => planes[Math.Max(plane.SelectedIndex, 0)];
+        double CurrentOffset() => PlaneName() switch { "horizontal" => horizontalOffset, "sagittal" => lateralOffset, _ => 0 };
+
         void DrawSpectrum()
         {
             spectrumCanvas.Children.Clear();
-            if (plot == null || selectedRow is not int row || row >= plot.Y.Length) { spectrum.Visibility = Visibility.Collapsed; return; }
+            var series = new List<(string Title, double[] X, double[] Values, Brush Brush)>();
+            if (plot != null && selectedRow is int row && row < plot.Y.Length)
+                series.Add(($"{plot.Y[row]:0}° {plot.YLabel.Split(" (")[0].ToLowerInvariant()}", plot.X, plot.Values[row], accent));
+            if (directions != null)
+                for (var slot = 0; slot < pinned.Count; slot++)
+                    if (pinned[slot] < directions.Values.Length)
+                        series.Add((directions.Title(pinned[slot]), directions.X, directions.Values[pinned[slot]], new SolidColorBrush(PinColors[slot % PinColors.Length])));
+            if (plot == null || series.Count == 0) { spectrum.Visibility = Visibility.Collapsed; return; }
             spectrum.Visibility = Visibility.Visible;
-            var angle = plot.YLabel.Split(" (")[0].ToLowerInvariant();
-            spectrumTitle.Text = $"{(ear == "right" ? "Right" : "Left")} ear, {plot.Y[row]:0}° {angle}";
+            spectrumTitle.Text = $"{(ear == "right" ? "Right" : "Left")} ear: " + string.Join(", ", series.Select(x => x.Title));
             if (spectrumCanvas.ActualWidth < 50) return;
-            var values = plot.Values[row];
             var bounds = new Rect(62, 4, Math.Max(spectrumCanvas.ActualWidth - 62 - 84, 10), spectrumCanvas.Height - 26);
-            var xs = Logarithmic() ? plot.X.Select(Math.Log10).ToArray() : plot.X;
-            double low = values.Min(), high = Math.Max(values.Max(), low + 1);
-            double SX(double v) => bounds.X + (v - xs[0]) / Math.Max(xs[^1] - xs[0], 1e-9) * bounds.Width;
+            var logarithmicAxis = Logarithmic() && series.All(x => x.X[0] > 0);
+            double Axis(double value) => logarithmicAxis ? Math.Log10(value) : value;
+            double xLow = series.Min(x => Axis(x.X[0])), xHigh = Math.Max(series.Max(x => Axis(x.X[^1])), xLow + 1e-6);
+            double low = series.Min(x => x.Values.Min()), high = Math.Max(series.Max(x => x.Values.Max()), low + 1);
+            double SX(double v) => bounds.X + (Axis(v) - xLow) / (xHigh - xLow) * bounds.Width;
             double SY(double v) => bounds.Bottom - (v - low) / (high - low) * bounds.Height;
-            var line = new Polyline { Stroke = primaryTextBrush, StrokeThickness = 1.5 };
-            for (var i = 0; i < values.Length; i++) line.Points.Add(new Point(SX(xs[i]), SY(values[i])));
-            spectrumCanvas.Children.Add(line);
+            foreach (var line in series)
+            {
+                var polyline = new Polyline { Stroke = line.Brush, StrokeThickness = 1.5 };
+                for (var i = 0; i < line.Values.Length; i++) polyline.Points.Add(new Point(SX(line.X[i]), SY(line.Values[i])));
+                spectrumCanvas.Children.Add(polyline);
+            }
             Stroke(spectrumCanvas, bounds.Left, bounds.Top, bounds.Left, bounds.Bottom);
             Stroke(spectrumCanvas, bounds.Left, bounds.Bottom, bounds.Right, bounds.Bottom);
-            foreach (var tick in XTicks(xs[0], xs[^1], bounds.Width))
+            foreach (var tick in XTicks(xLow, xHigh, bounds.Width))
             {
-                var value = Logarithmic() ? Math.Pow(10, tick) : tick;
-                Label(spectrumCanvas, plot.Frequency ? FrequencyText(value) : $"{value:0.##}", SX(tick) - 30, bounds.Bottom + 4, 60, TextAlignment.Center);
+                var value = logarithmicAxis ? Math.Pow(10, tick) : tick;
+                Label(spectrumCanvas, plot.Frequency ? FrequencyText(value) : $"{value:0.##}", bounds.X + (tick - xLow) / (xHigh - xLow) * bounds.Width - 30, bounds.Bottom + 4, 60, TextAlignment.Center);
             }
             foreach (var tick in AxisTicks(low, high, 3))
                 Label(spectrumCanvas, $"{tick:0}", bounds.Left - 56, SY(tick) - 8, 50, TextAlignment.Right);
+        }
+
+        void DrawITD()
+        {
+            canvas.Children.Clear();
+            if (itd is not { } curve || curve.X.Length == 0 || canvas.ActualWidth < 50 || canvas.ActualHeight < 50) return;
+            var bounds = new Rect(62, 4, Math.Max(canvas.ActualWidth - 62 - 24, 10), Math.Max(canvas.ActualHeight - 4 - 46, 10));
+            var limit = Math.Max(curve.Y.Max(value => Math.Abs(value)) * 1.1, 100);
+            double SX(double v) => bounds.X + (v + 180) / 360 * bounds.Width;
+            double SY(double v) => bounds.Y + (limit - v) / (2 * limit) * bounds.Height;
+            Stroke(canvas, bounds.Left, bounds.Top, bounds.Left, bounds.Bottom);
+            Stroke(canvas, bounds.Left, bounds.Bottom, bounds.Right, bounds.Bottom);
+            Stroke(canvas, bounds.Left, SY(0), bounds.Right, SY(0));
+            var line = new Polyline { Stroke = accent, StrokeThickness = 1.5 };
+            for (var i = 0; i < curve.X.Length; i++) line.Points.Add(new Point(SX(curve.X[i]), SY(curve.Y[i])));
+            canvas.Children.Add(line);
+            for (var tick = -180.0; tick <= 180; tick += 45)
+            {
+                Stroke(canvas, SX(tick), bounds.Bottom, SX(tick), bounds.Bottom + 4);
+                Label(canvas, $"{tick:0}", SX(tick) - 30, bounds.Bottom + 6, 60, TextAlignment.Center);
+            }
+            foreach (var tick in AxisTicks(-limit, limit, Math.Max((int)(bounds.Height / 45), 2)))
+                Label(canvas, $"{tick:0}", bounds.Left - 56, SY(tick) - 8, 50, TextAlignment.Right);
+            Label(canvas, "Azimuth (deg)", bounds.Left, bounds.Bottom + 24, bounds.Width, TextAlignment.Center, muted: false);
+            Label(canvas, "ITD (µs)", 2, bounds.Bottom, bounds.Height, TextAlignment.Center, -90, muted: false);
+        }
+
+        (double X, double Y, double Depth) Project(double x, double y, double z, Point center, double radius)
+        {
+            double azimuth = cameraAzimuth * Math.PI / 180, elevation = cameraElevation * Math.PI / 180;
+            var right = (-Math.Sin(azimuth), Math.Cos(azimuth), 0.0);
+            var up = (-Math.Sin(elevation) * Math.Cos(azimuth), -Math.Sin(elevation) * Math.Sin(azimuth), Math.Cos(elevation));
+            var toward = (Math.Cos(elevation) * Math.Cos(azimuth), Math.Cos(elevation) * Math.Sin(azimuth), Math.Sin(elevation));
+            return (center.X + (x * right.Item1 + y * right.Item2) * radius, center.Y - (x * up.Item1 + y * up.Item2 + z * up.Item3) * radius,
+                    x * toward.Item1 + y * toward.Item2 + z * toward.Item3);
+        }
+
+        (double X, double Y, double Z) Direction(int index)
+        {
+            double azimuth = directions!.Azimuth[index] * Math.PI / 180, elevation = directions.Elevation[index] * Math.PI / 180;
+            return (Math.Cos(elevation) * Math.Cos(azimuth), Math.Cos(elevation) * Math.Sin(azimuth), Math.Sin(elevation));
+        }
+
+        int? NearestDirection(Point location)
+        {
+            if (directions == null) return null;
+            var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
+            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10);
+            return Enumerable.Range(0, directions.Azimuth.Length)
+                .Select(i => { var d = Direction(i); var p = Project(d.X, d.Y, d.Z, center, radius); return (Index: i, p.X, p.Y, p.Depth); })
+                .Where(p => p.Depth > -0.15 && Math.Abs(p.X - location.X) < 10 && Math.Abs(p.Y - location.Y) < 10)
+                .OrderByDescending(p => p.Depth).Select(p => (int?)p.Index).FirstOrDefault();
+        }
+
+        void DrawSphere()
+        {
+            sphereCanvas.Children.Clear();
+            sphereCanvas.Visibility = showsDirections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            if (directions == null || sphereCanvas.Visibility != Visibility.Visible || sphereCanvas.ActualHeight < 50) return;
+            var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
+            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10);
+            var count = directions.Azimuth.Length;
+            var dot = Math.Clamp(42 / Math.Sqrt(count), 1.3, 5.5);
+            var broadband = directions.Values.Select(levels => 10 * Math.Log10(Math.Max(levels.Average(v => Math.Pow(10, v / 10)), 1e-30))).ToArray();
+            double bandLow = broadband.Min(), bandHigh = Math.Max(broadband.Max(), bandLow + 1e-9);
+            int? column = hoveredColumn is int hovered && plot != null && hovered < plot.X.Length ? directions.Nearest(plot.X[hovered]) : null;
+            Brush PointBrush(int index) => column is int c
+                ? CellBrush(directions.Values[index][c])
+                : CellBrush(scale.Low + (broadband[index] - bandLow) / (bandHigh - bandLow) * (scale.High - scale.Low));
+            var outline = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * radius, Height = 2 * radius, Stroke = mutedTextBrush, StrokeThickness = 1, Opacity = 0.4 };
+            Canvas.SetLeft(outline, center.X - radius); Canvas.SetTop(outline, center.Y - radius); sphereCanvas.Children.Add(outline);
+            foreach (var latitude in new[] { -60.0, -30, 0, 30, 60 })
+            {
+                var ring = new Polyline { Stroke = mutedTextBrush, StrokeThickness = 0.75, Opacity = latitude == 0 ? 0.35 : 0.15 };
+                for (var step = 0; step <= 72; step++)
+                {
+                    double azimuth = step * 5 * Math.PI / 180, elevation = latitude * Math.PI / 180;
+                    var p = Project(Math.Cos(elevation) * Math.Cos(azimuth), Math.Cos(elevation) * Math.Sin(azimuth), Math.Sin(elevation), center, radius);
+                    ring.Points.Add(new Point(p.X, p.Y));
+                }
+                sphereCanvas.Children.Add(ring);
+            }
+            var projected = Enumerable.Range(0, count).Select(i => { var d = Direction(i); return Project(d.X, d.Y, d.Z, center, radius); }).ToArray();
+            void DrawPoint(int index, double opacity)
+            {
+                var ellipse = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * dot, Height = 2 * dot, Fill = PointBrush(index), Opacity = opacity };
+                Canvas.SetLeft(ellipse, projected[index].X - dot); Canvas.SetTop(ellipse, projected[index].Y - dot); sphereCanvas.Children.Add(ellipse);
+            }
+            void DrawPlane(bool front)
+            {
+                for (var i = 1; i < directions.Plane.Length; i++)
+                {
+                    int first = directions.Plane[i - 1], second = directions.Plane[i];
+                    if ((projected[first].Depth + projected[second].Depth >= 0) != front) continue;
+                    var a = Direction(first); var b = Direction(second);
+                    if (Math.Acos(Math.Clamp(a.X * b.X + a.Y * b.Y + a.Z * b.Z, -1, 1)) * 180 / Math.PI >= 45) continue;
+                    sphereCanvas.Children.Add(new Line { X1 = projected[first].X, Y1 = projected[first].Y, X2 = projected[second].X, Y2 = projected[second].Y,
+                        Stroke = accent, StrokeThickness = front ? 2.5 : 1.5, Opacity = front ? 1 : 0.35 });
+                }
+            }
+            var order = Enumerable.Range(0, count).OrderBy(i => projected[i].Depth).ToArray();
+            foreach (var index in order.Where(i => projected[i].Depth < 0)) DrawPoint(index, 0.25);
+            DrawPlane(false);
+            var head = radius * 0.34;
+            var headShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * head, Height = 2 * head, Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 170, 170, 170)) };
+            Canvas.SetLeft(headShape, center.X - head); Canvas.SetTop(headShape, center.Y - head); sphereCanvas.Children.Add(headShape);
+            var nose = Project(0.4, 0, 0, center, radius);
+            if (nose.Depth > -0.2)
+            {
+                var angle = Math.Atan2(nose.Y - center.Y, nose.X - center.X);
+                Point NosePoint(double distance, double side) => new(center.X + Math.Cos(angle) * head * distance - Math.Sin(angle) * head * side, center.Y + Math.Sin(angle) * head * distance + Math.Cos(angle) * head * side);
+                sphereCanvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 150, 150, 150)),
+                    Points = { NosePoint(0.82, 0.16), NosePoint(1.18, 0), NosePoint(0.82, -0.16) } });
+            }
+            foreach (var side in new[] { 1.0, -1.0 })
+            {
+                var earPoint = Project(0, side * 0.34, 0, center, radius);
+                var earShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = head * 0.22, Height = head * 0.44, Opacity = earPoint.Depth < -0.05 ? 0.35 : 0.9,
+                    Fill = (side > 0) == (ear == "left") ? accent : new SolidColorBrush(ColorHelper.FromArgb(255, 115, 115, 115)) };
+                Canvas.SetLeft(earShape, earPoint.X - head * 0.11); Canvas.SetTop(earShape, earPoint.Y - head * 0.22); sphereCanvas.Children.Add(earShape);
+            }
+            foreach (var index in order.Where(i => projected[i].Depth >= 0)) DrawPoint(index, count > 500 ? 0.55 : 1);
+            DrawPlane(true);
+            void Ring(int index, Brush brush, double gap, double thickness)
+            {
+                var ring = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * (dot + gap), Height = 2 * (dot + gap), Stroke = brush, StrokeThickness = thickness };
+                Canvas.SetLeft(ring, projected[index].X - dot - gap); Canvas.SetTop(ring, projected[index].Y - dot - gap); sphereCanvas.Children.Add(ring);
+            }
+            if (selectedRow is int row && row < directions.Plane.Length) Ring(directions.Plane[row], primaryTextBrush, 3, 1.5);
+            for (var slot = 0; slot < pinned.Count; slot++) if (pinned[slot] < count) Ring(pinned[slot], new SolidColorBrush(PinColors[slot % PinColors.Length]), 4, 2.5);
+            foreach (var (text, x, y, z) in new[] { ("Front", 1.12, 0.0, 0.0), ("Left", 0.0, 1.12, 0.0), ("Up", 0.0, 0.0, 1.12) })
+            {
+                var p = Project(x, y, z, center, radius);
+                Label(sphereCanvas, text, p.X - 30, p.Y - 8, 60, TextAlignment.Center);
+            }
+            var heading = column is int shown ? (plot!.Frequency ? $"{directions.X[shown] / 1000:0.##} kHz" : $"{directions.X[shown]:0.##} ms") : "Broadband";
+            Label(sphereCanvas, heading, 0, 0, sphereCanvas.ActualWidth, TextAlignment.Center);
         }
 
         (int Column, int Row)? CellAt(Point point)
@@ -261,14 +443,35 @@ public partial class MainWindow
         {
             var request = new Dictionary<string, object?>
             {
-                ["action"] = action, ["source"] = source, ["ear"] = ear, ["plane"] = planes[Math.Max(plane.SelectedIndex, 0)],
-                ["display"] = display.SelectedIndex == 1 ? "etc" : "magnitude", ["log_frequency"] = logarithmic.IsOn,
+                ["action"] = action, ["source"] = source, ["ear"] = ear, ["plane"] = PlaneName(), ["offset"] = CurrentOffset(),
+                ["display"] = DisplayName(), ["log_frequency"] = logarithmic.IsOn,
                 ["smoothing"] = smoothingValues[Math.Max(smoothing.SelectedIndex, 0)], ["range"] = ranges[Math.Max(dynamicRange.SelectedIndex, 0)], ["normalize"] = normalize.IsOn
             };
             (double Low, double High)? bounds = range.SelectedIndex switch { 1 => (0, 3000), 2 => (3000, 18000), 3 => (minimum.Value, maximum.Value), _ => null };
             if (bounds is { } b && double.IsFinite(b.Low) && double.IsFinite(b.High)) { request["min_frequency"] = b.Low; request["max_frequency"] = b.High; }
             if (upsampled.Visibility == Visibility.Visible && upsampled.IsChecked == true) request["upsampled"] = true;
+            if (DisplayName() == "itd") request["itd_method"] = itdMethods[Math.Max(itdMethod.SelectedIndex, 0)];
             return request;
+        }
+
+        async Task LoadDirections()
+        {
+            if (showsDirections.IsChecked != true && pinned.Count == 0) { directions = null; DrawSphere(); return; }
+            using var snapshot = CaptureTools(tools);
+            var requested = ++directionsRevision;
+            var request = Request("directions");
+            if (DisplayName() == "itd") request["display"] = "magnitude";
+            request.Remove("itd_method");
+            try
+            {
+                var result = HRTFDirections.Read(await RequestPythonAsync("hrtf", request, lifetime));
+                if (lifetime.IsCancellationRequested || requested != directionsRevision) return;
+                if (directions == null || !directions.Azimuth.SequenceEqual(result.Azimuth)) pinned.Clear();
+                directions = result;
+                DrawSphere(); DrawSpectrum();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception error) { if (!lifetime.IsCancellationRequested && requested == directionsRevision) hrtfStatus.Text = error.Message; }
         }
 
         async Task Load()
@@ -278,27 +481,42 @@ public partial class MainWindow
             hrtfStatus.Text = "Loading HRTF…";
             try
             {
-                var result = HRTFPlot.Read(await RequestPythonAsync("hrtf", Request("plot"), lifetime));
-                if (lifetime.IsCancellationRequested || requested != revision) return;
-                plot = result;
-                if (!locked.IsOn) scale = (result.Minimum, Math.Max(result.Maximum, result.Minimum + 0.001));
-                if (selectedRow >= result.Y.Length) selectedRow = null;
-                export.IsEnabled = true;
-                hrtfStatus.Text = $"{result.Y.Length} directions";
-                Draw(); DrawSpectrum();
+                if (DisplayName() == "itd")
+                {
+                    var result = await RequestPythonAsync("hrtf", Request("itd"), lifetime);
+                    if (lifetime.IsCancellationRequested || requested != revision) return;
+                    double[] Numbers(JsonElement array) => array.EnumerateArray().Select(x => x.GetDouble()).ToArray();
+                    itd = (Numbers(result.GetProperty("x")), Numbers(result.GetProperty("y")));
+                    plot = null; selectedRow = null;
+                    export.IsEnabled = true;
+                    hrtfStatus.Text = $"{itd.Value.X.Length} directions";
+                    DrawITD(); DrawSpectrum();
+                }
+                else
+                {
+                    var result = HRTFPlot.Read(await RequestPythonAsync("hrtf", Request("plot"), lifetime));
+                    if (lifetime.IsCancellationRequested || requested != revision) return;
+                    plot = result; itd = null;
+                    if (!locked.IsOn) scale = (result.Minimum, Math.Max(result.Maximum, result.Minimum + 0.001));
+                    if (selectedRow >= result.Y.Length) selectedRow = null;
+                    export.IsEnabled = true;
+                    hrtfStatus.Text = $"{result.Y.Length} directions";
+                    Draw(); DrawSpectrum();
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception error)
             {
                 if (lifetime.IsCancellationRequested || requested != revision) return;
-                plot = null; export.IsEnabled = false; canvas.Children.Clear(); spectrum.Visibility = Visibility.Collapsed;
+                plot = null; itd = null; export.IsEnabled = false; canvas.Children.Clear(); spectrum.Visibility = Visibility.Collapsed;
                 hrtfStatus.Text = error.Message;
             }
+            await LoadDirections();
         }
 
         var remembered = appPreferences.HRTFViewer;
         plane.SelectedIndex = Math.Max(0, Array.IndexOf(planes, remembered.Plane));
-        display.SelectedIndex = remembered.Display == "etc" ? 1 : 0;
+        display.SelectedIndex = remembered.Display switch { "etc" => 1, "itd" when remembered.Plane == "horizontal" => 2, _ => 0 };
         range.SelectedIndex = Math.Clamp(remembered.FrequencyRange, 0, 3);
         minimum.Value = remembered.MinimumFrequency;
         maximum.Value = remembered.MaximumFrequency;
@@ -308,11 +526,16 @@ public partial class MainWindow
         normalize.IsOn = remembered.Normalize;
         locked.IsOn = remembered.LockScale;
         upsampled.IsChecked = remembered.ShowUpsampled;
+        horizontalOffset = Math.Clamp(remembered.HorizontalOffset, -90, 90);
+        lateralOffset = Math.Clamp(remembered.LateralOffset, -90, 90);
+        itdMethod.SelectedIndex = Math.Max(0, Array.IndexOf(itdMethods, remembered.ItdMethod));
+        showsDirections.IsChecked = remembered.ShowsDirections;
+        offset.Value = CurrentOffset();
         if (remembered.LockScale && remembered.LockedScale is [var lockedLow, var lockedHigh] && lockedLow < lockedHigh) scale = (lockedLow, lockedHigh);
         void Remember()
         {
-            remembered.Plane = planes[Math.Max(plane.SelectedIndex, 0)];
-            remembered.Display = display.SelectedIndex == 1 ? "etc" : "magnitude";
+            remembered.Plane = PlaneName();
+            remembered.Display = DisplayName();
             remembered.FrequencyRange = Math.Max(range.SelectedIndex, 0);
             if (double.IsFinite(minimum.Value)) remembered.MinimumFrequency = minimum.Value;
             if (double.IsFinite(maximum.Value)) remembered.MaximumFrequency = maximum.Value;
@@ -323,38 +546,100 @@ public partial class MainWindow
             remembered.LockScale = locked.IsOn;
             remembered.LockedScale = locked.IsOn ? [scale.Low, scale.High] : null;
             remembered.ShowUpsampled = upsampled.IsChecked == true;
+            remembered.HorizontalOffset = horizontalOffset;
+            remembered.LateralOffset = lateralOffset;
+            remembered.ItdMethod = itdMethods[Math.Max(itdMethod.SelectedIndex, 0)];
+            remembered.ShowsDirections = showsDirections.IsChecked == true;
             SaveAppPreferences();
         }
 
+        var updating = false;
         void UpdateVisibility()
         {
+            updating = true;
+            if (PlaneName() != "horizontal" && display.SelectedIndex == 2) display.SelectedIndex = 0;
+            offset.Visibility = PlaneName() == "median" ? Visibility.Collapsed : Visibility.Visible;
+            offset.Header = PlaneName() == "horizontal" ? "Elevation (°)" : "Lateral angle (°)";
+            offset.Value = CurrentOffset();
+            ToolTipService.SetToolTip(offset, PlaneName() == "horizontal" ? "Elevation of the horizontal plane" : "Lateral angle of the sagittal plane; positive values are on the left");
             range.IsEnabled = display.SelectedIndex == 0;
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
+            itdMethod.Visibility = display.SelectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+            updating = false;
         }
-        async void Changed() { if (lifetime.IsCancellationRequested) return; Remember(); UpdateVisibility(); await Load(); }
-        foreach (var box in new[] { plane, display, range, smoothing, dynamicRange }) box.SelectionChanged += (_, _) => Changed();
+        async void Changed() { if (lifetime.IsCancellationRequested || updating) return; UpdateVisibility(); Remember(); await Load(); }
+        display.SelectionChanged += (_, _) =>
+        {
+            if (display.SelectedIndex == 2 && PlaneName() != "horizontal") { display.SelectedIndex = 0; return; }
+            Changed();
+        };
+        foreach (var box in new[] { plane, range, smoothing, dynamicRange, itdMethod }) box.SelectionChanged += (_, _) => Changed();
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
+        offset.ValueChanged += (_, _) =>
+        {
+            if (updating || !double.IsFinite(offset.Value)) return;
+            if (PlaneName() == "horizontal") horizontalOffset = Math.Clamp(offset.Value, -90, 90); else if (PlaneName() == "sagittal") lateralOffset = Math.Clamp(offset.Value, -90, 90);
+            Changed();
+        };
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
         upsampled.Click += (_, _) => Changed();
+        showsDirections.Click += async (_, _) => { Remember(); DrawSphere(); await LoadDirections(); };
         locked.Toggled += (_, _) => { if (locked.IsOn) Remember(); else Changed(); };
-        canvas.SizeChanged += (_, _) => Draw();
+        canvas.SizeChanged += (_, _) => { if (itd != null) DrawITD(); else Draw(); };
         spectrumCanvas.SizeChanged += (_, _) => DrawSpectrum();
+        sphereCanvas.SizeChanged += (_, _) => DrawSphere();
         canvas.PointerMoved += (_, e) =>
         {
             if (plot == null || CellAt(e.GetCurrentPoint(canvas).Position) is not { } cell) { readoutHost.Visibility = Visibility.Collapsed; return; }
             var x = plot.X[cell.Column];
             readout.Text = $"{(plot.Frequency ? (x >= 1000 ? $"{x / 1000:0.##} kHz" : $"{x:0} Hz") : $"{x:0.##} ms")} · {plot.Y[cell.Row]:0}° · {plot.Values[cell.Row][cell.Column]:0.0} dB";
             readoutHost.Visibility = Visibility.Visible;
+            if (hoveredColumn != cell.Column) { hoveredColumn = cell.Column; DrawSphere(); }
         };
-        canvas.PointerExited += (_, _) => readoutHost.Visibility = Visibility.Collapsed;
-        canvas.PointerPressed += (_, e) => { selectedRow = CellAt(e.GetCurrentPoint(canvas).Position)?.Row; Draw(); DrawSpectrum(); };
-        closeSpectrum.Click += (_, _) => { selectedRow = null; Draw(); DrawSpectrum(); };
+        canvas.PointerExited += (_, _) => { readoutHost.Visibility = Visibility.Collapsed; if (hoveredColumn != null) { hoveredColumn = null; DrawSphere(); } };
+        canvas.PointerPressed += (_, e) => { if (plot == null) return; selectedRow = CellAt(e.GetCurrentPoint(canvas).Position)?.Row; Draw(); DrawSpectrum(); DrawSphere(); };
+        sphereCanvas.PointerPressed += (_, e) =>
+        {
+            dragOrigin = e.GetCurrentPoint(sphereCanvas).Position; dragStart = (cameraAzimuth, cameraElevation); dragged = false;
+            sphereCanvas.CapturePointer(e.Pointer);
+        };
+        sphereCanvas.PointerMoved += (_, e) =>
+        {
+            var position = e.GetCurrentPoint(sphereCanvas).Position;
+            if (dragOrigin is Point origin)
+            {
+                double dx = position.X - origin.X, dy = position.Y - origin.Y;
+                if (!dragged && Math.Abs(dx) + Math.Abs(dy) < 3) return;
+                dragged = true;
+                cameraAzimuth = dragStart.Azimuth - dx * 0.5;
+                cameraElevation = Math.Clamp(dragStart.Elevation + dy * 0.5, -89, 89);
+                DrawSphere();
+                return;
+            }
+            if (directions != null && NearestDirection(position) is int index)
+            {
+                var value = hoveredColumn is int c && plot != null && c < plot.X.Length ? directions.Values[index][directions.Nearest(plot.X[c])] : directions.Values[index].Average();
+                ToolTipService.SetToolTip(sphereCanvas, $"{directions.Title(index)} · {value:0.0} dB");
+            }
+        };
+        sphereCanvas.PointerReleased += (_, e) =>
+        {
+            var position = e.GetCurrentPoint(sphereCanvas).Position;
+            sphereCanvas.ReleasePointerCapture(e.Pointer);
+            var click = !dragged; dragOrigin = null; dragged = false;
+            if (!click || NearestDirection(position) is not int index) return;
+            if (pinned.Remove(index) == false) { pinned.Add(index); if (pinned.Count > 6) pinned.RemoveAt(0); }
+            DrawSphere(); DrawSpectrum();
+        };
+        closeSpectrum.Click += (_, _) => { selectedRow = null; pinned.Clear(); Draw(); DrawSpectrum(); DrawSphere(); };
         export.Click += async (_, _) =>
         {
             try
             {
-                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{ear}_{planes[Math.Max(plane.SelectedIndex, 0)]}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+                var shifted = CurrentOffset() == 0 ? "" : $"_{CurrentOffset():0}deg";
+                var subject = DisplayName() == "itd" ? "itd" : ear;
+                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{subject}_{PlaneName()}{shifted}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
                 picker.FileTypeChoices.Add("PNG image", new List<string> { ".png" });
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                 var file = await picker.PickSaveFileAsync();

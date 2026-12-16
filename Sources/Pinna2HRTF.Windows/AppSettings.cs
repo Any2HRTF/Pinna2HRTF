@@ -63,6 +63,10 @@ internal sealed class HRTFViewerPreferences
     public bool LockScale { get; set; }
     public double[]? LockedScale { get; set; }
     public bool ShowUpsampled { get; set; }
+    public double HorizontalOffset { get; set; }
+    public double LateralOffset { get; set; }
+    public string ItdMethod { get; set; } = "threshold";
+    public bool ShowsDirections { get; set; }
 }
 
 internal sealed class PressureViewerPreferences

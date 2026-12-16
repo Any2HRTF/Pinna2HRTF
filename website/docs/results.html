@@ -86,13 +86,14 @@
       <h2 id="view-hrtf-plots">View SOFA plots</h2>
       <p>After SOFA export, choose Left SOFA plot or Right SOFA plot from <strong>Preview</strong>. The viewer draws the directions within 2° of the median or horizontal plane, sorted by angle, in the style of the SOFA Toolbox MagMedian and MagHorizontal plots. It updates as you change:</p>
       <ul>
-        <li><strong>Plane</strong>: Median or Horizontal. In the median plane, rear directions appear as elevations above 90°.</li>
-        <li><strong>Display</strong>: Magnitude Spectrum from the HRTF file, or Energy–Time Curve from the HRIR file.</li>
+        <li><strong>Plane</strong>: Median, Horizontal or Sagittal. In the median and sagittal planes, rear directions appear above 90°. Horizontal has an <strong>Elevation</strong> and Sagittal a <strong>Lateral angle</strong> (positive to the left) to move the plane.</li>
+        <li><strong>Display</strong>: Magnitude Spectrum from the HRTF file, Energy–Time Curve from the HRIR file, or, for the horizontal plane, Interaural Time Difference over azimuth. Choose the ITD method (Threshold or Maximum IACC) in Options.</li>
         <li><strong>Upsampled</strong>: shown when SOFA export also wrote spatially upsampled HRTFs. Select it to plot the upsampled directions instead of the simulated grid; clear it to compare with the original.</li>
         <li><strong>Frequency</strong>: Full Range (default), 0–3 kHz, 3–18 kHz, or a custom range.</li>
         <li><strong>Options</strong>: logarithmic frequency axis, 1/12-, 1/6- or 1/3-octave smoothing, dynamic range (default 50 dB), normalization to the maximum, and Lock color scale for comparing planes, ears and projects on one scale.</li>
       </ul>
-      <p>The viewer keeps these settings when you switch ears or projects. Hover over the plot to read frequency, angle and level. Click a direction to show its spectrum below the plot. <strong>Export PNG…</strong> saves the current view as a figure.</p>
+      <p>The viewer keeps these settings when you switch ears or projects. Hover over the plot to read frequency, angle and level. Click a direction to show its spectrum below the plot.</p>
+      <p><strong>Directions</strong> shows every direction of the file as a point on a sphere around the head, with the selected plane drawn as a line and the selected ear highlighted. Points are coloured by broadband level, or by the level at the frequency or time under the pointer in the plot. Drag to rotate the sphere. Click points to add their spectra to the plot below the heatmap, up to six at a time; clear them with the close button. <strong>Export PNG…</strong> saves the current view as a figure.</p>
       <figure>
         <a href="../assets/screenshots/hrtf-viewer.jpg" data-light-href="../assets/screenshots/hrtf-viewer.jpg" data-dark-href="../assets/screenshots/hrtf-viewer-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hrtf-viewer-dark.png"><img src="../assets/screenshots/hrtf-viewer.jpg" alt="Left SOFA plot: median plane magnitude over frequency and elevation." width="1452" height="1600" loading="lazy" decoding="async"></picture></a>
         <figcaption>Left SOFA plot: median plane magnitude over frequency and elevation.</figcaption>

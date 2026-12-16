@@ -24,7 +24,8 @@ PARULA = bytes.fromhex(
     "fdcb32fdcd31fdce31fcd030fbd22ffbd32efad52ef9d62df9d82cf8d92bf7db2af7dd2af6de29f6e028f5e128f5e327"
     "f5e526f5e626f5e825f5e924f5eb23f5ec22f5ee21f6ef20f6f11ff6f21ef7f41cf7f51bf8f71af8f818f9f916f9fb15"
 )
-PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)"}
+PLANES = {"horizontal": "Azimuth (deg)", "median": "Elevation (deg)", "sagittal": "Polar angle (deg)"}
+ITD_METHODS = ("threshold", "maxiacce")
 PLANE_TOLERANCE_DEGREES = 2
 PLOT_IMAGES = ("HRIR_*_3D_*_plane.jpeg", "HRTF_*_plane.png")
 
@@ -71,22 +72,34 @@ def source_positions(sofa):
     return position
 
 
-def plane_directions(position, plane):
+def plane_directions(position, plane, offset=0.0):
     azimuth, elevation = position[:, 0].copy(), position[:, 1].copy()
     tolerance = PLANE_TOLERANCE_DEGREES
     if plane == "horizontal":
-        azimuth[azimuth > 180] -= 360
-        selected = np.flatnonzero((elevation < tolerance) & (elevation > -tolerance))
+        azimuth = (azimuth + 180) % 360 - 180
+        selected = np.flatnonzero(np.abs(elevation - offset) < tolerance)
         angle = azimuth[selected]
     elif plane == "median":
         back = np.abs(azimuth) > 90
         elevation[back], azimuth[back] = 180 - elevation[back], 180 - azimuth[back]
         selected = np.flatnonzero((azimuth < tolerance) & (azimuth > -tolerance))
         angle = elevation[selected]
+    elif plane == "sagittal":
+        lateral, polar = interaural_angles(azimuth, elevation)
+        selected = np.flatnonzero(np.abs(lateral - offset) < tolerance)
+        angle = polar[selected]
     else:
         raise ValueError(f"Unknown plane: {plane}")
     order = np.argsort(angle, kind="stable")
     return selected[order], angle[order]
+
+
+def interaural_angles(azimuth, elevation):
+    azimuth, elevation = np.radians(azimuth), np.radians(elevation)
+    lateral = np.degrees(np.arcsin(np.clip(np.sin(azimuth) * np.cos(elevation), -1, 1)))
+    polar = np.degrees(np.arctan2(np.sin(elevation), np.cos(azimuth) * np.cos(elevation)))
+    polar[polar < -90] += 360
+    return lateral, polar
 
 
 def smooth(power, frequencies, fraction):
@@ -106,42 +119,50 @@ def receiver(sofa, ear):
 
 
 def selected_directions(sofa, command):
-    rows, angle = plane_directions(source_positions(sofa), command.get("plane", "median"))
+    rows, angle = plane_directions(source_positions(sofa), command.get("plane", "median"), float(command.get("offset", 0)))
     if len(rows) == 0:
         raise ValueError(f"No directions lie within {PLANE_TOLERANCE_DEGREES}° of this plane.")
     return rows, angle, receiver(sofa, command.get("ear", "left"))
 
 
-def energy_time_curve(command):
+def impulse_response_sofa(command):
     source = required_upsampled_file(command["source"]) if command.get("upsampled") else impulse_response_file(command["source"])
-    sofa = sf.read_sofa(str(source), verify=False)
-    rows, angle, ear = selected_directions(sofa, command)
+    return sf.read_sofa(str(source), verify=False)
+
+
+def sampling_rate(sofa):
+    return float(np.asarray(sofa.Data_SamplingRate).reshape(-1)[0])
+
+
+def sample_delays(sofa):
+    return np.broadcast_to(np.asarray(sofa.Data_Delay, dtype=float), np.asarray(sofa.Data_IR).shape[:2])
+
+
+def energy_time_levels(sofa, rows, ear):
     impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, ear]
-    delay = np.broadcast_to(np.rint(np.asarray(sofa.Data_Delay, dtype=float)).astype(int), np.asarray(sofa.Data_IR).shape[:2])[rows, ear]
-    rate = float(np.asarray(sofa.Data_SamplingRate).reshape(-1)[0])
+    delay = np.rint(sample_delays(sofa)[rows, ear]).astype(int)
     length, shift = impulses.shape[-1], delay - delay.min()
     level = np.full((len(rows), length + shift.max()), -np.inf)
     for row, start in enumerate(shift):
         with np.errstate(divide="ignore"):
             level[row, start:start + length] = 20 * np.log10(np.abs(impulses[row]))
-    return np.arange(level.shape[1]) * 1000 / rate, "Time (ms)", angle, level
+    return np.arange(level.shape[1]) * 1000 / sampling_rate(sofa), "Time (ms)", level
 
 
-def magnitude_spectrum(command):
+def magnitude_sofa(command):
+    return sf.read_sofa(str(required_upsampled_file(command["source"]) if command.get("upsampled") else command["source"]), verify=False)
+
+
+def magnitude_levels(command, sofa, rows, ear):
     if command.get("upsampled"):
-        sofa = sf.read_sofa(str(required_upsampled_file(command["source"])), verify=False)
-        rows, angle, ear = selected_directions(sofa, command)
         impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, ear]
-        rate = float(np.asarray(sofa.Data_SamplingRate).reshape(-1)[0])
-        frequencies = np.fft.rfftfreq(impulses.shape[-1], 1 / rate)
+        frequencies = np.fft.rfftfreq(impulses.shape[-1], 1 / sampling_rate(sofa))
         magnitude = np.abs(np.fft.rfft(impulses, axis=-1))
         simulated = np.asarray(sf.read_sofa(str(command["source"]), verify=False).N, dtype=float).reshape(-1)
         half_bin = (frequencies[1] - frequencies[0]) / 2
         within = (frequencies >= simulated.min() - half_bin) & (frequencies <= simulated.max() + half_bin)
         frequencies, magnitude = frequencies[within], magnitude[:, within]
     else:
-        sofa = sf.read_sofa(str(command["source"]), verify=False)
-        rows, angle, ear = selected_directions(sofa, command)
         frequencies = np.asarray(sofa.N, dtype=float).reshape(-1)
         magnitude = np.abs(np.asarray(sofa.Data_Real)[rows, ear] + 1j * np.asarray(sofa.Data_Imag)[rows, ear])
     power = smooth(magnitude ** 2, frequencies, int(command.get("smoothing", 0)))
@@ -150,18 +171,84 @@ def magnitude_spectrum(command):
         raise ValueError("The frequency range contains fewer than two frequencies.")
     with np.errstate(divide="ignore"):
         level = 10 * np.log10(power[:, keep])
-    return frequencies[keep], "Frequency (Hz)", angle, level
+    return frequencies[keep], "Frequency (Hz)", level
 
 
-def plot(command):
-    axis, axis_label, angle, level = (energy_time_curve if command.get("display", "magnitude") == "etc" else magnitude_spectrum)(command)
+def levels(command, sofa, rows, ear):
+    if command.get("display", "magnitude") == "etc":
+        return energy_time_levels(sofa, rows, ear)
+    return magnitude_levels(command, sofa, rows, ear)
+
+
+def display_sofa(command):
+    return impulse_response_sofa(command) if command.get("display", "magnitude") == "etc" else magnitude_sofa(command)
+
+
+def limited(level, command):
     peak = level[np.isfinite(level)].max()
     if command.get("normalize", True):
         level, peak = level - peak, 0.0
-    level = np.maximum(level, peak - float(command.get("range", 50)))
+    return np.maximum(level, peak - float(command.get("range", 50)))
+
+
+def plot(command):
+    if command.get("display") == "itd":
+        raise ValueError("Use the itd action for interaural time differences.")
+    sofa = display_sofa(command)
+    rows, angle, ear = selected_directions(sofa, command)
+    axis, axis_label, level = levels(command, sofa, rows, ear)
+    level = limited(level, command)
     return {"x": axis.tolist(), "y": angle.tolist(), "values": np.round(level, 3).tolist(),
             "x_label": axis_label, "y_label": PLANES[command.get("plane", "median")], "unit": "dB re max" if command.get("normalize", True) else "dB",
             "minimum": float(level.min()), "maximum": float(level.max())}
+
+
+def directions(command):
+    sofa = display_sofa(command)
+    ear = receiver(sofa, command.get("ear", "left"))
+    position = source_positions(sofa)
+    everything = np.arange(position.shape[0])
+    axis, axis_label, level = levels(command, sofa, everything, ear)
+    level = limited(level, command)
+    plane_rows, _ = plane_directions(position, command.get("plane", "median"), float(command.get("offset", 0)))
+    return {"azimuth": np.round((position[:, 0] + 180) % 360 - 180, 3).tolist(), "elevation": np.round(position[:, 1], 3).tolist(),
+            "x": axis.tolist(), "x_label": axis_label, "values": np.round(level, 1).tolist(), "plane": plane_rows.tolist(),
+            "unit": "dB re max" if command.get("normalize", True) else "dB", "minimum": float(level.min()), "maximum": float(level.max())}
+
+
+def interaural_time_differences(impulses, delay, rate, method):
+    from scipy.signal import butter, hilbert, resample_poly, sosfiltfilt
+    oversampling = 8
+    filtered = resample_poly(sosfiltfilt(butter(8, min(3000, rate * 0.45), fs=rate, output="sos"), impulses, axis=-1), oversampling, 1, axis=-1)
+    if method == "threshold":
+        envelope = np.abs(filtered)
+        onset = np.argmax(envelope >= envelope.max(axis=-1, keepdims=True) * 10 ** (-10 / 20), axis=-1)
+        arrival = (onset / oversampling + delay) / rate
+        return arrival[:, 0] - arrival[:, 1]
+    envelope = np.abs(hilbert(filtered, axis=-1))
+    left, right = envelope[:, 0], envelope[:, 1]
+    size = 2 * envelope.shape[-1]
+    correlation = np.fft.irfft(np.fft.rfft(left, size) * np.conj(np.fft.rfft(right, size)), size)
+    lag = np.argmax(correlation, axis=-1)
+    lag = np.where(lag >= size // 2, lag - size, lag)
+    return (lag / oversampling + delay[:, 0] - delay[:, 1]) / rate
+
+
+def itd(command):
+    if command.get("plane", "horizontal") != "horizontal":
+        raise ValueError("Interaural time differences are shown for the horizontal plane.")
+    method = command.get("itd_method", "threshold")
+    if method not in ITD_METHODS:
+        raise ValueError(f"Unknown ITD method: {method}")
+    sofa = impulse_response_sofa(command)
+    if np.asarray(sofa.ReceiverPosition).shape[0] < 2:
+        raise ValueError("Interaural time differences need both ears.")
+    rows, angle = plane_directions(source_positions(sofa), "horizontal", float(command.get("offset", 0)))
+    if len(rows) == 0:
+        raise ValueError(f"No directions lie within {PLANE_TOLERANCE_DEGREES}° of this plane.")
+    impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, :2]
+    difference = interaural_time_differences(impulses, sample_delays(sofa)[rows, :2], sampling_rate(sofa), method) * 1e6
+    return {"x": angle.tolist(), "y": np.round(difference, 2).tolist(), "x_label": "Azimuth (deg)", "y_label": "ITD (µs)", "method": method}
 
 
 def inspect(command):
@@ -176,20 +263,32 @@ def inspect(command):
             "upsampled": upsampled, "colormap": PARULA.hex()}
 
 
+def plane_title(command):
+    plane, offset = command.get("plane", "median"), float(command.get("offset", 0))
+    shifted = f" at {offset:g}° {'elevation' if plane == 'horizontal' else 'lateral angle'}" if offset and plane in ("horizontal", "sagittal") else ""
+    return f"{plane} plane{shifted}"
+
+
 def export(command):
     from matplotlib.colors import ListedColormap
     from matplotlib.figure import Figure
     from matplotlib.ticker import MaxNLocator, ScalarFormatter
     import matplotlib as mpl
-    data = plot(command)
+    interaural = command.get("display") == "itd"
+    data = itd(command) if interaural else plot(command)
     style = {"font.family": ["Helvetica", "Arial", "DejaVu Sans"], "font.size": 10, "axes.autolimit_mode": "round_numbers",
              "axes.xmargin": 0, "axes.ymargin": 0, "xtick.direction": "in", "ytick.direction": "in"}
     with mpl.rc_context(style):
-        figure = Figure(figsize=(6, 5), dpi=200)
+        figure = Figure(figsize=(6, 5) if not interaural else (6, 3.6), dpi=200)
         axes = figure.add_subplot()
-        values = np.asarray(data["values"])
-        mesh = axes.pcolormesh(data["x"], data["y"], values[:-1, :-1], shading="flat", vmin=data["minimum"], vmax=data["maximum"],
-                               cmap=ListedColormap(np.frombuffer(PARULA, dtype=np.uint8).reshape(-1, 3) / 255))
+        if interaural:
+            axes.plot(data["x"], data["y"], color="#0072bd", linewidth=1.5, marker="o", markersize=2.5)
+            axes.axhline(0, color="0.6", linewidth=0.8)
+            axes.grid(True, color="0.9")
+        else:
+            values = np.asarray(data["values"])
+            mesh = axes.pcolormesh(data["x"], data["y"], values[:-1, :-1], shading="flat", vmin=data["minimum"], vmax=data["maximum"],
+                                   cmap=ListedColormap(np.frombuffer(PARULA, dtype=np.uint8).reshape(-1, 3) / 255))
         if command.get("log_frequency") and data["x_label"].startswith("Frequency"):
             axes.set_xscale("log")
         else:
@@ -199,8 +298,10 @@ def export(command):
         axes.autoscale()
         axes.spines[["top", "right"]].set_visible(False)
         axes.set(xlabel=data["x_label"], ylabel=data["y_label"])
-        axes.set_title(f"{command.get('ear', 'left').title()} ear, {command.get('plane', 'median')} plane{', upsampled' if command.get('upsampled') else ''}", fontweight="bold")
-        figure.colorbar(mesh, ax=axes, label=data["unit"]).ax.tick_params(direction="in")
+        subject = "Interaural time difference" if interaural else f"{command.get('ear', 'left').title()} ear"
+        axes.set_title(f"{subject}, {plane_title(command)}{', upsampled' if command.get('upsampled') else ''}", fontweight="bold")
+        if not interaural:
+            figure.colorbar(mesh, ax=axes, label=data["unit"]).ax.tick_params(direction="in")
         figure.tight_layout()
         figure.savefig(command["output"], facecolor="white")
     return {"output": str(command["output"])}
@@ -208,6 +309,6 @@ def export(command):
 
 def execute(command):
     action = command.get("action")
-    if action in ("inspect", "plot", "export"):
-        return {"inspect": inspect, "plot": plot, "export": export}[action](command)
+    if action in ("inspect", "plot", "export", "directions", "itd"):
+        return {"inspect": inspect, "plot": plot, "export": export, "directions": directions, "itd": itd}[action](command)
     raise ValueError("Unknown HRTF viewer command")
