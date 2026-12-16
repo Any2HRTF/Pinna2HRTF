@@ -143,7 +143,7 @@ public partial class MainWindow
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve", "Interaural Time Difference" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var itdMethods = new[] { "threshold", "maxiacce" };
         var itdMethod = new ComboBox { Header = "ITD method", ItemsSource = new[] { "Threshold", "Maximum IACC" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var showsDirections = new ToggleButton { Content = "Directions" };
+        var showsDirections = new ToggleButton { Content = new SymbolIcon(Symbol.World), VerticalAlignment = VerticalAlignment.Bottom };
         ToolTipService.SetToolTip(showsDirections, "Show all directions around the head. Drag, swipe or scroll to rotate the sphere; pinch or Ctrl+scroll to zoom.");
         var upsampled = new CheckBox { Content = "Upsampled", Visibility = Visibility.Collapsed, MinWidth = 0 };
         var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "0–3 kHz", "3–18 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -158,10 +158,22 @@ public partial class MainWindow
         var locked = new ToggleSwitch { Header = "Lock color scale" };
         ToolTipService.SetToolTip(locked, "Keep the color range when changing the plane or display");
         var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, itdMethod, logarithmic, smoothing, dynamicRange, normalize, locked } };
-        var optionsButton = new DropDownButton { Content = "Options", Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
-        var export = new Button { Content = "Export PNG…", IsEnabled = false };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { upsampled, showsDirections, optionsButton, export } };
-        pressureToolbar.Child = PressureControls([plane, display, range, actions]);
+        var optionsButton = new DropDownButton { Content = new SymbolIcon(Symbol.Setting), VerticalAlignment = VerticalAlignment.Bottom, Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
+        var export = new Button { Content = new SymbolIcon(Symbol.Save), IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+        ToolTipService.SetToolTip(optionsButton, "Options");
+        ToolTipService.SetToolTip(export, "Export PNG…");
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { showsDirections, optionsButton, export } };
+        var toolbar = new Grid { ColumnSpacing = 8 };
+        foreach (var (control, width) in new (FrameworkElement, double)[] { (plane, 100), (display, 140), (range, 100), (upsampled, 0), (actions, 0) })
+        {
+            toolbar.ColumnDefinitions.Add(width > 0 ? new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = width } : new ColumnDefinition { Width = GridLength.Auto });
+            control.VerticalAlignment = VerticalAlignment.Bottom;
+            Grid.SetColumn(control, toolbar.ColumnDefinitions.Count - 1);
+            toolbar.Children.Add(control);
+        }
+        plane.MaxWidth = 180; display.MaxWidth = 240; range.MaxWidth = 160;
+        plane.HorizontalAlignment = display.HorizontalAlignment = range.HorizontalAlignment = HorizontalAlignment.Left;
+        pressureToolbar.Child = toolbar;
         pressureToolbar.Visibility = Visibility.Visible;
 
         var layout = new Grid { Padding = new Thickness(12, 16, 12, 12), RowSpacing = 10 };
@@ -622,6 +634,7 @@ public partial class MainWindow
             Changed();
         };
         foreach (var box in new[] { plane, range, smoothing, dynamicRange, itdMethod }) box.SelectionChanged += (_, _) => Changed();
+        range.SelectionChanged += (_, _) => { if (range.SelectedIndex == 3 && !updating) optionsButton.Flyout.ShowAt(optionsButton); };
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
         upsampled.Click += (_, _) => Changed();

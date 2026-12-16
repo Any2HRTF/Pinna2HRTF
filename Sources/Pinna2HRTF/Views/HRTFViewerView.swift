@@ -10,10 +10,10 @@ struct HRTFViewerView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { planeSelectors; frequencySelectors; Spacer(minLength: 0); actions }
-                VStack(alignment: .leading, spacing: 8) { HStack(spacing: 8) { planeSelectors }; HStack(spacing: 8) { frequencySelectors; actions } }
-                VStack(alignment: .leading, spacing: 8) { HStack(spacing: 8) { planeSelectors }; HStack(spacing: 8) { frequencySelectors }; HStack(spacing: 8) { actions } }
+            HStack(spacing: 8) {
+                selectors
+                Spacer(minLength: 0)
+                HStack(spacing: 8) { actions }.fixedSize().layoutPriority(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
@@ -61,20 +61,32 @@ struct HRTFViewerView: View {
         .task(id: model.directionsKey) { await model.loadDirections() }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
         .onChange(of: model.settings.plane) { if model.settings.plane != .horizontal && model.settings.display == .itd { model.settings.display = .magnitude } }
+        .onChange(of: model.settings.frequencyRange) { if model.settings.frequencyRange == .custom { showsOptions = true } }
         .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
             Button("OK") { model.exportError = nil }
         } message: { Text(model.exportError ?? "") }
     }
 
-    @ViewBuilder private var planeSelectors: some View {
+    @ViewBuilder private var selectors: some View {
         Picker("Plane", selection: $model.settings.plane) {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
-        .frame(width: 170)
+        .labelsHidden()
+        .frame(minWidth: 56, maxWidth: 120)
+        .help("Plane")
         Picker("Display", selection: $model.settings.display) {
             ForEach(HRTFDisplay.allCases.filter { $0 != .itd || model.settings.plane == .horizontal }) { Text($0.title).tag($0) }
         }
-        .frame(width: 250)
+        .labelsHidden()
+        .frame(minWidth: 64, maxWidth: 210)
+        .help("Display")
+        Picker("Frequency", selection: $model.settings.frequencyRange) {
+            ForEach(HRTFFrequencyRange.allCases) { Text($0.title).tag($0) }
+        }
+        .labelsHidden()
+        .frame(minWidth: 56, maxWidth: 130)
+        .disabled(model.settings.display != .magnitude)
+        .help("Frequency range")
         if let catalog = model.catalog, let upsampled = catalog.upsampled {
             Toggle("Upsampled", isOn: $model.showsUpsampled)
                 .toggleStyle(.checkbox)
@@ -83,33 +95,33 @@ struct HRTFViewerView: View {
         }
     }
 
-    @ViewBuilder private var frequencySelectors: some View {
-        if model.settings.display == .magnitude {
-            Picker("Frequency", selection: $model.settings.frequencyRange) {
-                ForEach(HRTFFrequencyRange.allCases) { Text($0.title).tag($0) }
-            }
-            .frame(width: 190)
-            if model.settings.frequencyRange == .custom {
-                TextField("Minimum", value: $model.settings.minimumFrequency, format: .number.grouping(.never)).frame(width: 64)
-                Text("–")
-                TextField("Maximum", value: $model.settings.maximumFrequency, format: .number.grouping(.never)).frame(width: 64)
-                Text("Hz")
-            }
-        }
-    }
-
     @ViewBuilder private var actions: some View {
         Toggle("Directions", systemImage: "globe", isOn: $model.settings.showsDirections)
             .toggleStyle(.button)
+            .labelStyle(.iconOnly)
             .help("Show all directions around the head")
         Button("Options", systemImage: "slider.horizontal.3") { showsOptions.toggle() }
+            .labelStyle(.iconOnly)
+            .help("Options")
             .popover(isPresented: $showsOptions, arrowEdge: .bottom) { options }
-        Button("Export PNG…") { model.export() }
+        Button("Export PNG…", systemImage: "square.and.arrow.up") { model.export() }
+            .labelStyle(.iconOnly)
+            .help("Export PNG…")
             .disabled(model.plot == nil && model.lines == nil)
     }
 
     private var options: some View {
         Form {
+            if model.settings.display == .magnitude && model.settings.frequencyRange == .custom {
+                LabeledContent("Frequency range") {
+                    HStack(spacing: 4) {
+                        TextField("Minimum", value: $model.settings.minimumFrequency, format: .number.grouping(.never)).labelsHidden().frame(width: 64)
+                        Text("–")
+                        TextField("Maximum", value: $model.settings.maximumFrequency, format: .number.grouping(.never)).labelsHidden().frame(width: 64)
+                        Text("Hz")
+                    }
+                }
+            }
             if model.settings.display == .itd {
                 Picker("ITD method", selection: $model.settings.itdMethod) {
                     ForEach(HRTFITDMethod.allCases) { Text($0.title).tag($0) }
