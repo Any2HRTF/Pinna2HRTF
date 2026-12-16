@@ -118,7 +118,21 @@ def inspect(source):
             steps.append({"id": step, "frequency": frequencies.get(step), "surfaces": surfaces})
     if not steps:
         raise ValueError("No pressure results found. Run NumCalc first.")
-    return {"steps": sorted(steps, key=lambda item: item["id"])}
+    return {"steps": sorted(steps, key=lambda item: item["id"]), "ears": ear_sources(source)}
+
+
+def has_pressure_results(source):
+    return source.is_file() and any(folder.joinpath(name).is_file() for folder in source.parent.joinpath("be.out").glob("be.*")
+                                    for name in ("pBoundary", "pEvalGrid"))
+
+
+def ear_sources(source):
+    source = Path(source).resolve()
+    side_folder = source.parents[2]
+    if side_folder.name not in ("Left", "Right") or source.parent.parent.name != "NumCalc":
+        return {side_folder.name.lower(): str(source)}
+    candidates = {side.lower(): side_folder.parent / side / "NumCalc" / source.parent.name / source.name for side in ("Left", "Right")}
+    return {ear: str(path) for ear, path in candidates.items() if has_pressure_results(path)}
 
 
 def frame(source, step, surface):

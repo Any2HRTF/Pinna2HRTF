@@ -46,11 +46,14 @@ struct PressureViewerSettings: Codable {
     var quantity = PressureQuantity.level
     var lockScale = false
     var lockedRange: [Double]?
+    var ear: String?
 }
 
 @MainActor
 final class PressureFieldModel: ObservableObject {
-    let source: URL
+    @Published private(set) var source: URL
+    @Published private(set) var ears: [String: URL] = [:]
+    private var appliedRememberedEar = false
     @Published var steps: [PressureStep] = []
     @Published var step = 0
     @Published var surface = "Boundary"
@@ -85,9 +88,21 @@ final class PressureFieldModel: ObservableObject {
 
     func remember() {
         AppPreferences.store(PressureViewerSettings(frequency: selectedStep?.frequency, surface: surface, quantity: quantity, lockScale: lockScale,
-                                                    lockedRange: lockScale ? [range.lowerBound, range.upperBound] : nil), forKey: AppPreferences.pressureViewer)
+                                                    lockedRange: lockScale ? [range.lowerBound, range.upperBound] : nil, ear: ear), forKey: AppPreferences.pressureViewer)
     }
-    var selection: String { "\(step)|\(surface)" }
+    var ear: String {
+        ears.first { $0.value.standardizedFileURL == source.standardizedFileURL }?.key ?? (source.path.contains("/Right/") ? "right" : "left")
+    }
+
+    func selectEar(_ ear: String) {
+        guard let url = ears[ear], url.standardizedFileURL != source.standardizedFileURL else { return }
+        source = url
+        loadedSurface = nil
+        if !lockScale { colorsRangeSet = false }
+        remember()
+    }
+
+    var selection: String { "\(source.path)|\(step)|\(surface)" }
     var selectedStep: PressureStep? { steps.first { $0.id == step } }
     var surfaces: [String] { selectedStep?.surfaces ?? ["Boundary"] }
 
@@ -100,12 +115,17 @@ final class PressureFieldModel: ObservableObject {
     }
 
     func open() async {
-        struct Catalog: Decodable { let steps: [PressureStep] }
+        struct Catalog: Decodable { let steps: [PressureStep]; let ears: [String: String]? }
         loading = true
         error = nil
         do {
             let catalog = try await Self.read(["action": "inspect", "source": source.path], as: Catalog.self)
             guard !Task.isCancelled else { return }
+            ears = (catalog.ears ?? [:]).mapValues { URL(fileURLWithPath: $0) }
+            if !appliedRememberedEar {
+                appliedRememberedEar = true
+                if let wanted = remembered.ear, wanted != ear, ears[wanted] != nil { selectEar(wanted); return }
+            }
             steps = catalog.steps
             if !steps.contains(where: { $0.id == step }) {
                 let closest = remembered.frequency.flatMap { frequency in steps.filter { $0.frequency != nil }.min { abs($0.frequency! - frequency) < abs($1.frequency! - frequency) } }

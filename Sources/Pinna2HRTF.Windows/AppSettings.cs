@@ -75,6 +75,7 @@ internal sealed class PressureViewerPreferences
     public string Quantity { get; set; } = "Level";
     public bool LockScale { get; set; }
     public double[]? LockedRange { get; set; }
+    public string? Ear { get; set; }
 }
 
 internal sealed class WorkflowPreferences

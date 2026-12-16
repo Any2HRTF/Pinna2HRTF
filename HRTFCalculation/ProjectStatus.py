@@ -411,11 +411,14 @@ class ProjectStatus:
         if self.output:
             found += [artifact(f"simulation-{side}", "simulation", f"{side.title()} simulation mesh",
                                self.output / "Intermediates" / side.title() / "graded_head.ply", side) for side in sides]
+        computed_by_side = {}
         for side in sides if include_solver_results and self.output else ():
             sources = [path for path in listing(self.side_folder(side) / "NumCalc") if path.name.startswith("source_")]
-            computed = [source / "NC.inp" for source in sorted(sources, key=lambda path: natural_key(path.name))
-                        if (source / "NC.inp").exists() and any((step / "pBoundary").exists() or (step / "pEvalGrid").exists() for step in listing(source / "be.out"))]
-            found += numbered(computed, f"pressure-{side}", "pressure", f"{side.title()} sound pressure", side)
+            computed_by_side[side] = [source / "NC.inp" for source in sorted(sources, key=lambda path: natural_key(path.name))
+                                      if (source / "NC.inp").exists() and any((step / "pBoundary").exists() or (step / "pEvalGrid").exists() for step in listing(source / "be.out"))]
+        pressure_sources = [next(computed_by_side[side][index] for side in computed_by_side if index < len(computed_by_side[side]))
+                            for index in range(max(map(len, computed_by_side.values()), default=0))]
+        found += numbered(pressure_sources, "pressure", "pressure", "Sound pressure", sides[0] if len(sides) == 1 else None)
         hrtfs = sorted(path for path in listing(self.output_folder or "") if path.name.startswith("HRTF_") and path.suffix.lower() == ".sofa")
         if hrtfs:
             found.append(artifact("hrtf", "hrtf", "SOFA plot", hrtfs[0], sides[0] if len(sides) == 1 else None))

@@ -42,7 +42,7 @@ struct PressureFieldView: View {
                 ViewerOverlayControls(resetView: model.resetCamera)
             }
         }
-        .task { await model.open() }
+        .task(id: model.source) { await model.open() }
         .task(id: model.selection) { await model.load() }
         .onChange(of: model.quantity) { model.changeQuantity() }
         .onChange(of: model.lockScale) { model.recolor() }
@@ -53,6 +53,12 @@ struct PressureFieldView: View {
     }
 
     @ViewBuilder private var selectors: some View {
+        Picker("Ear", selection: Binding(get: { model.ear }, set: { model.selectEar($0) })) {
+            Text("Left Ear").tag("left")
+            Text("Right Ear").tag("right")
+        }
+        .frame(width: 140)
+        .disabled(model.ears.count < 2)
         Picker("Frequency", selection: remembered(\.step)) {
             ForEach(model.steps) { step in Text(step.label).tag(step.id) }
         }

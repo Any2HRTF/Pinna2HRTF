@@ -82,6 +82,12 @@ public partial class MainWindow
         var tools = EffectiveTools();
         pressureLifetime = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
         var token = pressureLifetime.Token;
+        var source = artifact.Path;
+        var ears = new Dictionary<string, string>();
+        var appliedRememberedEar = false;
+        var earBox = new ComboBox { Header = "Ear", ItemsSource = new[] { "Left Ear", "Right Ear" }, IsEnabled = false, HorizontalAlignment = HorizontalAlignment.Stretch };
+        string CurrentEar() => ears.FirstOrDefault(pair => string.Equals(System.IO.Path.GetFullPath(pair.Value), System.IO.Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase)).Key
+            ?? (source.Replace('\\', '/').Contains("/Right/") ? "right" : "left");
         var steps = new ComboBox { Header = "Frequency", HorizontalAlignment = HorizontalAlignment.Stretch };
         var surfaces = new ComboBox { Header = "Surface", HorizontalAlignment = HorizontalAlignment.Stretch };
         var quantities = new ComboBox { Header = "Quantity", HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -91,7 +97,7 @@ public partial class MainWindow
         ToolTipService.SetToolTip(refresh, "Check for newly calculated frequencies");
         var legend = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = primaryTextBrush, FontSize = 12 };
         pressureInfo.Child = legend;
-        pressureToolbar.Child = PressureControls([steps, surfaces, quantities, locked, refresh]);
+        pressureToolbar.Child = PressureControls([earBox, steps, surfaces, quantities, locked, refresh]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var remembered = appPreferences.PressureViewer;
@@ -110,6 +116,7 @@ public partial class MainWindow
             remembered.Quantity = quantities.SelectedItem as string ?? "Level";
             remembered.LockScale = locked.IsChecked == true;
             remembered.LockedRange = remembered.LockScale && colorRange is { } range ? [range.Low, range.High] : null;
+            remembered.Ear = CurrentEar();
             SaveAppPreferences();
         }
         var changing = false;
@@ -164,7 +171,7 @@ public partial class MainWindow
             try
             {
                 var step = catalog[steps.SelectedIndex].GetProperty("id").GetInt32();
-                var result = await RequestPythonAsync("pressure", new { action = "frame", source = artifact.Path, step, surface }, token);
+                var result = await RequestPythonAsync("pressure", new { action = "frame", source, step, surface }, token);
                 if (!IsCurrent(requested)) return;
                 frame = result;
                 Recolor();
@@ -193,8 +200,21 @@ public partial class MainWindow
             ShowPreviewLoading("Finding calculated frequencies…");
             try
             {
-                var result = await RequestPythonAsync("pressure", new { action = "inspect", source = artifact.Path }, token);
+                var result = await RequestPythonAsync("pressure", new { action = "inspect", source }, token);
                 if (!IsCurrent(requested)) return;
+                ears.Clear();
+                if (result.TryGetProperty("ears", out var earPaths) && earPaths.ValueKind == JsonValueKind.Object)
+                    foreach (var entry in earPaths.EnumerateObject()) if (entry.Value.GetString() is { } path) ears[entry.Name] = path;
+                if (!appliedRememberedEar)
+                {
+                    appliedRememberedEar = true;
+                    if (remembered.Ear is { } wanted && wanted != CurrentEar() && ears.TryGetValue(wanted, out var wantedPath)) { source = wantedPath; loadedSurface = null; await Inspect(); return; }
+                }
+                selectedArtifactSide = CurrentEar();
+                changing = true;
+                try { earBox.SelectedIndex = CurrentEar() == "right" ? 1 : 0; }
+                finally { changing = false; }
+                earBox.IsEnabled = ears.Count > 1;
                 var previous = steps.SelectedIndex >= 0 ? catalog[steps.SelectedIndex].GetProperty("id").GetInt32() : -1;
                 catalog = result.GetProperty("steps").EnumerateArray().ToArray();
                 changing = true;
@@ -244,6 +264,17 @@ public partial class MainWindow
         quantities.SelectionChanged += (_, _) => { UpdateColors(); Remember(); };
         locked.Click += (_, _) => { UpdateColors(); Remember(); };
         refresh.Click += async (_, _) => await Inspect();
+        earBox.SelectionChanged += async (_, _) =>
+        {
+            if (changing || token.IsCancellationRequested) return;
+            var wanted = earBox.SelectedIndex == 1 ? "right" : "left";
+            if (!ears.TryGetValue(wanted, out var path) || wanted == CurrentEar()) return;
+            source = path;
+            loadedSurface = null;
+            if (locked.IsChecked != true) colorRange = null;
+            Remember();
+            await Inspect();
+        };
         await Inspect();
     }
 
