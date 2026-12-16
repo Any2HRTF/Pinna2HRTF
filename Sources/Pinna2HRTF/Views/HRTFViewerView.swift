@@ -71,20 +71,6 @@ struct HRTFViewerView: View {
             ForEach(HRTFPlane.allCases) { Text($0.title).tag($0) }
         }
         .frame(width: 170)
-        if let title = model.settings.plane.offsetTitle {
-            LabeledContent(title) {
-                HStack(spacing: 2) {
-                    TextField(title, value: $model.settings.offset, format: .number.precision(.fractionLength(0...1)))
-                        .labelsHidden()
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 44)
-                    Stepper(title, value: $model.settings.offset, in: -90...90, step: 5).labelsHidden()
-                    Text("°")
-                }
-            }
-            .fixedSize()
-            .help("Elevation of the horizontal plane")
-        }
         Picker("Display", selection: $model.settings.display) {
             ForEach(HRTFDisplay.allCases.filter { $0 != .itd || model.settings.plane == .horizontal }) { Text($0.title).tag($0) }
         }

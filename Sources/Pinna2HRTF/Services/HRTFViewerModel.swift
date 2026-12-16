@@ -94,12 +94,6 @@ enum HRTFPlane: String, CaseIterable, Identifiable, Codable {
     case median, horizontal
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
-    var offsetTitle: String? {
-        switch self {
-        case .horizontal: "Elevation"
-        case .median: nil
-        }
-    }
     init(from decoder: Decoder) throws {
         self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .median
     }
@@ -165,7 +159,6 @@ struct HRTFViewerSettings: Codable, Equatable {
     var normalize = true
     var lockScale = false
     var lockedScale: [Double]?
-    var horizontalOffset = 0.0
     var itdMethod = HRTFITDMethod.threshold
     var showsDirections = false
 
@@ -185,18 +178,9 @@ struct HRTFViewerSettings: Codable, Equatable {
         normalize = try values.decodeIfPresent(Bool.self, forKey: .normalize) ?? defaults.normalize
         lockScale = try values.decodeIfPresent(Bool.self, forKey: .lockScale) ?? defaults.lockScale
         lockedScale = try values.decodeIfPresent([Double].self, forKey: .lockedScale)
-        horizontalOffset = try values.decodeIfPresent(Double.self, forKey: .horizontalOffset) ?? defaults.horizontalOffset
         itdMethod = try values.decodeIfPresent(HRTFITDMethod.self, forKey: .itdMethod) ?? defaults.itdMethod
         showsDirections = try values.decodeIfPresent(Bool.self, forKey: .showsDirections) ?? defaults.showsDirections
         if display == .itd && plane != .horizontal { display = .magnitude }
-    }
-
-    var offset: Double {
-        get { plane == .horizontal ? horizontalOffset : 0 }
-        set {
-            let bounded = min(max(newValue.isFinite ? newValue : 0, -90), 90)
-            if plane == .horizontal { horizontalOffset = bounded }
-        }
     }
 }
 
@@ -235,7 +219,7 @@ final class HRTFViewerModel: ObservableObject {
     }
 
     var request: [String: Any] {
-        var command: [String: Any] = ["source": source.path, "ear": ear, "plane": settings.plane.rawValue, "offset": settings.offset,
+        var command: [String: Any] = ["source": source.path, "ear": ear, "plane": settings.plane.rawValue,
                                       "display": settings.display.rawValue, "log_frequency": settings.logFrequency, "smoothing": settings.smoothing,
                                       "range": settings.dynamicRange, "normalize": settings.normalize]
         let bounds = settings.frequencyRange == .custom ? (settings.minimumFrequency, settings.maximumFrequency) : settings.frequencyRange.bounds
@@ -354,8 +338,7 @@ final class HRTFViewerModel: ObservableObject {
         panel.allowedContentTypes = [.png]
         panel.directoryURL = source.deletingLastPathComponent()
         let subject = settings.display == .itd ? "itd" : ear
-        let shifted = settings.offset == 0 ? "" : "_\(Int(settings.offset.rounded()))deg"
-        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(subject)_\(settings.plane.rawValue)\(shifted)\(request["upsampled"] == nil ? "" : "_upsampled").png"
+        panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(subject)_\(settings.plane.rawValue)\(request["upsampled"] == nil ? "" : "_upsampled").png"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let command = request.merging(["action": "export", "output": url.path]) { $1 }
         Task {

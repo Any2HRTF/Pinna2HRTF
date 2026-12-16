@@ -72,12 +72,12 @@ def source_positions(sofa):
     return position
 
 
-def plane_directions(position, plane, offset=0.0):
+def plane_directions(position, plane):
     azimuth, elevation = position[:, 0].copy(), position[:, 1].copy()
     tolerance = PLANE_TOLERANCE_DEGREES
     if plane == "horizontal":
         azimuth = (azimuth + 180) % 360 - 180
-        selected = np.flatnonzero(np.abs(elevation - offset) < tolerance)
+        selected = np.flatnonzero(np.abs(elevation) < tolerance)
         angle = azimuth[selected]
     elif plane == "median":
         back = np.abs(azimuth) > 90
@@ -107,7 +107,7 @@ def receiver(sofa, ear):
 
 
 def selected_directions(sofa, command):
-    rows, angle = plane_directions(source_positions(sofa), command.get("plane", "median"), float(command.get("offset", 0)))
+    rows, angle = plane_directions(source_positions(sofa), command.get("plane", "median"))
     if len(rows) == 0:
         raise ValueError(f"No directions lie within {PLANE_TOLERANCE_DEGREES}° of this plane.")
     return rows, angle, receiver(sofa, command.get("ear", "left"))
@@ -198,7 +198,7 @@ def directions(command):
     everything = np.arange(position.shape[0])
     axis, axis_label, level = levels(command, sofa, everything, ear)
     level = limited(level, command)
-    plane_rows, _ = plane_directions(position, command.get("plane", "median"), float(command.get("offset", 0)))
+    plane_rows, _ = plane_directions(position, command.get("plane", "median"))
     return {"azimuth": np.round((position[:, 0] + 180) % 360 - 180, 3).tolist(), "elevation": np.round(position[:, 1], 3).tolist(),
             "x": axis.tolist(), "x_label": axis_label, "values": np.round(level, 1).tolist(), "plane": plane_rows.tolist(),
             "unit": "dB re max" if command.get("normalize", True) else "dB", "minimum": float(level.min()), "maximum": float(level.max())}
@@ -231,7 +231,7 @@ def itd(command):
     sofa = impulse_response_sofa(command)
     if np.asarray(sofa.ReceiverPosition).shape[0] < 2:
         raise ValueError("Interaural time differences need both ears.")
-    rows, angle = plane_directions(source_positions(sofa), "horizontal", float(command.get("offset", 0)))
+    rows, angle = plane_directions(source_positions(sofa), "horizontal")
     if len(rows) == 0:
         raise ValueError(f"No directions lie within {PLANE_TOLERANCE_DEGREES}° of this plane.")
     impulses = np.asarray(sofa.Data_IR, dtype=float)[rows, :2]
@@ -252,9 +252,7 @@ def inspect(command):
 
 
 def plane_title(command):
-    plane, offset = command.get("plane", "median"), float(command.get("offset", 0))
-    shifted = f" at {offset:g}° elevation" if offset and plane == "horizontal" else ""
-    return f"{plane} plane{shifted}"
+    return f"{command.get('plane', 'median')} plane"
 
 
 def export(command):

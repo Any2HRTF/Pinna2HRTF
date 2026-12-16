@@ -140,14 +140,11 @@ public partial class MainWindow
         var source = artifact.Path;
         var planes = new[] { "median", "horizontal" };
         var plane = new ComboBox { Header = "Plane", ItemsSource = new[] { "Median", "Horizontal" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var offset = new NumberBox { Header = "Elevation (°)", Minimum = -90, Maximum = 90, SmallChange = 5, SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact, Visibility = Visibility.Collapsed };
         var display = new ComboBox { Header = "Display", ItemsSource = new[] { "Magnitude Spectrum", "Energy–Time Curve", "Interaural Time Difference" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var itdMethods = new[] { "threshold", "maxiacce" };
         var itdMethod = new ComboBox { Header = "ITD method", ItemsSource = new[] { "Threshold", "Maximum IACC" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var showsDirections = new ToggleButton { Content = "Directions" };
         ToolTipService.SetToolTip(showsDirections, "Show all directions around the head. Drag, swipe or scroll to rotate the sphere; pinch or Ctrl+scroll to zoom.");
-        ToolTipService.SetToolTip(offset, "Elevation of the horizontal plane");
-        double horizontalOffset = 0;
         var upsampled = new CheckBox { Content = "Upsampled", Visibility = Visibility.Collapsed, MinWidth = 0 };
         var range = new ComboBox { Header = "Frequency", ItemsSource = new[] { "Full Range", "0–3 kHz", "3–18 kHz", "Custom" }, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
         var minimum = new NumberBox { Header = "Minimum frequency (Hz)", Value = 1000, Visibility = Visibility.Collapsed };
@@ -164,7 +161,7 @@ public partial class MainWindow
         var optionsButton = new DropDownButton { Content = "Options", Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
         var export = new Button { Content = "Export PNG…", IsEnabled = false };
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { upsampled, showsDirections, optionsButton, export } };
-        pressureToolbar.Child = PressureControls([plane, offset, display, range, actions]);
+        pressureToolbar.Child = PressureControls([plane, display, range, actions]);
         pressureToolbar.Visibility = Visibility.Visible;
 
         var layout = new Grid { Padding = new Thickness(12, 16, 12, 12), RowSpacing = 10 };
@@ -276,7 +273,6 @@ public partial class MainWindow
         var accent = new SolidColorBrush(Application.Current.Resources.TryGetValue("SystemAccentColor", out var accentValue) && accentValue is global::Windows.UI.Color accentColor ? accentColor : Colors.DodgerBlue);
         string DisplayName() => display.SelectedIndex switch { 1 => "etc", 2 => "itd", _ => "magnitude" };
         string PlaneName() => planes[Math.Max(plane.SelectedIndex, 0)];
-        double CurrentOffset() => PlaneName() == "horizontal" ? horizontalOffset : 0;
 
         void DrawSpectrum()
         {
@@ -496,7 +492,7 @@ public partial class MainWindow
         {
             var request = new Dictionary<string, object?>
             {
-                ["action"] = action, ["source"] = source, ["ear"] = ear, ["plane"] = PlaneName(), ["offset"] = CurrentOffset(),
+                ["action"] = action, ["source"] = source, ["ear"] = ear, ["plane"] = PlaneName(),
                 ["display"] = DisplayName(), ["log_frequency"] = logarithmic.IsOn,
                 ["smoothing"] = smoothingValues[Math.Max(smoothing.SelectedIndex, 0)], ["range"] = ranges[Math.Max(dynamicRange.SelectedIndex, 0)], ["normalize"] = normalize.IsOn
             };
@@ -586,10 +582,8 @@ public partial class MainWindow
         normalize.IsOn = remembered.Normalize;
         locked.IsOn = remembered.LockScale;
         upsampled.IsChecked = remembered.ShowUpsampled;
-        horizontalOffset = Math.Clamp(remembered.HorizontalOffset, -90, 90);
         itdMethod.SelectedIndex = Math.Max(0, Array.IndexOf(itdMethods, remembered.ItdMethod));
         showsDirections.IsChecked = remembered.ShowsDirections;
-        offset.Value = CurrentOffset();
         if (remembered.LockScale && remembered.LockedScale is [var lockedLow, var lockedHigh] && lockedLow < lockedHigh) scale = (lockedLow, lockedHigh);
         void Remember()
         {
@@ -605,7 +599,6 @@ public partial class MainWindow
             remembered.LockScale = locked.IsOn;
             remembered.LockedScale = locked.IsOn ? [scale.Low, scale.High] : null;
             remembered.ShowUpsampled = upsampled.IsChecked == true;
-            remembered.HorizontalOffset = horizontalOffset;
             remembered.ItdMethod = itdMethods[Math.Max(itdMethod.SelectedIndex, 0)];
             remembered.ShowsDirections = showsDirections.IsChecked == true;
             SaveAppPreferences();
@@ -616,8 +609,6 @@ public partial class MainWindow
         {
             updating = true;
             if (PlaneName() != "horizontal" && display.SelectedIndex == 2) display.SelectedIndex = 0;
-            offset.Visibility = PlaneName() == "median" ? Visibility.Collapsed : Visibility.Visible;
-            offset.Value = CurrentOffset();
             range.IsEnabled = display.SelectedIndex == 0;
             minimum.Visibility = maximum.Visibility = display.SelectedIndex == 0 && range.SelectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
             logarithmic.IsEnabled = smoothing.IsEnabled = display.SelectedIndex == 0;
@@ -632,12 +623,6 @@ public partial class MainWindow
         };
         foreach (var box in new[] { plane, range, smoothing, dynamicRange, itdMethod }) box.SelectionChanged += (_, _) => Changed();
         foreach (var number in new[] { minimum, maximum }) number.ValueChanged += (_, _) => Changed();
-        offset.ValueChanged += (_, _) =>
-        {
-            if (updating || !double.IsFinite(offset.Value)) return;
-            if (PlaneName() == "horizontal") horizontalOffset = Math.Clamp(offset.Value, -90, 90);
-            Changed();
-        };
         foreach (var toggle in new[] { logarithmic, normalize }) toggle.Toggled += (_, _) => Changed();
         upsampled.Click += (_, _) => Changed();
         showsDirections.Click += async (_, _) => { Remember(); DrawSphere(); await LoadDirections(); };
@@ -714,9 +699,8 @@ public partial class MainWindow
         {
             try
             {
-                var shifted = CurrentOffset() == 0 ? "" : $"_{CurrentOffset():0}deg";
                 var subject = DisplayName() == "itd" ? "itd" : ear;
-                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{subject}_{PlaneName()}{shifted}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+                var picker = new FileSavePicker { SuggestedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(source)}_{subject}_{PlaneName()}{(Request("export").ContainsKey("upsampled") ? "_upsampled" : "")}", SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
                 picker.FileTypeChoices.Add("PNG image", new List<string> { ".png" });
                 WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
                 var file = await picker.PickSaveFileAsync();
