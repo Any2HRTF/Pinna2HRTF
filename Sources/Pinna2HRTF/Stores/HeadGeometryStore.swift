@@ -11,7 +11,9 @@ extension AppStore {
 
     func geometryStateKey(_ project: ProjectRecord, paths: [String: String], preprocessing: [String: Any]) throws -> String {
         let parameters = try JSONSerialization.data(withJSONObject: preprocessing, options: [.sortedKeys]).base64EncodedString()
-        let tools = try JSONEncoder().encode(environment).base64EncodedString()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let tools = try encoder.encode(environment).base64EncodedString()
         let sources = paths.keys.sorted().map { side in side + "=" + paths[side]! + ":" + (MeshIdentity.of(URL(fileURLWithPath: paths[side]!)) ?? "missing") }
         return ([project.id.uuidString, tools, parameters] + sources).joined(separator: "|")
     }
