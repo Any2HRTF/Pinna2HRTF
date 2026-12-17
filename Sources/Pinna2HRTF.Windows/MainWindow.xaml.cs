@@ -2622,9 +2622,19 @@ public partial class MainWindow : Window
         return host;
     }
 
+    readonly StackPanel microphoneActions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
+    readonly TextBlock microphonePlacementHint = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+
     void UpdatePlacementButtons()
     {
-        var mesh2PpmEnabled = selectedProject?.Settings.Inference.UsePredictionsForPreprocessing == true;
+        var mesh2PpmEnabled = selectedProject != null && InferenceIsAutomatic(selectedProject);
+        microphoneActions.Visibility = mesh2PpmEnabled ? Visibility.Collapsed : Visibility.Visible;
+        var waitingForFit = selectedProject is { } project && project.Settings.ManualPPM.Enabled &&
+            WorkflowSides(project).Any(side => PreprocessingMesh(project, side) == null);
+        microphonePlacementHint.Visibility = mesh2PpmEnabled || waitingForFit ? Visibility.Visible : Visibility.Collapsed;
+        microphonePlacementHint.Text = mesh2PpmEnabled
+            ? "With Mesh2PPM, microphone positions are set automatically and can’t be adjusted here."
+            : "Save a fit for each ear before adjusting its microphone position.";
         foreach (var (side, button, host) in new[] { ("left", placeLeftButton, placeLeftButtonHost), ("right", placeRightButton, placeRightButtonHost) })
         {
             var available = selectedProject != null && PreprocessingMesh(selectedProject, side) != null;
