@@ -183,7 +183,7 @@ public partial class MainWindow
         var simulation = workflowPages[SimulationPage];
         simulation.Children.Add(WorkflowGroupHeading("Microphones"));
         simulation.Children.Add(WorkflowText("Automatic positioning remains the default; adjust only when needed."));
-        simulation.Children.Add(microphonePlacementHint);
+        var microphoneActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         placeLeftButton.Content = "Adjust left…"; placeRightButton.Content = "Adjust right…";
         AutomationProperties.SetName(placeLeftButton, "Adjust left microphone");
         AutomationProperties.SetName(placeRightButton, "Adjust right microphone");

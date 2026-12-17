@@ -1588,7 +1588,7 @@ public partial class MainWindow : Window
         project.SaveLocation = saveLocationBox.Text.Trim();
         foreach (var binding in flagSettings.Values) binding.Write(project, binding.IsOn);
         UpdatePlacementButtons();
-        if (placementSide != null && (project.Settings.Inference.UsePredictionsForPreprocessing || !PlacementIsCurrent())) EndPlacement();
+        if (placementSide != null && !PlacementIsCurrent()) EndPlacement();
         project.Settings.ScanPreparation.ScanPath = scanPathBox.Text.Trim();
         if (!SamePath(previousScanPath, project.Settings.ScanPreparation.ScanPath) && !string.IsNullOrWhiteSpace(project.Settings.ScanPreparation.ScanPath))
         {
@@ -2622,24 +2622,13 @@ public partial class MainWindow : Window
         return host;
     }
 
-    readonly StackPanel microphoneActions = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-    readonly TextBlock microphonePlacementHint = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-
     void UpdatePlacementButtons()
     {
-        var mesh2PpmEnabled = selectedProject != null && InferenceIsAutomatic(selectedProject);
-        microphoneActions.Visibility = mesh2PpmEnabled ? Visibility.Collapsed : Visibility.Visible;
-        var waitingForFit = selectedProject is { } project && project.Settings.ManualPPM.Enabled &&
-            WorkflowSides(project).Any(side => PreprocessingMesh(project, side) == null);
-        microphonePlacementHint.Visibility = mesh2PpmEnabled || waitingForFit ? Visibility.Visible : Visibility.Collapsed;
-        microphonePlacementHint.Text = mesh2PpmEnabled
-            ? "With Mesh2PPM, microphone positions are set automatically and can’t be adjusted here."
-            : "Save a fit for each ear before adjusting its microphone position.";
         foreach (var (side, button, host) in new[] { ("left", placeLeftButton, placeLeftButtonHost), ("right", placeRightButton, placeRightButtonHost) })
         {
-            var available = selectedProject != null && PreprocessingMesh(selectedProject, side) != null;
-            button.IsEnabled = !mesh2PpmEnabled && placementSide == null && available && selectedProject != null && !runs.ContainsKey(selectedProject.Id);
-            var tooltipText = mesh2PpmEnabled ? "Automatic microphone placement is used for Mesh2PPM-inferred meshes." : available ? $"Place the {side} microphone on the mesh used for preprocessing." :
+            var available = selectedProject != null && File.Exists(PreprocessingMesh(selectedProject, side));
+            button.IsEnabled = placementSide == null && available && selectedProject != null && !runs.ContainsKey(selectedProject.Id);
+            var tooltipText = available ? $"Place the {side} microphone on the mesh used for preprocessing." :
                 selectedProject != null && InferenceIsAutomatic(selectedProject) ? $"Run Mesh2PPM to create the predicted {side} ear first." : $"Select an input {side} ear first.";
             if (ToolTipService.GetToolTip(host) is ToolTip tooltip && !string.Equals(tooltip.Content as string, tooltipText, StringComparison.Ordinal))
                 tooltip.Content = tooltipText;
@@ -2657,14 +2646,8 @@ public partial class MainWindow : Window
     {
         var project = selectedProject;
         if (project == null || placementSide != null || runs.ContainsKey(project.Id)) return;
-        if (InferenceIsAutomatic(project))
-        {
-            AppendLog("Automatic microphone placement is used for Mesh2PPM-inferred meshes.", project.Id);
-            UpdatePlacementButtons();
-            return;
-        }
         var mesh = PreprocessingMesh(project, side);
-        if (mesh == null)
+        if (!File.Exists(mesh))
         {
             AppendLog(InferenceIsAutomatic(project) ? $"Run Mesh2PPM before placing the {side} microphone." : $"The input {side} ear is not available.", project.Id);
             return;
