@@ -16,6 +16,8 @@ internal static class ProjectDocument
         project.Settings.AcousticTorso = settings;
         return settings;
     }
+    internal static string? CreatedWithVersion(ProjectRecord project) =>
+        string.IsNullOrWhiteSpace(project.PreservedConfigJSON) ? null : JsonNode.Parse(project.PreservedConfigJSON)?["project"]?["created_with_version"]?.ToString();
     internal static string DefaultEvaluationGrid => SettingsCatalog.Text("paths.evaluation_grid");
     internal static double Number(string value) => HeadGeometry.Parse(value);
     internal static bool SameJson(JsonNode? left,JsonNode? right)

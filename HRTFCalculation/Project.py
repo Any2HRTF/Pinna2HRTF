@@ -14,6 +14,7 @@ import uuid
 
 import yaml
 
+from . import __version__
 from .Config import DEFAULT_EVALUATION_GRID, RETIRED_SETTINGS, PipelineConfig, config_from_text, default_resource, settings_text
 from .FileIdentity import file_lock, replace_text, sha256, windows_mesh_identity, write_json
 from .MicrophonePlacement import ignore_stale_placements, placements_path, read_placements, statuses, updated_placements
@@ -294,7 +295,9 @@ def save_settings(command: dict, path: Path) -> dict:
                 raise SettingsRevisionConflict(f"{path.name} changed after it was loaded. Reload the project settings, then try again.")
         edited = command["config"]
         merging = "preserved" in command or "revision" in command or command.get("merge") is True
-        current = merge_settings(edited, command.get("preserved"), settings_mapping(previous) if previous is not None else None) if merging else edited
+        saved = settings_mapping(previous) if previous is not None else None
+        current = merge_settings(edited, command.get("preserved"), saved) if merging else edited
+        record_creation_version(current, edited, saved, created=previous is None)
         config = PipelineConfig.model_validate(current)
         serialized = yaml.safe_dump(current if command.get("preserve_fields") else config.model_dump(mode="json"), sort_keys=False)
         placements_file, placements = None, None
@@ -304,6 +307,21 @@ def save_settings(command: dict, path: Path) -> dict:
             placements = updated_placements(resolved, edited.get("preprocessing") or {}, read_placements(resolved.paths.output_dir))
         publish_settings(path, serialized, previous is not None, placements_file, placements)
         return {"path": str(path), "revision": settings_revision(path)}
+
+
+def creation_version(mapping: dict | None) -> str | None:
+    project = mapping.get("project") if isinstance(mapping, dict) else None
+    version = project.get("created_with_version") if isinstance(project, dict) else None
+    return version if isinstance(version, str) and version else None
+
+
+def record_creation_version(current: dict, edited: dict, saved: dict | None, created: bool) -> None:
+    version = creation_version(saved) or creation_version(current) or creation_version(edited) or (__version__ if created else None)
+    if version is None:
+        return
+    if not isinstance(current.get("project"), dict):
+        current["project"] = {}
+    current["project"]["created_with_version"] = version
 
 
 def publish_settings(path: Path, serialized: str, existed: bool, placements_file: Path | None, placements: dict | None) -> None:
@@ -497,6 +515,7 @@ def new_defaults(command: dict) -> dict:
         config[section].update({key: value for key, value in entries.items() if key in config[section]})
     config["paths"].update(output_dir=str(save_location), evaluation_grid=grid or DEFAULT_EVALUATION_GRID)
     config["preprocessing"].update(title="Project " + str(command["index"]), min_frequency=minimum, max_frequency=maximum, frequency_step_count=steps)
+    config["project"] = {"created_with_version": __version__}
     config["numcalc"].update(max_instances=instances, max_cpu_load=cpu)
     return {"save_location": str(save_location), "config": config,
             "preprocessing": {"min_frequency": minimum, "max_frequency": maximum, "frequency_step_count": steps, "evaluation_grid": grid},

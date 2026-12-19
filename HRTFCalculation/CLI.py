@@ -26,7 +26,11 @@ MACHINE_COMMANDS = ("torso", "project", "mesh", "pressure", "hrtf", "fit-worker"
 def cli() -> None:
     arguments = sys.argv[1:]
     if not arguments or arguments[0] in {"-h", "--help"}:
-        print("usage: Pinna2HRTF {" + "|".join((*STAGES, "run-config", *MACHINE_COMMANDS)) + "} [options]")
+        print("usage: Pinna2HRTF [--version] {" + "|".join((*STAGES, "run-config", *MACHINE_COMMANDS)) + "} [options]")
+        return
+    if arguments[0] == "--version":
+        from . import __version__
+        print("Pinna2HRTF " + __version__)
         return
     step = arguments[0]
     if step in MACHINE_COMMANDS:

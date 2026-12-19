@@ -191,6 +191,7 @@ public partial class MainWindow : Window
     Button cancelPositionButton = new();
     Button runAllButton = new();
     readonly TextBox projectNameBox = new();
+    readonly TextBlock createdWithText = new() { IsTextSelectionEnabled = true };
     readonly TextBox leftEarBox = new();
     readonly TextBox rightEarBox = new();
     readonly TextBox scanPathBox = new();
@@ -1248,6 +1249,7 @@ public partial class MainWindow : Window
         leftEarBox.Text = project?.LeftEar ?? "";
         rightEarBox.Text = project?.RightEar ?? "";
         saveLocationBox.Text = project?.SaveLocation ?? "";
+        createdWithText.Text = project == null ? "" : ProjectDocument.CreatedWithVersion(project) is string createdVersion ? "Pinna2HRTF " + createdVersion : "Unknown";
         scanPathBox.Text = project?.Settings.ScanPreparation.ScanPath ?? "";
         earDistanceBox.Text = project?.Settings.Preprocessing.EarDistance ?? (displayedGeometryProject == project?.Id && displayedGeometry != null ? GeometryDisplay(displayedGeometry.Distance) : "");
         var flagSource = project ?? new ProjectRecord();

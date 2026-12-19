@@ -365,6 +365,7 @@ struct ProjectRecord: Identifiable, Codable, Equatable {
     var settingsRevision: String?
     var automaticMicrophoneSides: [EarSide]?
     var stageOutcomes: [String: StageState]?
+    var createdWithVersion: String?
     var settings: ProjectSettings
 }
 

@@ -19,6 +19,10 @@ Never add anything to `README.md`. Put agent and contributor guidance in `AGENTS
 - Before adding a function, find the existing operation and inspect its callers. Consolidate equivalent behavior at its owner. Compare units, coordinate frames, platform path semantics, side effects, and failure behavior before merging similar functions. Extract an abstraction only when it removes real duplication or isolates a concrete dependency.
 - Migrate one complete operation at a time. Exercise it from the installed CLI and through both UI entry points on copies of representative projects. Check legacy inputs, expected outputs, and relevant failure or cancellation paths before deleting superseded code.
 
+# Versions
+
+Change the version in every place that carries it: `pyproject.toml` and `uv.lock`, `HRTFCalculation/__init__.py` (recorded in new projects as `project.created_with_version`), `Scripts/build_release_app.sh`, the Windows `.csproj` and window title, and the fallback in `AboutWindow.swift`.
+
 # Mac interface design
 
 - Follow Apple's Human Interface Guidelines (https://developer.apple.com/design/human-interface-guidelines) strictly for every Mac window, sheet, menu, toolbar, sidebar, inspector, control and settings pane. Prefer standard SwiftUI and AppKit components over custom drawing, and keep every toolbar command available in the menu bar with standard keyboard shortcuts.

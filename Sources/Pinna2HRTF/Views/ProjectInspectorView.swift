@@ -78,6 +78,7 @@ struct ProjectInspectorView: View {
         Section {
             LabeledTextField("Project name", helpID: "project.name", text: binding(\.name, default: ""))
             PathField("Save location", helpID: "project.save_location", text: binding(\.saveLocation, default: ""), mode: .directory)
+            LabeledContent("Created with", value: store.library.selectedProject?.createdWithVersion.map { "Pinna2HRTF \($0)" } ?? "Unknown")
         }
     }
 

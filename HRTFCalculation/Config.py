@@ -289,6 +289,12 @@ class AcousticTorsoConfig(BaseModel):
         return data
 
 
+class ProjectInfoConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    created_with_version: str | None = None
+
+
 class UIConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -320,6 +326,7 @@ class PipelineConfig(BaseModel):
     postprocessing: PostprocessingConfig = Field(default_factory=PostprocessingConfig)
     ui: UIConfig = Field(default_factory=UIConfig)
     acoustic_torso: AcousticTorsoConfig = Field(default_factory=AcousticTorsoConfig)
+    project: ProjectInfoConfig = Field(default_factory=ProjectInfoConfig)
 
     @model_validator(mode="before")
     @classmethod

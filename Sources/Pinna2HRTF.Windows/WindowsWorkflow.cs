@@ -91,6 +91,8 @@ public partial class MainWindow
         var input = workflowPages[0];
         AddSetting(input, "Project name", "project.name", projectNameBox);
         AddPathSetting(input, "Save location", "project.save_location", saveLocationBox, BrowseSaveLocationClicked, directory: true);
+        createdWithText.Foreground = mutedTextBrush;
+        input.Children.Add(new StackPanel { Margin = new Thickness(0, 2, 0, 0), Spacing = 4, Children = { new TextBlock { Text = "Created with" }, createdWithText } });
         var preparation = workflowPages[PreparationPage];
         preparation.Children.Add(workflowSource);
         preparation.Children.Add(WorkflowDivider());

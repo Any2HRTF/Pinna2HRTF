@@ -221,7 +221,8 @@ struct ProjectSettingField {
         .init("postprocessing.sampling_rate", .number(\.settings.postprocessing.samplingRate)),
         .init("postprocessing.spatial_upsampling", .flag(\.settings.postprocessing.spatialUpsampling)),
         .init("postprocessing.spatial_subdivisions", .integer(\.settings.postprocessing.spatialSubdivisions)),
-        .init("postprocessing.spatial_normalize", .flag(\.settings.postprocessing.spatialNormalize))
+        .init("postprocessing.spatial_normalize", .flag(\.settings.postprocessing.spatialNormalize)),
+        .init("project.created_with_version", .optionalText(\.createdWithVersion))
     ]
 
     func text(_ project: ProjectRecord) -> String {
