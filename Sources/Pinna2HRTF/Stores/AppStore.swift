@@ -243,7 +243,8 @@ final class AppStore: ObservableObject {
                     return
                 }
                 guard choice == .alertFirstButtonReturn else { return }
-                let result = await Task.detached { outputs.reset(from: boundary) }.value
+                let result = await Task.detached { await outputs.reset(from: boundary) }.value
+                guard result.cancelled != true else { return }
                 reportOutputReset(result, for: original.id)
                 mutateProject(original.id) { project in
                     project.reconcileAfterOutputReset()
@@ -709,7 +710,8 @@ final class AppStore: ObservableObject {
             guard choice == .alertFirstButtonReturn, !runner.isBusy(project.id) else { return false }
             runner.beginOutputOperation(project.id)
             defer { runner.endOutputOperation(project.id) }
-            let result = await Task.detached { outputs.reset(from: .inference) }.value
+            let result = await Task.detached { await outputs.reset(from: .inference) }.value
+            guard result.cancelled != true else { return false }
             reportOutputReset(result, for: project.id)
             mutateProject(project.id) { $0.reconcileAfterOutputReset() }
             if result.success {
@@ -858,8 +860,9 @@ final class AppStore: ObservableObject {
             runner.beginOutputOperation(project.id)
             if viewer.isPlacingMicrophone { viewer.cancelMicrophonePlacement() }
             Task { @MainActor in
-                let result = await Task.detached(priority: .userInitiated) { outputs.reset() }.value
+                let result = await Task.detached(priority: .userInitiated) { await outputs.reset() }.value
                 runner.endOutputOperation(project.id)
+                guard result.cancelled != true else { return }
                 if result.success { runner.failedStagesByProject[project.id] = [] }
                 mutateProject(project.id) { record in
                     record.reconcileAfterOutputReset()

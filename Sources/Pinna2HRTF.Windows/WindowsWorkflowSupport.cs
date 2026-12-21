@@ -115,8 +115,15 @@ public partial class MainWindow
         outputOperations.Add(original.Id);
         try
         {
-            var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original, reset_from = resetFrom?.Value,
+            Task<JsonElement> CopyAsync(string? recovery) => RequestPythonAsync("project", new { action = "duplicate", recovery, source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original, reset_from = resetFrom?.Value,
                 config = ProjectDocument.Build(original, environment), project_roots = projects.Select(item => item.SaveLocation).ToArray() });
+            var result = await CopyAsync(null);
+            if (result.TryGetProperty("conflicts", out var conflicts))
+            {
+                if (!await ConfirmRecoveryAsync(original, conflicts.Deserialize<string[]>()!)) return null;
+                result = await CopyAsync(result.GetProperty("recovery").GetString());
+                if (result.TryGetProperty("conflicts", out _)) throw new IOException("Outputs changed. Review the project before duplicating again.");
+            }
             var duplicate = JsonSerializer.Deserialize<ProjectRecord>(result.GetProperty("project").GetRawText(), jsonOptions) ?? throw new IOException("The project copy returned no data.");
             var currentFits = await RefreshStatusSnapshotAsync(original, true) is { } status ? new[] { "left", "right" }.Where(status.FitCurrent).ToArray() : Array.Empty<string>();
             await Task.Run(() => {

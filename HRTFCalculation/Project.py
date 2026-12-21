@@ -166,8 +166,10 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
             folder = sofa_folder(config)
             result = output_operation({
                 "action": "reset", "root": str(staging), "config": config, "resetting": True,
-                "stage": reset_from, "output_folder": str(folder) if Path(folder).is_relative_to(staging) else "",
+                "stage": reset_from, "recovery": command.get("recovery"), "output_folder": str(folder) if Path(folder).is_relative_to(staging) else "",
             })
+            if result.get("conflicts"):
+                return result
             if result["errors"]:
                 raise RuntimeError("Could not reset the project copy: " + "; ".join(result["messages"]))
         revision = settings_revision(staging / "Project Settings.yaml")

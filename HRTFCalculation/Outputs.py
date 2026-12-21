@@ -161,7 +161,7 @@ class Outputs:
             raise ValueError(conflict)
         self.inputs = {Path(p).resolve() for p in inputs if p}
         settings = self.root / "Project Settings.yaml"
-        if request.get("action") == "reset" and settings.is_file():
+        if request.get("action") in ("reset", "preflight") and settings.is_file():
             import yaml
             mapping = yaml.safe_load(settings_text(settings.read_bytes())) or {}
             for section, fields in {"paths": ("left_ear", "right_ear", "edited_left_ear", "edited_right_ear", "evaluation_grid"),
@@ -270,6 +270,9 @@ class Outputs:
 
     def begin(self, stage):
         files, directories = self.reconcile()
+        if stage == "Preprocessing" and not (self.root / ".pinna2hrtf-preprocessing-inputs-v1.json").exists():
+            from .OutputReset import check_destinations
+            check_destinations(self, allow_generated=True)
         if self.slurm_jobs and stage != "Numcalc":
             raise RuntimeError(slurm_busy_message(self.slurm_jobs))
         for path in self.inputs:
@@ -283,81 +286,9 @@ class Outputs:
             self.doc["Pending"] = {"Token": uuid.uuid4().hex, "Stage": stage, "Before": {k: dict(v, Stage=stage, Sha256="") for k, v in files.items()}, "Directories": sorted(directories)}
         write_json(self.root / MANIFEST_RELATIVE, self.doc)
 
-    def reset(self, boundary):
-        result = dict(deleted=0, protectedInputs=0, modified=0, nonEmpty=0, errors=0, kept=[], messages=[])
-        files = self.doc["Files"]
-        known = self.doc["Directories"]
-        for directory, entries in ((False, files), (True, known)):
-            for relative in sorted(entries, key=len, reverse=True):
-                entry = entries[relative]
-                stage = entry if directory else entry["Stage"]
-                if boundary and STAGES.index(stage) < STAGES.index(boundary):
-                    continue
-                name = self.normalized(relative)
-                if name.split("/")[0].casefold() in EDITOR_FOLDERS:
-                    continue
-                path = self.safe(relative)
-                if not path or not classify(name, DIRECTORIES if directory else FILES):
-                    continue
-                if self.protected(path) or directory and any(p.is_relative_to(path) for p in self.inputs):
-                    result["nonEmpty" if directory else "protectedInputs"] += 1
-                    continue
-                try:
-                    if path.exists():
-                        if directory:
-                            if any(path.iterdir()):
-                                result["nonEmpty"] += 1
-                                continue
-                            path.rmdir()
-                        else:
-                            actual = fingerprint(path, stage)
-                            if actual["Sha256"] != entry["Sha256"].upper():
-                                result["modified"] += 1
-                                result["kept"].append(str(path))
-                                del entries[relative]
-                                continue
-                            if self.safe(relative) is None or stamp(path)["ModifiedUtcTicks"] != actual["ModifiedUtcTicks"]:
-                                raise OSError(f"Output changed during reset: {path}")
-                            path.unlink()
-                            result["deleted"] += 1
-                    del entries[relative]
-                except OSError as error:
-                    result["errors"] += 1
-                    result["kept"].append(str(path))
-                    result["messages"].append(str(error))
-        external = self.root / ".pinna2hrtf/external-sofa-outputs.json"
-        if external.is_file() and self.destination:
-            if external.is_symlink():
-                raise ValueError("Linked SOFA ownership file")
-            entries = json.loads(external.read_text(encoding="utf-8-sig"))
-            for filename, digest in list(entries.items()):
-                path = Path(filename)
-                if not path.is_absolute() or not path.is_relative_to(self.destination):
-                    result["protectedInputs"] += 1
-                    continue
-                relative = path.relative_to(self.destination).as_posix()
-                if path.resolve() != path or classify("HRTF/" + relative) != "Postprocessing":
-                    result["errors"] += 1
-                    result["messages"].append(f"Not a SOFA export: {path}")
-                    continue
-                if self.protected(path):
-                    result["protectedInputs"] += 1
-                    continue
-                try:
-                    if path.exists():
-                        if fingerprint(path, "Postprocessing")["Sha256"] != digest.upper():
-                            result["modified"] += 1
-                            result["kept"].append(str(path))
-                        else:
-                            path.unlink()
-                            result["deleted"] += 1
-                    del entries[filename]
-                except OSError as error:
-                    result["errors"] += 1
-                    result["kept"].append(str(path))
-                    result["messages"].append(str(error))
-            write_json(external, entries)
-        return result
+    def reset(self, boundary, recovery=None, preview=False):
+        from .OutputReset import reset
+        return reset(self, boundary, recovery, preview)
 
 
 @contextmanager
@@ -390,7 +321,7 @@ def stage_outputs(config, stage, dry_run):
 
 def execute(command):
     action = command["action"]
-    if action not in {"record", "status", "reset"}:
+    if action not in {"record", "status", "reset", "preflight"}:
         raise ValueError("Unknown output operation")
     store = Outputs(command)
     with store.locked():
@@ -408,16 +339,24 @@ def execute(command):
                     continue
                 store.doc["Files"][relative] = fingerprint(path, stage)
             store.reconcile()
-        write_json(store.root / MANIFEST_RELATIVE, store.doc)
-        if action == "reset":
+        if action in ("reset", "preflight"):
             boundary = stage_name(command["stage"]) if command.get("stage") else None
             if store.slurm_jobs and boundary != "Postprocessing":
                 raise RuntimeError(slurm_busy_message(store.slurm_jobs))
-            result = store.reset(boundary)
-            write_json(store.root / MANIFEST_RELATIVE, store.doc)
-            return result
+            return store.reset(boundary, command.get("recovery"), action == "preflight")
+        write_json(store.root / MANIFEST_RELATIVE, store.doc)
         stages = {entry["Stage"] for relative, entry in store.doc["Files"].items()
                   if relative.split("/")[0].casefold() not in EDITOR_FOLDERS and classify(store.normalized(relative))}
+        if "Preprocessing" not in stages:
+            from .OutputReset import setup_intermediates
+            if any(setup_intermediates(store.root)):
+                stages.add("Preprocessing")
+        for side in ("Left", "Right"):
+            folder = store.root / "Projects" / side
+            if folder.exists() or folder.is_symlink():
+                stages.add("Preprocessing")
+                if any((folder / "NumCalc").glob("source_*/be.out")):
+                    stages.add("Numcalc")
         external = store.root / ".pinna2hrtf/external-sofa-outputs.json"
         if store.destination and external.is_file() and not external.is_symlink():
             owned = json.loads(external.read_text(encoding="utf-8-sig"))

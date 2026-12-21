@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 final class GeneratedOutputManifest {
@@ -12,7 +13,10 @@ final class GeneratedOutputManifest {
         var deleted = 0, modified = 0, protectedInputs = 0, nonEmpty = 0, errors = 0
         var kept: [String] = [], messages: [String] = []
         var failure: String?
+        var conflicts: [String]?
+        var recovery: String?
 
+        var cancelled: Bool?
         var success: Bool { errors == 0 && failure == nil }
         var summary: String {
             if let failure { return "Could not reset outputs: \(failure)" }
@@ -91,11 +95,59 @@ final class GeneratedOutputManifest {
         return try JSONDecoder().decode(Status.self, from: data).stages.contains { $0.order >= stage.order }
     }
 
-    func reset(from stage: OutputStage? = nil) -> ResetResult {
+    @MainActor static func approveRecovery(_ paths: [String], root: URL) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Some files need your attention"
+        let plural = paths.count != 1
+        alert.informativeText = "The simulation project contains \(paths.count) \(plural ? "files" : "file") which would be overridden by Pinna2HRTF.\n\n\(plural ? "These files" : "This file") must be moved before Simulation setup can run again."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Open folder")
+        alert.addButton(withTitle: "Move to Recovered files and reset")
+        alert.addButton(withTitle: "Show affected files…")
+        while true {
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return false
+            case .alertSecondButtonReturn: NSWorkspace.shared.open(root)
+            case .alertThirdButtonReturn: return true
+            default:
+                let details = NSAlert()
+                details.messageText = "Affected files"
+                let scroll = NSTextView.scrollableTextView()
+                scroll.frame = NSRect(x: 0, y: 0, width: 420, height: 220)
+                if let text = scroll.documentView as? NSTextView {
+                    text.string = paths.joined(separator: "\n")
+                    text.isEditable = false
+                }
+                details.accessoryView = scroll
+                details.runModal()
+            }
+        }
+    }
+
+    func prepareSimulation() async throws -> Bool {
+        guard ["Left", "Right"].contains(where: {
+            FileManager.default.fileExists(atPath: root.appendingPathComponent("Projects").appendingPathComponent($0).path)
+        }) else { return true }
+        let data = try perform(["action": "preflight", "stage": OutputStage.preprocessing.rawValue])
+        let check = try JSONDecoder().decode(ResetResult.self, from: data)
+        guard let paths = check.conflicts, let token = check.recovery else { return check.success }
+        guard await Self.approveRecovery(paths, root: root) else { return false }
+        let result = await reset(from: .preprocessing, recovery: token)
+        if !result.success { throw ProjectValidation.Failure(message: result.summary) }
+        return true
+    }
+
+    func reset(from stage: OutputStage? = nil, recovery: String = "") async -> ResetResult {
         guard FileManager.default.fileExists(atPath: root.path) else { return ResetResult(fromStage: stage) }
         do {
-            let data = try perform(["action": "reset", "stage": stage?.rawValue ?? ""])
+            let data = try perform(["action": "reset", "stage": stage?.rawValue ?? "", "recovery": recovery])
             var result = try JSONDecoder().decode(ResetResult.self, from: data)
+            if let paths = result.conflicts, let token = result.recovery, recovery.isEmpty {
+                guard await Self.approveRecovery(paths, root: root) else {
+                    return ResetResult(fromStage: stage, failure: "Reset cancelled.", cancelled: true)
+                }
+                return await reset(from: stage, recovery: token)
+            }
             result.fromStage = stage
             return result
         } catch { return ResetResult(fromStage: stage, failure: error.localizedDescription) }

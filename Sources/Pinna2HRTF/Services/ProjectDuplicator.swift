@@ -22,7 +22,7 @@ enum ProjectDuplicator {
     }
 
     static func duplicate(_ original: ProjectRecord, name: String, parentFolder: String,
-                          projectRoots: [String], resetFrom: Stage? = nil, configData: Data? = nil) throws -> ProjectRecord {
+                          projectRoots: [String], resetFrom: Stage? = nil, configData: Data? = nil) async throws -> ProjectRecord {
         let destination = try destination(name: name, parentFolder: parentFolder)
         let manual = original.settings.manualPPMFitting
         let inputs = [original.leftEar, original.rightEar, original.scanPreparation.scanPath,
@@ -40,9 +40,23 @@ enum ProjectDuplicator {
             command["reset_from"] = resetFrom.rawValue
             command["config"] = try JSONSerialization.jsonObject(with: configData)
         }
-        struct Reply: Decodable { let project: ProjectRecord }
-        let response = try ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", "duplicate"],
+        struct Reply: Decodable { let project: ProjectRecord?; let conflicts: [String]?; let recovery: String? }
+        func copyProject() throws -> Reply {
+            let response = try ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", "duplicate"],
             input: JSONSerialization.data(withJSONObject: command), timeout: 600, operation: "Project duplication")
-        return try JSONDecoder().decode(Reply.self, from: response).project
+            return try JSONDecoder().decode(Reply.self, from: response)
+        }
+        var result = try copyProject()
+        if let paths = result.conflicts, let token = result.recovery {
+            guard await GeneratedOutputManifest.approveRecovery(paths, root: URL(fileURLWithPath: original.saveLocation)) else {
+                throw CancellationError()
+            }
+            command["recovery"] = token
+            result = try copyProject()
+        }
+        guard let project = result.project else {
+            throw ProjectValidation.Failure(message: "Outputs changed. Review the project before duplicating again.")
+        }
+        return project
     }
 }

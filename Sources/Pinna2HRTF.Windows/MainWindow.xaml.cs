@@ -2974,6 +2974,18 @@ public partial class MainWindow : Window
             var createdRoot = folder.GetProperty("created").GetBoolean();
             if (createdRoot) { RecordCreatedFolder(project); Persist(); }
             outputStore = await OutputsForAsync(project);
+            if (stage == Stage.Preprocessing && new[] { "Left", "Right" }.Any(side =>
+                Directory.Exists(Path.Combine(project.SaveLocation, "Projects", side))))
+            {
+                var check = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), preview: true));
+                if (check.Conflicts.Length > 0)
+                {
+                    if (!await ConfirmRecoveryAsync(project, check.Conflicts)) { ClearSequence(); return; }
+                    var reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), check.Recovery));
+                    AppendLog(reset.Summary(OutputStageFor(stage)), project.Id);
+                    if (!reset.Success) { ClearSequence(); return; }
+                }
+            }
             await Task.Run(() => outputStore.Begin(OutputStageFor(stage)));
             if (stage == Stage.Inference)
             {
@@ -3300,6 +3312,36 @@ public partial class MainWindow : Window
         finally { resetPromptsPending.Remove(project.Id); }
     }
 
+    async Task<bool> ConfirmRecoveryAsync(ProjectRecord project, string[] paths, XamlRoot? owner = null)
+    {
+        var count = paths.Length;
+        var details = new TextBox { IsReadOnly = true, AcceptsReturn = true, MaxHeight = 220,
+            Text = string.Join(Environment.NewLine, paths), TextWrapping = TextWrapping.Wrap };
+        ScrollViewer.SetVerticalScrollBarVisibility(details, ScrollBarVisibility.Auto);
+        var panel = new StackPanel { Spacing = 12 };
+        panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
+            Text = $"The simulation project contains {count} {(count == 1 ? "file" : "files")} which would be overridden by Pinna2HRTF." });
+        panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
+            Text = count == 1 ? "This file must be moved before Simulation setup can run again." :
+                "These files must be moved before Simulation setup can run again." });
+        panel.Children.Add(new Expander { Header = "Show affected files…", Content = details });
+        var open = new Button { Content = "Open folder" };
+        open.Click += (_, _) =>
+        {
+            try { Process.Start(new ProcessStartInfo(project.SaveLocation) { UseShellExecute = true }); }
+            catch (Exception error) { AppendLog(error.Message, project.Id); }
+        };
+        var dialog = new ContentDialog { Title = "Some files need your attention", Content = panel,
+            CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = owner ?? Root.XamlRoot };
+        var approved = false;
+        var recover = new Button { Content = "Move to Recovered files and reset", HorizontalAlignment = HorizontalAlignment.Stretch };
+        recover.Click += (_, _) => { approved = true; dialog.Hide(); };
+        panel.Children.Add(open);
+        panel.Children.Add(recover);
+        await ShowDialogAsync(dialog);
+        return approved;
+    }
+
     async Task<bool> ResetProjectOutputsAsync(ProjectRecord project, Stage? fromStage = null, IDisposable? parent = null, XamlRoot? dialogRoot = null)
     {
         if (shutdownCleanupDone || runs.ContainsKey(project.Id) || parent == null && ProjectBusy(project.Id)) return false;
@@ -3315,6 +3357,11 @@ public partial class MainWindow : Window
                 RefreshPipelineStatus();
                 var store = await OutputsForAsync(project);
                 result = await Task.Run(() => store.Reset(boundary));
+                if (result.Conflicts.Length > 0)
+                {
+                    if (!await ConfirmRecoveryAsync(project, result.Conflicts, dialogRoot)) return false;
+                    result = await Task.Run(() => store.Reset(boundary, result.Recovery));
+                }
             }
             catch (Exception error) { result = new GeneratedOutputManifest.ResetResult { Failure = error.Message }; }
             finally { outputOperations.Remove(project.Id); }

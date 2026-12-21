@@ -204,7 +204,7 @@ final class ProjectLibrary: ObservableObject {
         }
         let roots = projects.map(\.saveLocation)
         let duplicate = try await Task.detached(priority: .userInitiated) {
-            try ProjectDuplicator.duplicate(request.project, name: name, parentFolder: parentFolder, projectRoots: roots, resetFrom: resetFrom, configData: configData)
+            try await ProjectDuplicator.duplicate(request.project, name: name, parentFolder: parentFolder, projectRoots: roots, resetFrom: resetFrom, configData: configData)
         }.value
         add(duplicate)
         return duplicate

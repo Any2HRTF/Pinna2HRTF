@@ -15,6 +15,8 @@ internal sealed class GeneratedOutputManifest
         public int Errors { get; set; }
         public string[] Kept { get; set; } = [];
         public string[] Messages { get; set; } = [];
+        public string[] Conflicts { get; set; } = [];
+        public string? Recovery { get; set; }
         public string? Failure { get; set; }
         public bool Success => Errors == 0 && Failure == null;
         public string Summary(OutputStage? stage)
@@ -110,12 +112,16 @@ internal sealed class GeneratedOutputManifest
         lock (gate) { session?.Dispose(); session = null; }
     }
 
-    public ResetResult Reset(OutputStage? stage)
+    public ResetResult Reset(OutputStage? stage, string? recovery = null, bool preview = false)
     {
         if (!Directory.Exists(root)) return new();
         CheckRoot();
-        var result = send(Request("reset", stage)).GetAwaiter().GetResult();
+        var request = (JsonObject)Request(preview ? "preflight" : "reset", stage);
+        request["recovery"] = recovery;
+        var result = send(request).GetAwaiter().GetResult();
         return new ResetResult {
+            Conflicts = result.TryGetProperty("conflicts", out var paths) ? paths.Deserialize<string[]>()! : [],
+            Recovery = result.TryGetProperty("recovery", out var token) ? token.GetString() : null,
             Deleted = result.GetProperty("deleted").GetInt32(), Modified = result.GetProperty("modified").GetInt32(),
             ProtectedInputs = result.GetProperty("protectedInputs").GetInt32(), NonEmpty = result.GetProperty("nonEmpty").GetInt32(),
             Errors = result.GetProperty("errors").GetInt32(),
