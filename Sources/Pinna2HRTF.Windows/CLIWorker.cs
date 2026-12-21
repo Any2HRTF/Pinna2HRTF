@@ -5,7 +5,8 @@ namespace Pinna2HRTF.Windows;
 
 internal sealed class CLIWorker : IDisposable
 {
-    const int DefaultRequestTimeoutSeconds = 600, DiagnosticTailLength = 65536, MaximumResponseLength = 8 * 1024 * 1024;
+    const int DefaultRequestTimeoutSeconds = 600, DiagnosticTailLength = 65536, DefaultResponseLimit = 8 * 1024 * 1024;
+    readonly int responseLimit;
     readonly OwnedProcess owned;
     readonly SemaphoreSlim gate = new(1);
     readonly Task diagnostics;
@@ -16,8 +17,9 @@ internal sealed class CLIWorker : IDisposable
     internal sealed class CommandFailure(string message) : IOException(message);
     public bool IsRunning => !disposed && !owned.Process.HasExited;
     volatile bool disposed;
-    public CLIWorker(ProcessStartInfo info, Guid project, TimeSpan? requestTimeout = null, bool keepAliveOnCommandError = false)
+    public CLIWorker(ProcessStartInfo info, Guid project, TimeSpan? requestTimeout = null, bool keepAliveOnCommandError = false, int responseLimit = DefaultResponseLimit)
     {
+        this.responseLimit = responseLimit;
         this.keepAliveOnCommandError = keepAliveOnCommandError;
         this.requestTimeout = requestTimeout ?? TimeSpan.FromSeconds(DefaultRequestTimeoutSeconds);
         owned = OwnedProcess.Start(info, project);
@@ -39,15 +41,21 @@ internal sealed class CLIWorker : IDisposable
     }
     async Task<string> ReplyAsync(CancellationToken token)
     {
-        var buffer = new char[4096];
+        for (int i = 0; i < pending.Length; i++)
+            if (pending[i] == '\n') { var buffered = pending.ToString(0, i).TrimEnd('\r'); pending.Remove(0, i + 1); return buffered; }
+        var buffer = new char[16384];
         while (true)
         {
-            for (var i = 0; i < pending.Length; i++)
-                if (pending[i] == '\n') { var line = pending.ToString(0, i).TrimEnd('\r'); pending.Remove(0, i + 1); return line; }
             var count = await owned.Output.ReadAsync(buffer.AsMemory(), token).ConfigureAwait(false);
             if (count == 0) throw new IOException("The CLI worker closed its output. " + diagnosticTail);
-            if (pending.Length + count > MaximumResponseLength) throw new IOException("The CLI worker response exceeded its size limit.");
-            pending.Append(buffer, 0, count);
+            if (pending.Length + count > responseLimit) throw new IOException("The CLI worker response exceeded its size limit.");
+            var end = Array.IndexOf(buffer, '\n', 0, count);
+            if (end < 0) { pending.Append(buffer, 0, count); continue; }
+            pending.Append(buffer, 0, end);
+            var line = pending.ToString().TrimEnd('\r');
+            pending.Clear();
+            pending.Append(buffer, end + 1, count - end - 1);
+            return line;
         }
     }
     public async Task<JsonElement> RequestAsync(object request, CancellationToken token)

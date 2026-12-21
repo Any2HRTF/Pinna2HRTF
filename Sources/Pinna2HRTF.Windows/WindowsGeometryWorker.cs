@@ -4,7 +4,7 @@ namespace Pinna2HRTF.Windows;
 
 public partial class MainWindow
 {
-    sealed class GeometryWorkerLane
+    sealed class ViewerWorkerLane
     {
         public readonly SemaphoreSlim Gate = new(1);
         public CLIWorker? Worker;
@@ -18,13 +18,15 @@ public partial class MainWindow
         }
     }
 
-    readonly GeometryWorkerLane geometryValueWorker = new(), geometryPreviewWorker = new();
+    readonly ViewerWorkerLane geometryValueWorker = new(), geometryPreviewWorker = new();
 
-    async Task<JsonElement> RequestGeometryWorkerAsync(string action, object request, CancellationToken token)
+    readonly ViewerWorkerLane hrtfWorker = new();
+
+    async Task<JsonElement> RequestViewerWorkerAsync(ViewerWorkerLane lane, object request, CancellationToken token)
     {
         var tools = EffectiveTools();
         var environmentKey = JsonSerializer.Serialize(tools);
-        var lane = action == "head-preview" ? geometryPreviewWorker : geometryValueWorker;
+        var hrtf = lane == hrtfWorker;
         await lane.Gate.WaitAsync(token);
         try
         {
@@ -35,8 +37,8 @@ public partial class MainWindow
                 {
                     lane.Stop();
                     using var snapshot = CaptureTools(tools);
-                    lane.Worker = new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", "geometry-worker"),
-                        Guid.Empty, TimeSpan.FromSeconds(180), keepAliveOnCommandError: true);
+                    lane.Worker = new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", hrtf ? "hrtf-worker" : "geometry-worker"),
+                        Guid.Empty, TimeSpan.FromSeconds(180), keepAliveOnCommandError: true, responseLimit: (hrtf ? 128 : 8) * 1024 * 1024);
                     lane.EnvironmentKey = environmentKey;
                 }
                 var worker = lane.Worker!;

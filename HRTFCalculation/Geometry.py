@@ -166,28 +166,11 @@ def head_preview(command):
     return result
 
 
-def serve():
-    import os
-    import sys
-    sys.stdout.flush()
-    reply = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
-    os.dup2(2, 1)
-    sys.stdout = sys.stderr
-    with reply:
-        for line in sys.stdin:
-            try:
-                request = json.loads(line)
-                action = request.get("action")
-                if action == "shutdown":
-                    return
-                if action not in ("geometry-state", "head-preview"):
-                    raise ValueError("Unknown geometry operation.")
-                result = {"geometry-state": geometry_state, "head-preview": head_preview}[action](request)
-                response = json.dumps(result, allow_nan=False)
-            except Exception as error:
-                response = json.dumps({"error": str(error) or type(error).__name__, "error_type": type(error).__name__})
-            reply.write(response + "\n")
-            reply.flush()
+def execute_geometry(request):
+    action = request.get("action")
+    if action not in ("geometry-state", "head-preview"):
+        raise ValueError("Unknown geometry operation.")
+    return {"geometry-state": geometry_state, "head-preview": head_preview}[action](request)
 
 
 def needs_distance_warning(distance):

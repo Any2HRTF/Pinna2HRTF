@@ -21,7 +21,9 @@ public partial class MainWindow
         using var command = JsonDocument.Parse(payload);
         var action = command.RootElement.GetProperty("action").GetString();
         if (commandName == "project" && action is "geometry-state" or "head-preview")
-            return await RequestGeometryWorkerAsync(action, request, linked.Token);
+            return await RequestViewerWorkerAsync(action == "head-preview" ? geometryPreviewWorker : geometryValueWorker, request, linked.Token);
+        if (commandName == "hrtf" && action is "inspect" or "plot" or "directions" or "mesh")
+            return await RequestViewerWorkerAsync(hrtfWorker, request, linked.Token);
         var arguments = new List<string> { "-B", "-m", "HRTFCalculation", commandName };
         if (commandName == "project") arguments.Add(action!);
         var info = CliProcess(arguments.ToArray());

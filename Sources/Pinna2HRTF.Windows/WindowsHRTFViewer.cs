@@ -1,3 +1,10 @@
+using HelixToolkit;
+using HelixToolkit.Maths;
+using HelixToolkit.SharpDX;
+using HelixToolkit.WinUI.SharpDX;
+using Vector3 = System.Numerics.Vector3;
+using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -176,8 +183,11 @@ public partial class MainWindow
         layout.Children.Add(canvas);
         var sphereCanvas = new Canvas { Background = new SolidColorBrush(Colors.Transparent), Visibility = Visibility.Collapsed, Margin = new Thickness(12, 0, 0, 0) };
         ToolTipService.SetToolTip(sphereCanvas, "Drag to rotate. Click a direction to compare its spectrum.");
-        Grid.SetColumn(sphereCanvas, 1);
-        layout.Children.Add(sphereCanvas);
+        var sphereHost = new Grid { Margin = sphereCanvas.Margin, Visibility = Visibility.Collapsed };
+        sphereCanvas.Margin = new Thickness(0);
+        sphereHost.Children.Add(sphereCanvas);
+        Grid.SetColumn(sphereHost, 1);
+        layout.Children.Add(sphereHost);
         var readout = new TextBlock { FontSize = 12, Foreground = primaryTextBrush };
         var readoutHost = new Border { Background = surfaceBrush, BorderBrush = borderBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6),
             Padding = new Thickness(8, 4, 8, 4), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, 90, 0),
@@ -198,17 +208,16 @@ public partial class MainWindow
         HRTFPlot? plot = null; SolidColorBrush[] palette = []; (double Low, double High) scale = (-50, 0);
         int? selectedRow = null; var revision = 0;
         HRTFDirections? directions = null; var pinned = new List<int>(); int? hoveredColumn = null; var directionsRevision = 0;
-        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; string? meshEar = null; string? meshLoading = null; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
+        double cameraAzimuth = 35, cameraElevation = 20, zoom = 1; HRTFMesh? mesh = null; string? meshEar = null; Point? dragOrigin = null; (double Azimuth, double Elevation) dragStart = default; var dragged = false;
         Rect area = default; double[] columns = [], rows = [];
 
         bool Logarithmic() => logarithmic.IsOn && plot is { Frequency: true } current && current.X[0] > 0;
         double PX(double value) => area.X + (value - columns[0]) / (columns[^1] - columns[0]) * area.Width;
         double PY(double value) => area.Bottom - (value - rows[0]) / (rows[^1] - rows[0]) * area.Height;
-        SolidColorBrush CellBrush(double value)
+        int PaletteIndex(double value)
         {
-            if (palette.Length == 0) return mutedTextBrush;
             var fraction = (value - scale.Low) / Math.Max(scale.High - scale.Low, 1e-9);
-            return palette[Math.Clamp((int)Math.Round(fraction * (palette.Length - 1)), 0, palette.Length - 1)];
+            return Math.Clamp((int)Math.Round(fraction * (palette.Length - 1)), 0, palette.Length - 1);
         }
         string FrequencyText(double hz) => hz >= 1000 ? $"{hz / 1000:0.#}k" : $"{hz:0}";
         void Label(Canvas target, string text, double left, double top, double width, TextAlignment alignment, double angle = 0, bool muted = true)
@@ -223,6 +232,19 @@ public partial class MainWindow
             ? Enumerable.Range((int)Math.Floor(low), (int)Math.Ceiling(high) - (int)Math.Floor(low) + 1).SelectMany(decade => new[] { 1.0, 2, 5 }.Select(m => Math.Log10(m) + decade)).Where(t => t >= low && t <= high)
             : AxisTicks(low, high, Math.Max((int)(width / 90), 2));
 
+        WriteableBitmap? heatmap = null;
+        HRTFPlot? rendered = null;
+        var selection = new Rectangle { Stroke = new SolidColorBrush(Colors.White), StrokeThickness = 1.5 };
+        void Highlight()
+        {
+            selection.Visibility = Visibility.Collapsed;
+            if (selectedRow is not int row || row + 1 >= rows.Length) return;
+            selection.Width = area.Width;
+            selection.Height = Math.Max(0, PY(rows[row]) - PY(rows[row + 1]));
+            Canvas.SetLeft(selection, area.X);
+            Canvas.SetTop(selection, PY(rows[row + 1]));
+            selection.Visibility = Visibility.Visible;
+        }
         void Draw()
         {
             canvas.Children.Clear();
@@ -230,21 +252,35 @@ public partial class MainWindow
             area = new Rect(62, 4, Math.Max(canvas.ActualWidth - 62 - 84, 10), Math.Max(canvas.ActualHeight - 4 - 46, 10));
             columns = CellEdges(Logarithmic() ? plot.X.Select(Math.Log10).ToArray() : plot.X);
             rows = CellEdges(plot.Y);
-            for (var row = 0; row < plot.Y.Length; row++)
+            if (rendered != plot || heatmap == null)
             {
-                double top = PY(rows[row + 1]), bottom = PY(rows[row]);
-                for (var column = 0; column < plot.X.Length; column++)
+                var width = Math.Clamp(Math.Max(plot.X.Length, 1024), 1, 4096);
+                var height = Math.Clamp(Math.Max(plot.Y.Length, 512), 1, 2048);
+                var pixels = new uint[width * height];
+                var colors = palette.Select(b => 0xff000000u | ((uint)b.Color.R << 16) | ((uint)b.Color.G << 8) | b.Color.B).ToArray();
+                int Edge(double[] edges, int index, int size) =>
+                    (int)Math.Round(size * (edges[index] - edges[0]) / (edges[^1] - edges[0]));
+                var xs = Enumerable.Range(0, columns.Length).Select(i => Edge(columns, i, width)).ToArray();
+                for (int r = 0; r < plot.Y.Length; r++)
                 {
-                    double left = PX(columns[column]), right = PX(columns[column + 1]);
-                    var cell = new Rectangle { Width = Math.Max(right - left + 0.5, 0), Height = Math.Max(bottom - top + 0.5, 0), Fill = CellBrush(plot.Values[row][column]) };
-                    Canvas.SetLeft(cell, left); Canvas.SetTop(cell, top); canvas.Children.Add(cell);
+                    int start = height - Edge(rows, r + 1, height), end = height - Edge(rows, r, height);
+                    if (end <= start) continue;
+                    for (int c = 0; c < plot.X.Length; c++)
+                    {
+                        var color = colors[PaletteIndex(plot.Values[r][c])];
+                        Array.Fill(pixels, color, start * width + xs[c], xs[c + 1] - xs[c]);
+                    }
+                    for (int y = start + 1; y < end; y++) Array.Copy(pixels, start * width, pixels, y * width, width);
                 }
+                heatmap = new WriteableBitmap(width, height);
+                using (var stream = heatmap.PixelBuffer.AsStream()) stream.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(pixels.AsSpan()));
+                rendered = plot;
             }
-            if (selectedRow is int selected && selected < plot.Y.Length)
-            {
-                var outline = new Rectangle { Width = area.Width, Height = PY(rows[selected]) - PY(rows[selected + 1]), Stroke = new SolidColorBrush(Colors.White), StrokeThickness = 1.5 };
-                Canvas.SetLeft(outline, area.X); Canvas.SetTop(outline, PY(rows[selected + 1])); canvas.Children.Add(outline);
-            }
+            var image = new Image { Source = heatmap, Width = area.Width, Height = area.Height, Stretch = Stretch.Fill };
+            Canvas.SetLeft(image, area.Left); Canvas.SetTop(image, area.Top);
+            canvas.Children.Add(image);
+            canvas.Children.Add(selection);
+            Highlight();
             Stroke(canvas, area.Left, area.Top, area.Left, area.Bottom);
             Stroke(canvas, area.Left, area.Bottom, area.Right, area.Bottom);
             foreach (var tick in XTicks(columns[0], columns[^1], area.Width))
@@ -330,33 +366,129 @@ public partial class MainWindow
             return (Math.Cos(elevation) * Math.Cos(azimuth), Math.Cos(elevation) * Math.Sin(azimuth), Math.Sin(elevation));
         }
 
+        (double X, double Y, double Depth)[] projected = [];
         int? NearestDirection(Point location)
         {
-            if (directions == null) return null;
-            var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
-            var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10) * zoom;
-            return Enumerable.Range(0, directions.Azimuth.Length)
-                .Select(i => { var d = Direction(i); var p = Project(d.X, d.Y, d.Z, center, radius); return (Index: i, p.X, p.Y, p.Depth); })
-                .Where(p => p.Depth > -0.15 && Math.Abs(p.X - location.X) < 10 && Math.Abs(p.Y - location.Y) < 10)
-                .OrderByDescending(p => p.Depth).Select(p => (int?)p.Index).FirstOrDefault();
+            if (directions == null || projected.Length != directions.Azimuth.Length) return null;
+            int? best = null;
+            double distance = 100;
+            for (int i = 0; i < projected.Length; i++)
+            {
+                var p = projected[i];
+                if (p.Depth < 0) continue;
+                var dx = p.X - location.X; var dy = p.Y - location.Y;
+                var squared = dx * dx + dy * dy;
+                if (squared < distance) { best = i; distance = squared; }
+            }
+            return best;
         }
 
+        Viewport3DX? viewport = null;
+        sphereHost.Unloaded += (_, _) =>
+        {
+            if (lifetime.IsCancellationRequested) viewport?.Dispose();
+        };
+        var camera = new OrthographicCamera { NearPlaneDistance = 0.1, FarPlaneDistance = 10 };
+        var cloud = new PointGeometryModel3D { Color = Colors.White, Figure = PointFigure.Ellipse };
+        var points = new PointGeometry3D();
+        HRTFDirections? grid = null;
+        HRTFMesh? shownMesh = null;
+        MeshGeometryModel3D? head = null;
+        double[] broadband = [];
+        Vector3[] vectors = [];
+        double bandLow = 0, bandHigh = 1;
+        var planeLines = new LineGeometryModel3D { Color = accent.Color, Thickness = 2 };
         void DrawSphere()
         {
+            if (lifetime.IsCancellationRequested) return;
+            var visible = showsDirections.IsChecked == true;
+            sphereHost.Visibility = sphereCanvas.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+            sphereColumn.Width = visible ? new GridLength(0.65, GridUnitType.Star) : new GridLength(0);
+            if (!visible || directions == null || sphereCanvas.ActualHeight < 50 || sphereCanvas.ActualWidth < 10) return;
+            if (viewport == null)
+            {
+                viewport = new Viewport3DX { EffectsManager = meshViewport.EffectsManager, Camera = camera,
+                    ShowCoordinateSystem = false, ShowViewCube = false, IsHitTestVisible = false, UseDefaultGestures = false };
+                EvenMeshLighting.Install(viewport);
+                viewport.Items.Add(cloud);
+                viewport.Items.Add(planeLines);
+                sphereHost.Children.Insert(0, viewport);
+            }
             sphereCanvas.Children.Clear();
-            sphereCanvas.Visibility = showsDirections.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-            sphereColumn.Width = showsDirections.IsChecked == true ? new GridLength(0.65, GridUnitType.Star) : new GridLength(0);
-            if (directions == null || sphereCanvas.Visibility != Visibility.Visible || sphereCanvas.ActualHeight < 50) return;
             var center = new Point(sphereCanvas.ActualWidth / 2, sphereCanvas.ActualHeight / 2);
             var radius = Math.Max(Math.Min(sphereCanvas.ActualWidth, sphereCanvas.ActualHeight) / 2 - 16, 10) * zoom;
             var count = directions.Azimuth.Length;
             var dot = Math.Clamp(42 / Math.Sqrt(count), 1.3, 5.5);
-            var broadband = directions.Values.Select(levels => 10 * Math.Log10(Math.Max(levels.Average(v => Math.Pow(10, v / 10)), 1e-30))).ToArray();
-            double bandLow = broadband.Min(), bandHigh = Math.Max(broadband.Max(), bandLow + 1e-9);
+            if (grid != directions)
+            {
+                grid = directions;
+                vectors = Enumerable.Range(0, count).Select(i => { var d = Direction(i); return new Vector3((float)d.X,(float)d.Y,(float)d.Z); }).ToArray();
+                projected = new (double,double,double)[count];
+                points = new PointGeometry3D { Positions = new Vector3Collection(vectors), Colors = new Color4Collection() };
+                cloud.Size = new global::Windows.Foundation.Size(2 * dot, 2 * dot);
+                broadband = directions.Values.Select(levels => 10 * Math.Log10(Math.Max(levels.Average(v => Math.Pow(10, v / 10)), 1e-30))).ToArray();
+                bandLow = broadband.Min();
+                bandHigh = Math.Max(broadband.Max(), bandLow + 1e-9);
+                var lines = new LineBuilder();
+                for (int i = 1; i < directions.Plane.Length; i++)
+                {
+                    var a = vectors[directions.Plane[i - 1]]; var b = vectors[directions.Plane[i]];
+                    if (Vector3.Dot(a,b) > Math.Cos(Math.PI / 4)) lines.AddLine(a,b);
+                }
+                planeLines.Geometry = lines.ToLineGeometry3D();
+            }
+            if (shownMesh != mesh)
+            {
+                if (head != null) viewport.Items.Remove(head);
+                head = null;
+                shownMesh = mesh;
+                if (mesh is { Extent: > 0 } model)
+                {
+                    var geometry = new MeshGeometry3D { Positions = new Vector3Collection(), Indices = new IntCollection(), Colors = new Color4Collection() };
+                    var sign = (model.Side ?? ear) == "right" ? -1 : 1;
+                    var threshold = model.Vertices.Max(v => -v[1] * sign);
+                    foreach (var face in model.Faces)
+                    {
+                        var tint = face.Average(i => model.Vertices[i][1]) * sign > threshold;
+                        foreach (var i in face)
+                        {
+                            var v = model.Vertices[i];
+                            geometry.Positions.Add(new Vector3((float)v[0],(float)v[1],(float)v[2]) * (float)(0.4/model.Extent));
+                            geometry.Indices.Add(geometry.Indices.Count);
+                            geometry.Colors.Add(tint ? new Color4(.35f,.7f,1,1) : new Color4(.8f,.8f,.8f,1));
+                        }
+                    }
+                    MeshLoader.CalculateNormals(geometry);
+                    head = NativeEditor.Model(geometry, colors:true);
+                    if (head.Material is DiffuseMaterial material) material.EnableUnLit = false;
+
+                    viewport.Items.Add(head);
+                }
+            }
+            var bg = viewerBackgroundBrush.Color;
+            viewport.BackgroundColor = bg;
+            float az = (float)(cameraAzimuth * Math.PI / 180), el = (float)(cameraElevation * Math.PI / 180);
+            var toward = new Vector3(MathF.Cos(el)*MathF.Cos(az),MathF.Cos(el)*MathF.Sin(az),MathF.Sin(el));
+            var right = new Vector3(-MathF.Sin(az),MathF.Cos(az),0);
+            var up = Vector3.Cross(toward,right);
+            camera.Position = toward * 4;
+            camera.LookDirection = -camera.Position;
+            camera.UpDirection = up;
+            camera.Width = sphereCanvas.ActualWidth / radius;
             int? column = hoveredColumn is int hovered && plot != null && hovered < plot.X.Length ? directions.Nearest(plot.X[hovered]) : null;
-            Brush PointBrush(int index) => column is int c
-                ? CellBrush(directions.Values[index][c])
-                : CellBrush(scale.Low + (broadband[index] - bandLow) / (bandHigh - bandLow) * (scale.High - scale.Low));
+            var colors = new Color4Collection(count);
+            for (int i = 0; i < count; i++)
+            {
+                var v = vectors[i];
+                var depth = Vector3.Dot(v,toward);
+                projected[i] = (center.X + radius * Vector3.Dot(v,right), center.Y - radius * Vector3.Dot(v,up), depth);
+                var value = column is int c ? directions.Values[i][c] : scale.Low + (broadband[i]-bandLow)/(bandHigh-bandLow)*(scale.High-scale.Low);
+                var color = palette[PaletteIndex(value)].Color;
+                var opacity = depth < 0 ? .25f : count > 500 ? .65f : 1f;
+                colors.Add(new Color4((bg.R+(color.R-bg.R)*opacity)/255f,(bg.G+(color.G-bg.G)*opacity)/255f,(bg.B+(color.B-bg.B)*opacity)/255f,1));
+            }
+            points.Colors = colors;
+            cloud.Geometry = points;
             var outline = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * radius, Height = 2 * radius, Stroke = mutedTextBrush, StrokeThickness = 1, Opacity = 0.4 };
             Canvas.SetLeft(outline, center.X - radius); Canvas.SetTop(outline, center.Y - radius); sphereCanvas.Children.Add(outline);
             foreach (var latitude in new[] { -60.0, -30, 0, 30, 60 })
@@ -370,78 +502,27 @@ public partial class MainWindow
                 }
                 sphereCanvas.Children.Add(ring);
             }
-            var projected = Enumerable.Range(0, count).Select(i => { var d = Direction(i); return Project(d.X, d.Y, d.Z, center, radius); }).ToArray();
-            void DrawPoint(int index, double opacity)
+            if (mesh == null)
             {
-                var ellipse = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * dot, Height = 2 * dot, Fill = PointBrush(index), Opacity = opacity };
-                Canvas.SetLeft(ellipse, projected[index].X - dot); Canvas.SetTop(ellipse, projected[index].Y - dot); sphereCanvas.Children.Add(ellipse);
-            }
-            void DrawPlane(bool front)
-            {
-                for (var i = 1; i < directions.Plane.Length; i++)
-                {
-                    int first = directions.Plane[i - 1], second = directions.Plane[i];
-                    if ((projected[first].Depth + projected[second].Depth >= 0) != front) continue;
-                    var a = Direction(first); var b = Direction(second);
-                    if (Math.Acos(Math.Clamp(a.X * b.X + a.Y * b.Y + a.Z * b.Z, -1, 1)) * 180 / Math.PI >= 45) continue;
-                    sphereCanvas.Children.Add(new Line { X1 = projected[first].X, Y1 = projected[first].Y, X2 = projected[second].X, Y2 = projected[second].Y,
-                        Stroke = accent, StrokeThickness = front ? 2.5 : 1.5, Opacity = front ? 1 : 0.35 });
-                }
-            }
-            var order = Enumerable.Range(0, count).OrderBy(i => projected[i].Depth).ToArray();
-            foreach (var index in order.Where(i => projected[i].Depth < 0)) DrawPoint(index, 0.25);
-            DrawPlane(false);
-            if (mesh is { Extent: > 0 } model)
-            {
-                double azimuthRadians = cameraAzimuth * Math.PI / 180, elevationRadians = cameraElevation * Math.PI / 180;
-                double[] toward = [Math.Cos(elevationRadians) * Math.Cos(azimuthRadians), Math.Cos(elevationRadians) * Math.Sin(azimuthRadians), Math.Sin(elevationRadians)];
-                double[] up = [-Math.Sin(elevationRadians) * Math.Cos(azimuthRadians), -Math.Sin(elevationRadians) * Math.Sin(azimuthRadians), Math.Cos(elevationRadians)];
-                double[] right = [-Math.Sin(azimuthRadians), Math.Cos(azimuthRadians), 0];
-                double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-                var light = Enumerable.Range(0, 3).Select(k => toward[k] * 0.8 + up[k] * 0.45 - right[k] * 0.35).ToArray();
-                var lightLength = Math.Sqrt(Dot(light, light));
-                var meshScale = radius * 0.4 / model.Extent;
-                var earSign = (model.Side ?? ear) == "right" ? -1.0 : 1.0;
-                var pinna = model.Vertices.Max(v => -v[1] * earSign);
-                var screen = model.Vertices.Select(v => new Point(center.X + Dot(v, right) * meshScale, center.Y - Dot(v, up) * meshScale)).ToArray();
-                var accentColor = accent.Color;
-                foreach (var face in Enumerable.Range(0, model.Faces.Length).Where(i => Dot(model.Normals[i], toward) > 0)
-                             .OrderBy(i => model.Faces[i].Sum(v => Dot(model.Vertices[v], toward))))
-                {
-                    var corners = model.Faces[face];
-                    var shade = 0.32 + 0.6 * Math.Max(Dot(model.Normals[face], light) / lightLength, 0);
-                    var gray = (byte)Math.Round(255 * shade);
-                    var color = ColorHelper.FromArgb(255, gray, gray, gray);
-                    if (corners.Average(v => model.Vertices[v][1]) * earSign > pinna)
-                        color = ColorHelper.FromArgb(255, (byte)((gray + accentColor.R) / 2), (byte)((gray + accentColor.G) / 2), (byte)((gray + accentColor.B) / 2));
-                    var brush = new SolidColorBrush(color);
-                    sphereCanvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon { Fill = brush, Stroke = brush, StrokeThickness = 0.5,
-                        Points = { screen[corners[0]], screen[corners[1]], screen[corners[2]] } });
-                }
-            }
-            else if (meshEar != null)
-            {
-                var head = radius * 0.34;
-                var headShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * head, Height = 2 * head, Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 170, 170, 170)) };
-                Canvas.SetLeft(headShape, center.X - head); Canvas.SetTop(headShape, center.Y - head); sphereCanvas.Children.Add(headShape);
+                var fallbackRadius = radius * 0.34;
+                var headShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * fallbackRadius, Height = 2 * fallbackRadius, Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 170, 170, 170)) };
+                Canvas.SetLeft(headShape, center.X - fallbackRadius); Canvas.SetTop(headShape, center.Y - fallbackRadius); sphereCanvas.Children.Add(headShape);
                 var nose = Project(0.4, 0, 0, center, radius);
                 if (nose.Depth > -0.2)
                 {
                     var angle = Math.Atan2(nose.Y - center.Y, nose.X - center.X);
-                    Point NosePoint(double distance, double side) => new(center.X + Math.Cos(angle) * head * distance - Math.Sin(angle) * head * side, center.Y + Math.Sin(angle) * head * distance + Math.Cos(angle) * head * side);
+                    Point NosePoint(double distance, double side) => new(center.X + Math.Cos(angle) * fallbackRadius * distance - Math.Sin(angle) * fallbackRadius * side, center.Y + Math.Sin(angle) * fallbackRadius * distance + Math.Cos(angle) * fallbackRadius * side);
                     sphereCanvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Polygon { Fill = new SolidColorBrush(ColorHelper.FromArgb(255, 150, 150, 150)),
                         Points = { NosePoint(0.82, 0.16), NosePoint(1.18, 0), NosePoint(0.82, -0.16) } });
                 }
                 foreach (var side in new[] { 1.0, -1.0 })
                 {
                     var earPoint = Project(0, side * 0.34, 0, center, radius);
-                    var earShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = head * 0.22, Height = head * 0.44, Opacity = earPoint.Depth < -0.05 ? 0.35 : 0.9,
+                    var earShape = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = fallbackRadius * 0.22, Height = fallbackRadius * 0.44, Opacity = earPoint.Depth < -0.05 ? 0.35 : 0.9,
                         Fill = (side > 0) == (ear == "left") ? accent : new SolidColorBrush(ColorHelper.FromArgb(255, 115, 115, 115)) };
-                    Canvas.SetLeft(earShape, earPoint.X - head * 0.11); Canvas.SetTop(earShape, earPoint.Y - head * 0.22); sphereCanvas.Children.Add(earShape);
+                    Canvas.SetLeft(earShape, earPoint.X - fallbackRadius * 0.11); Canvas.SetTop(earShape, earPoint.Y - fallbackRadius * 0.22); sphereCanvas.Children.Add(earShape);
                 }
             }
-            foreach (var index in order.Where(i => projected[i].Depth >= 0)) DrawPoint(index, count > 500 ? 0.55 : 1);
-            DrawPlane(true);
             void Ring(int index, Brush brush, double gap, double thickness)
             {
                 var ring = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 2 * (dot + gap), Height = 2 * (dot + gap), Stroke = brush, StrokeThickness = thickness };
@@ -480,22 +561,12 @@ public partial class MainWindow
             return request;
         }
 
+        var meshCache = new Dictionary<string, HRTFMesh>();
         async Task LoadDirections()
         {
+            var requested = ++directionsRevision;
             if (showsDirections.IsChecked != true && pinned.Count == 0) { directions = null; DrawSphere(); return; }
             using var snapshot = CaptureTools(tools);
-            if (meshEar != ear && meshLoading != ear)
-            {
-                var wanted = ear;
-                meshLoading = wanted;
-                HRTFMesh? loaded;
-                try { loaded = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear = wanted }, lifetime)); }
-                catch (OperationCanceledException) { return; }
-                catch (Exception) { loaded = null; }
-                if (meshLoading == wanted) meshLoading = null;
-                if (wanted == ear) { mesh = loaded; meshEar = wanted; DrawSphere(); }
-            }
-            var requested = ++directionsRevision;
             try
             {
                 var result = HRTFDirections.Read(await RequestPythonAsync("hrtf", Request("directions"), lifetime));
@@ -503,6 +574,19 @@ public partial class MainWindow
                 if (directions == null || !directions.Azimuth.SequenceEqual(result.Azimuth) || !directions.Elevation.SequenceEqual(result.Elevation)) pinned.Clear();
                 directions = result;
                 DrawSphere(); DrawSpectrum();
+                if (meshEar == ear) return;
+                var wanted = ear;
+                if (!meshCache.TryGetValue(wanted, out var loaded))
+                {
+                    try { loaded = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear = wanted }, lifetime)); }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception) { loaded = null; }
+                    if (loaded != null) meshCache[wanted] = loaded;
+                }
+                if (lifetime.IsCancellationRequested || requested != directionsRevision || wanted != ear) return;
+                mesh = loaded;
+                meshEar = wanted;
+                DrawSphere();
             }
             catch (OperationCanceledException) { }
             catch (Exception error) { if (!lifetime.IsCancellationRequested && requested == directionsRevision) hrtfStatus.Text = error.Message; }
@@ -512,6 +596,7 @@ public partial class MainWindow
         {
             using var snapshot = CaptureTools(tools);
             var requested = ++revision;
+            directionsRevision++;
             hrtfStatus.Text = "Loading HRTF…";
             try
             {
@@ -590,16 +675,29 @@ public partial class MainWindow
         canvas.SizeChanged += (_, _) => Draw();
         spectrumCanvas.SizeChanged += (_, _) => DrawSpectrum();
         sphereCanvas.SizeChanged += (_, _) => DrawSphere();
+        bool redrawPending = false;
+        void QueueSphere()
+        {
+            if (redrawPending) return;
+            redrawPending = true;
+            CompositionTarget.Rendering += Render;
+            void Render(object? sender, object args)
+            {
+                CompositionTarget.Rendering -= Render;
+                redrawPending = false;
+                DrawSphere();
+            }
+        }
         canvas.PointerMoved += (_, e) =>
         {
             if (plot == null || CellAt(e.GetCurrentPoint(canvas).Position) is not { } cell) { readoutHost.Visibility = Visibility.Collapsed; return; }
             var x = plot.X[cell.Column];
             readout.Text = $"{(plot.Frequency ? (x >= 1000 ? $"{x / 1000:0.##} kHz" : $"{x:0} Hz") : $"{x:0.##} ms")} · {plot.Y[cell.Row]:0}° · {plot.Values[cell.Row][cell.Column]:0.0} dB";
             readoutHost.Visibility = Visibility.Visible;
-            if (hoveredColumn != cell.Column) { hoveredColumn = cell.Column; DrawSphere(); }
+            if (hoveredColumn != cell.Column) { hoveredColumn = cell.Column; QueueSphere(); }
         };
-        canvas.PointerExited += (_, _) => { readoutHost.Visibility = Visibility.Collapsed; if (hoveredColumn != null) { hoveredColumn = null; DrawSphere(); } };
-        canvas.PointerPressed += (_, e) => { if (plot == null) return; selectedRow = CellAt(e.GetCurrentPoint(canvas).Position)?.Row; Draw(); DrawSpectrum(); DrawSphere(); };
+        canvas.PointerExited += (_, _) => { readoutHost.Visibility = Visibility.Collapsed; if (hoveredColumn != null) { hoveredColumn = null; QueueSphere(); } };
+        canvas.PointerPressed += (_, e) => { if (plot == null) return; selectedRow = CellAt(e.GetCurrentPoint(canvas).Position)?.Row; Highlight(); DrawSpectrum(); QueueSphere(); };
         sphereCanvas.ManipulationMode = Microsoft.UI.Xaml.Input.ManipulationModes.TranslateX | Microsoft.UI.Xaml.Input.ManipulationModes.TranslateY | Microsoft.UI.Xaml.Input.ManipulationModes.Scale | Microsoft.UI.Xaml.Input.ManipulationModes.Rotate;
         sphereCanvas.ManipulationDelta += (_, e) =>
         {
@@ -608,7 +706,7 @@ public partial class MainWindow
             cameraElevation = Math.Clamp(cameraElevation + e.Delta.Translation.Y * 0.5, -89, 89);
             zoom = Math.Clamp(zoom * e.Delta.Scale, 0.6, 3);
             dragged = true;
-            DrawSphere();
+            QueueSphere();
         };
         sphereCanvas.PointerWheelChanged += (_, e) =>
         {
@@ -618,7 +716,7 @@ public partial class MainWindow
             else if (point.Properties.IsHorizontalMouseWheel) cameraAzimuth -= delta * 0.25;
             else cameraElevation = Math.Clamp(cameraElevation - delta * 0.25, -89, 89);
             e.Handled = true;
-            DrawSphere();
+            QueueSphere();
         };
         sphereCanvas.PointerPressed += (_, e) =>
         {
@@ -636,7 +734,7 @@ public partial class MainWindow
                 dragged = true;
                 cameraAzimuth = dragStart.Azimuth - dx * 0.5;
                 cameraElevation = Math.Clamp(dragStart.Elevation + dy * 0.5, -89, 89);
-                DrawSphere();
+                QueueSphere();
                 return;
             }
             if (directions != null && NearestDirection(position) is int index)
@@ -654,7 +752,7 @@ public partial class MainWindow
             if (pinned.Remove(index) == false) { pinned.Add(index); if (pinned.Count > 6) pinned.RemoveAt(0); }
             DrawSphere(); DrawSpectrum();
         };
-        closeSpectrum.Click += (_, _) => { selectedRow = null; pinned.Clear(); Draw(); DrawSpectrum(); DrawSphere(); };
+        closeSpectrum.Click += (_, _) => { selectedRow = null; pinned.Clear(); Highlight(); DrawSpectrum(); DrawSphere(); };
         export.Click += async (_, _) =>
         {
             try

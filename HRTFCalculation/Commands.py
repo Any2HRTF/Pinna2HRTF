@@ -24,11 +24,35 @@ def project():
     return execute(dict(request, action=action))
 
 
+def serve_requests(module, function):
+    import os
+    sys.stdout.flush()
+    reply = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    with reply:
+        execute = getattr(importlib.import_module("." + module, __package__), function)
+        for line in sys.stdin:
+            try:
+                request = json.loads(line)
+                action = request.get("action")
+                if action == "shutdown":
+                    return
+                result = execute(request)
+                response = json.dumps(result, allow_nan=False)
+            except Exception as error:
+                response = json.dumps({"error": str(error) or type(error).__name__, "error_type": type(error).__name__})
+            reply.write(response + "\n")
+            reply.flush()
+
+
 def run_command(command):
-    if command == "geometry-worker":
-        argparse.ArgumentParser(prog="Pinna2HRTF geometry-worker").parse_args()
-        from .Geometry import serve
-        serve()
+    if command in ("geometry-worker", "hrtf-worker"):
+        argparse.ArgumentParser(prog=f"Pinna2HRTF {command}").parse_args()
+        if command == "geometry-worker":
+            serve_requests("Geometry", "execute_geometry")
+        else:
+            serve_requests("HRTFViewer", "execute")
         return
     if command == "output-worker":
         argparse.ArgumentParser(prog="Pinna2HRTF output-worker").parse_args()

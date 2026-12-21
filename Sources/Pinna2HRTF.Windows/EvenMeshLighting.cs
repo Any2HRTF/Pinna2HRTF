@@ -16,7 +16,7 @@ internal static class EvenMeshLighting
         var key = new DirectionalLight3D { Color = global::Windows.UI.Color.FromArgb(255, 155, 155, 155) }; Add(key);
         void FollowCamera()
         {
-            if (view.Camera is not PerspectiveCamera camera) return;
+            if (view.Camera is not ProjectionCamera camera) return;
             var forward = Vector3.Normalize(camera.LookDirection); var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.UnitZ));
             if (!float.IsFinite(right.X)) right = Vector3.UnitX;
             var up = Vector3.Normalize(Vector3.Cross(right, forward));

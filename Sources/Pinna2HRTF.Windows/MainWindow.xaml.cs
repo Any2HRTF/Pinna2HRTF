@@ -3686,6 +3686,7 @@ public partial class MainWindow : Window
         editorLifetime.Cancel();
         geometryValueWorker.Stop();
         geometryPreviewWorker.Stop();
+        hrtfWorker.Stop();
         OwnedProcess.StopAll();
         foreach (var editor in editorWindows.ToArray()) { try { editor.Close(); } catch { } }
         if (shutdownCleanupDone) return;
