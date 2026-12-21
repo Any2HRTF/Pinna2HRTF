@@ -97,29 +97,36 @@ final class GeneratedOutputManifest {
 
     @MainActor static func approveRecovery(_ paths: [String], root: URL) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Some files need your attention"
-        let plural = paths.count != 1
-        alert.informativeText = "The simulation project contains \(paths.count) \(plural ? "files" : "file") which would be overridden by Pinna2HRTF.\n\n\(plural ? "These files" : "This file") must be moved before Simulation setup can run again."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Open folder")
-        alert.addButton(withTitle: "Move to Recovered files and reset")
-        alert.addButton(withTitle: "Show affected files…")
+        alert.messageText = "Move files before resetting?"
+        alert.informativeText = paths.count == 1
+            ? "Pinna2HRTF didn’t create this file. It moves to Recovered files."
+            : "Pinna2HRTF didn’t create these \(paths.count) files. They move to Recovered files."
+        alert.alertStyle = .warning
+        let list = NSTextView.scrollableTextView()
+        list.frame = NSRect(x: 0, y: 0, width: 360, height: min(160, CGFloat(paths.count) * 15 + 6))
+        list.drawsBackground = false
+        list.hasHorizontalScroller = true
+        list.autohidesScrollers = true
+        if let text = list.documentView as? NSTextView {
+            text.string = paths.joined(separator: "\n")
+            text.isEditable = false
+            text.drawsBackground = false
+            text.textContainerInset = .zero
+            text.font = .monospacedSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+            text.textColor = .secondaryLabelColor
+            text.isHorizontallyResizable = true
+            text.textContainer?.widthTracksTextView = false
+            text.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        }
+        alert.accessoryView = list
+        alert.addButton(withTitle: "Move and Reset")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        alert.addButton(withTitle: "Show in Finder")
         while true {
             switch alert.runModal() {
-            case .alertFirstButtonReturn: return false
-            case .alertSecondButtonReturn: NSWorkspace.shared.open(root)
-            case .alertThirdButtonReturn: return true
-            default:
-                let details = NSAlert()
-                details.messageText = "Affected files"
-                let scroll = NSTextView.scrollableTextView()
-                scroll.frame = NSRect(x: 0, y: 0, width: 420, height: 220)
-                if let text = scroll.documentView as? NSTextView {
-                    text.string = paths.joined(separator: "\n")
-                    text.isEditable = false
-                }
-                details.accessoryView = scroll
-                details.runModal()
+            case .alertFirstButtonReturn: return true
+            case .alertSecondButtonReturn: return false
+            default: NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Projects")])
             }
         }
     }
