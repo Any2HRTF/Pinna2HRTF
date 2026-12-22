@@ -3,103 +3,72 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Align an edited head scan, extract pinnae, and review ear meshes in Pinna2HRTF.">
-  <title>Preparing ears from a head scan — Pinna2HRTF docs</title>
-  <link rel="icon" href="../favicon-macos.png?v=glass-ear2" type="image/png" sizes="512x512">
-  <link rel="shortcut icon" href="../favicon-macos.png?v=glass-ear2" type="image/png">
-  <link rel="apple-touch-icon" href="../favicon-macos.png?v=glass-ear2">
-  <link rel="stylesheet" href="../styles.css?v=7">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>Ears from a head scan · Pinna2HRTF docs</title>
+  <meta name="description" content="Align a head scan, cut out the ears and clean them up.">
+  <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="../favicon-macos.png">
+  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="../" aria-label="Pinna2HRTF home"><img src="../assets/app-icon.webp?v=glass-ear2" alt="" width="32" height="32" decoding="async">Pinna2HRTF</a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="../#downloads">Download</a>
-      <a href="index.html" aria-current="page">Docs</a>
-      <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
-    </nav>
+  <header class="site-header">
+    <a class="brand" href="../index.html"><img src="../assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="index.html" aria-current="true">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="../index.html#downloads">Download</a>
   </header>
+  <div class="strip" style="background-position-y: 28.6%"></div>
+  <nav class="pages" aria-label="Documentation">
+    <a href="index.html">Start</a>
+    <a href="desktop-app.html">App</a>
+    <a href="scan-preparation.html" aria-current=page>Head scans</a>
+    <a href="manual-fitting.html">Manual fitting</a>
+    <a href="results.html">Simulation and results</a>
+    <a href="cli.html">CLI</a>
+    <a href="cli-json.html">JSON commands</a>
+    <a href="building.html">Building</a>
+  </nav>
+  <main id="main">
+    <div class="intro"><h1>Ears from a head scan</h1><p>You need a scan in millimetres that shows both ears and has already been cleaned up in a scan editor.</p></div>
+<section id="1-align-the-scan">
+<div class="text"><h2>Align it</h2>
+<p>Choose <b>Align Head Scan…</b> and click five points in this order:</p>
+<ol>
+<li>the lowest point of the bone under the left eye</li><li>the same under the right eye</li><li>the left ear-canal entrance</li><li>the right ear-canal entrance</li><li>the tip of the nose</li>
+</ol>
+<p>Check the preview, click a landmark picture if you need to redo a point, then save. The app writes an aligned copy and leaves your scan alone.</p>
+<p>Skip this if the scan is already aligned.</p>
+<details><summary>How the frame is defined</summary>
+<p>The first four points give the Frankfurt plane. Y runs from the right to the left ear canal. X points from the middle of the ear canals to the middle of the eye points, without its Y part. Z points up.</p>
+<p>The origin is on the line through the ear canals, level with the nose tip from left to right. Uneven ears therefore keep their different distances. The nose tip has to be in front of the ear canals and between them.</p>
+<p><code>MeshEdits/AlignedScan.json</code> records the method as <code>frankfurt_nose</code>. Older four-point alignments (<code>frankfurt_plane</code>) still work.</p></details></div>
+<div class="side"><figure><a href="../assets/screenshots/scan-alignment.png" data-light-href="../assets/screenshots/scan-alignment.png" data-dark-href="../assets/screenshots/scan-alignment-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/scan-alignment-dark.png"><img src="../assets/screenshots/scan-alignment.png" alt="The alignment window with landmarks on a head scan" width="2360" height="1624" loading="lazy"></picture></a></figure><figure><a href="../assets/screenshots/alignment-preview.png" data-light-href="../assets/screenshots/alignment-preview.png" data-dark-href="../assets/screenshots/alignment-preview-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/alignment-preview-dark.png"><img src="../assets/screenshots/alignment-preview.png" alt="Aligned scan with its reference plane" width="2360" height="1624" loading="lazy"></picture></a><figcaption>The preview after the fifth point.</figcaption></figure></div></section>
 
-  <div class="docs-layout wrap">
-    <aside class="docs-sidebar">
-      <nav aria-label="Documentation pages">
-        <a href="index.html">Getting started</a>
-        <a href="desktop-app.html">Desktop app</a>
-        <a href="scan-preparation.html" aria-current="page">Head scans &amp; ear editing</a>
-        <a href="manual-fitting.html">Manual PPM fitting</a>
-        <a href="results.html">Simulation &amp; results</a>
-        <a href="cli.html">Python CLI</a>
-        <a href="building.html">Build from source</a>
-      </nav>
-    </aside>
+<section id="2-prepare-and-inspect-the-ears">
+<div class="text"><h2>Cut out the ears</h2>
+<p>Tick the ears you want and choose <b>Run Preparation</b>. Then look at each one in the preview. The app doesn’t search for the ear, so the crop can miss it.</p>
+<p>If you aligned the scan elsewhere, you may have to set the crop rotation to 90° or 270°.</p>
+<details><summary>What preparation does to the mesh</summary>
+<p>It crops the ear region, remeshes it to 0.75 mm edges (six iterations, at most 150,000 faces), rebuilds the surface with Screened Poisson at depth 7, restores the open edge and closes other holes. The result has to be one connected surface with one open edge.</p>
+<p>Crop limits are measured from the nose-tip plane. Scans aligned any other way are first centred on their width. <code>Prepared/mesh_preparation.json</code> records which one was used.</p></details></div>
+<div class="side"><figure><a href="../assets/screenshots/prepared-ear.png" data-light-href="../assets/screenshots/prepared-ear.png" data-dark-href="../assets/screenshots/prepared-ear-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/prepared-ear-dark.png"><img src="../assets/screenshots/prepared-ear.png" alt="A prepared left ear in the viewer" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-    <main class="docs-content" id="main">
-      <h1>Preparing ears from a head scan</h1>
-      <p class="lede">If you have a full-head scan instead of separate ear meshes, the app can align it, cut out the ears, and let you clean them up before simulation.</p>
-      <p class="version-note">Written for version 2.0. The current download is v1.1.0, so a few things may look different in your copy.</p>
+<section id="3-review-and-edit">
+<div class="text"><h2>Tidy them up</h2>
+<p>Choose <b>Edit…</b> next to an ear.</p>
+<p><b>Select Faces</b> deletes what you select. Draw a lasso (<a href="desktop-app.html#ear-editor-gestures">⌥ drag or Alt-drag</a>), check it from another side, then choose <b>Delete Selected Faces</b>. Only visible faces are selected unless you turn on <b>Select through mesh</b>.</p>
+<p><b>Cutting Plane</b> removes everything on the red side. Pick an axis or type a normal, move the plane, then choose <b>Apply Open Cut</b>.</p>
+<p><b>Keep Largest Component</b> removes loose bits.</p>
+<p><b>Save Ear</b> is unavailable while faces are selected or the plane is active. The ear must be one connected surface with one open edge and at most one canal opening. Leave the cut open, the app closes the canal later.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/ear-face-selection.png" data-light-href="../assets/screenshots/ear-face-selection.png" data-dark-href="../assets/screenshots/ear-face-selection-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-face-selection-dark.png"><img src="../assets/screenshots/ear-face-selection.png" alt="Ear editor with faces selected in red" width="2360" height="1624" loading="lazy"></picture></a></figure><figure><a href="../assets/screenshots/ear-cutting-plane.png" data-light-href="../assets/screenshots/ear-cutting-plane.png" data-dark-href="../assets/screenshots/ear-cutting-plane-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-cutting-plane-dark.png"><img src="../assets/screenshots/ear-cutting-plane.png" alt="Ear editor with a cutting plane and the part to remove in red" width="2360" height="1624" loading="lazy"></picture></a></figure></div></section>
 
-      <aside class="note">
-      <p><strong>What you need.</strong> A full-head scan in millimeters that includes both ear surfaces and has already been cleaned up in a scan-editing tool. The app does not detect landmarks or scan orientation, and it does not replace a scan editor.</p></aside>
-      <figure>
-        <a href="../assets/screenshots/scan-preparation-input.png" data-light-href="../assets/screenshots/scan-preparation-input.png" data-dark-href="../assets/screenshots/scan-preparation-input-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/scan-preparation-input-dark.png"><img src="../assets/screenshots/scan-preparation-input.png" alt="Scan project showing the full-head scan and the ears selected for preparation." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Full Scan: inspect the input and choose which ears to prepare.</figcaption>
-      </figure>
-
-      <h2 id="1-align-the-scan">1. Align the scan</h2>
-      <p>Before preparing ears, use <strong>Align head scan…</strong>. On each side, pick the lowest point on the lower orbital rim (the bone just below the eye), left then right. Then pick the left and right ear-canal entrances, and finally the nose tip, its most forward point. “Left” and “right” refer to the person in the scan. Use the landmark pictures as a guide.</p>
-      <p>After the fifth pick, the app previews the aligned scan with the five landmarks and a faint reference plane. Select a landmark picture to adjust just that pick. Save to create a separate aligned copy.</p>
-      <p>The orbital and ear-canal landmarks define the Frankfurt horizontal plane, which passes through both ear-canal entrances and the midpoint of the two points below the eyes. The aligned frame uses X forward toward the eyes, Y toward the person’s left, and Z upward. Y runs from the right to the left ear-canal entrance; X is the direction from the ear-canal midpoint to the orbital midpoint with its Y component removed; Z completes the right-handed frame. The origin lies on the line through both ear-canal entrances, at the nose tip’s left–right position: starting from the ear-canal midpoint <var>m</var>, it moves only along Y by the nose tip’s Y offset, <var>o</var> = <var>m</var> + ((<var>n</var> − <var>m</var>) · Ŷ) Ŷ for nose tip <var>n</var>. X and Z of the origin stay at the ear-canal midpoint. The nose tip therefore sets the head’s midsagittal plane, and ears that sit asymmetrically on the head keep different distances from it. The nose tip must lie in front of the ear canals and, from left to right, between them; otherwise the alignment is refused. The reply and the saved <code>MeshEdits/AlignedScan.json</code> record the method <code>frankfurt_nose</code>. Alignments saved by earlier versions used four landmarks and the ear-canal midpoint as origin (<code>frankfurt_plane</code>); they remain valid. If your scan is already aligned outside the app, you can skip this step.</p>
-      <figure>
-        <a href="../assets/screenshots/scan-alignment.png" data-light-href="../assets/screenshots/scan-alignment.png" data-dark-href="../assets/screenshots/scan-alignment-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/scan-alignment-dark.png"><img src="../assets/screenshots/scan-alignment.png" alt="Place the points below both eyes, both ear-canal entrances and the nose tip in the alignment editor. Rotate the scan to reach each side." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Place the points below both eyes, both ear-canal entrances and the nose tip in the alignment editor. Rotate the scan to reach each side.</figcaption>
-      </figure>
-      <figure>
-        <a href="../assets/screenshots/alignment-preview.png" data-light-href="../assets/screenshots/alignment-preview.png" data-dark-href="../assets/screenshots/alignment-preview-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/alignment-preview-dark.png"><img src="../assets/screenshots/alignment-preview.png" alt="Preview the aligned coordinate frame before saving a separate aligned scan." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Preview the aligned coordinate frame before saving a separate aligned scan.</figcaption>
-      </figure>
-
-      <h2 id="2-prepare-and-inspect-the-ears">2. Prepare and inspect the ears</h2>
-      <ol>
-        <li>Choose the scan and set its crop rotation. Frankfurt-plane alignment in the app sets this to zero. For scans aligned elsewhere, verify orientation; a Z rotation of 90 or 270 degrees may be needed.</li>
-        <li>Select left, right, or both ears with the checkboxes beside <strong>Align head scan</strong>, then run <strong>Scan Preparation</strong>. Changing the selection does not require a new alignment.</li>
-        <li>Inspect each prepared mesh in Preview. The default crop polygon and margins are calibrated for edited, aligned scans; they do not automatically locate the ear. Check the crop placement for every scan.</li>
-      </ol>
-      <details><summary>How preparation processes and validates the mesh</summary>
-      <p>Preparation crops the pinna region, cleans the mesh, performs 0.75 mm isotropic remeshing (six iterations, capped at 150,000 faces), reconstructs it with Screened Poisson (depth 7, one worker), restores the attachment boundary, and closes residual holes. A prepared ear is validated for one connected surface, consistent winding, finite coordinates, positive volume, and exactly one simple open attachment boundary.</p>
-      <p>The prepared ears are exported in the crop frame: left toward +Y and right toward −Y. For a scan aligned with the nose tip (<code>frankfurt_nose</code>), the crop frame keeps the aligned origin, so the lateral crop limits are measured from the nose tip’s midsagittal plane. Any other scan, including one aligned with four landmarks or outside the app, is first centred on the midpoint of its Y extent. Preparation finds the alignment method in <code>MeshEdits/AlignedScan.json</code> when that file’s output checksum matches the scan, and records the centring as <code>lateral_centring</code> (<code>aligned_origin</code> or <code>bounding_box</code>) in <code>Prepared/mesh_preparation.json</code>. Reports without this field were centred on the Y extent and stay current while that remains the case. Original scans are preserved. The project retains the validated ear STL files and a provenance report in <code>Prepared/</code>; intermediate geometry is temporary.</p>
-      </details>
-      <figure>
-        <a href="../assets/screenshots/prepared-ear.png" data-light-href="../assets/screenshots/prepared-ear.png" data-dark-href="../assets/screenshots/prepared-ear-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/prepared-ear-dark.png"><img src="../assets/screenshots/prepared-ear.png" alt="Inspect the left ear and its attachment region before opening the ear editor." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Inspect the left ear and its attachment region before opening the ear editor.</figcaption>
-      </figure>
-
-      <h2 id="3-review-and-edit">3. Review and edit</h2>
-      <p>Open <strong>Edit Left Ear…</strong> or <strong>Edit Right Ear…</strong> from the prepared mesh preview. The editor offers two tools:</p>
-
-      <h3>Select faces</h3>
-      <p>Drag to rotate the ear. Option-drag (Alt-drag on Windows) draws a lasso, Shift-Option-drag adds to the selection, Command-Option-drag (Ctrl-Alt-drag) removes from it, and Option-click toggles a single face. The selection turns red; inspect it from another angle before choosing <strong>Delete Selected Faces</strong>. By default only visible surfaces are selected. Enable <strong>Select through mesh</strong> to include hidden faces. Use Invert Selection or Clear Selection to revise it. See <a href="desktop-app.html#ear-editor-gestures">Ear editor</a> for the full gesture list.</p>
-      <figure>
-        <a href="../assets/screenshots/ear-face-selection.png" data-light-href="../assets/screenshots/ear-face-selection.png" data-dark-href="../assets/screenshots/ear-face-selection-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-face-selection-dark.png"><img src="../assets/screenshots/ear-face-selection.png" alt="Select Faces: draw around faces or click them to select a region for deletion." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Select Faces: draw around faces or click them to select a region for deletion.</figcaption>
-      </figure>
-
-      <h3>Preview a cutting plane</h3>
-      <p>Choose <strong>Cutting Plane</strong>, then an X, Y, or Z preset, or enter an arbitrary normal. Adjust the offset and kept side. The cyan rectangle shows the plane; red marks the part to remove. The preview automatically fits the cross-section. You can also set the width and height of the preview rectangle.</p>
-      <p>Position the plane to preserve the pinna and the intended attachment boundary. Choose <strong>Apply open cut</strong> to inspect the result; use Undo if it removes anatomy you need.</p>
-      <figure>
-        <a href="../assets/screenshots/ear-cutting-plane.png" data-light-href="../assets/screenshots/ear-cutting-plane.png" data-dark-href="../assets/screenshots/ear-cutting-plane-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-cutting-plane-dark.png"><img src="../assets/screenshots/ear-cutting-plane.png" alt="Cutting Plane: inspect the red removal region and adjust the plane before applying a cut." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Cutting Plane: inspect the red removal region and adjust the plane before applying a cut.</figcaption>
-      </figure>
-      <p>Use <strong>Mesh Cleanup → Keep Largest Component</strong> to remove disconnected fragments from the working copy. <strong>Save Ear</strong> validates and saves the result. The editor requires a connected, manifold surface with consistent winding, one simple attachment boundary, and at most one canal opening. Cuts stay open; preprocessing later closes the canal and estimates the source landmark.</p>
-      <p>Saved edits and their provenance are stored in <code>MeshEdits/</code>; the original scan and automatically prepared meshes remain unchanged. <a href="desktop-app.html#reset-outputs">Reset Outputs</a> keeps saved edits, alignments, and PPM fits.</p>
-
-      <h2 id="automate-scan-preparation">Automate scan preparation</h2>
-      <p>For command-line runs, set the scan path, rotation, and prepared sides in the YAML file. Use <code>null</code> for an unused <code>paths.left_ear</code> or <code>paths.right_ear</code>; the prepared ears are used as inputs automatically.</p>
-      <pre><code>scan_preparation:
+<section id="automate-scan-preparation">
+<div class="text"><h2>From the command line</h2>
+<p>Set unused ears to <code>null</code> under <code>paths</code>. The prepared ears are used as inputs automatically, and prepared again only if the scan or its settings change.</p></div>
+<div class="side"><pre><code>scan_preparation:
   enabled: true
   scan_path: /path/to/edited-head.stl
   rotation_degrees: 0
@@ -107,34 +76,13 @@
   prepare_right: true
   target_edge_mm: 0.75
   reviewed_left: null
-  reviewed_right: null</code></pre>
-
-      <pre><code>uv run Pinna2HRTF preparation --config pinna2hrtf.yaml
-uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre>
-      <p>The app and CLI reuse a valid preparation when its source and settings are unchanged. Changed scans or preparation settings require a new preparation. Saved ear edits are tied to the prepared mesh, so changing an edit invalidates later inference and simulation results. See the <a href="cli.html">CLI guide</a> for installation and the full pipeline configuration.</p>
-
-      <nav class="pager" aria-label="More documentation"><a class="prev" href="desktop-app.html"><small>Previous</small>Desktop app</a><a class="next" href="manual-fitting.html"><small>Next</small>Manual PPM fitting</a></nav>
-    </main>
-
-    <aside class="docs-toc">
-      <nav aria-label="On this page">
-        <p>On this page</p>
-        <a href="#1-align-the-scan">1. Align the scan</a>
-        <a href="#2-prepare-and-inspect-the-ears">2. Prepare and inspect the ears</a>
-        <a href="#3-review-and-edit">3. Review and edit</a>
-        <a href="#automate-scan-preparation">Automate scan preparation</a>
-      </nav>
-    </aside>
-  </div>
-
+  reviewed_right: null</code></pre><pre><code>uv run Pinna2HRTF preparation --config pinna2hrtf.yaml</code></pre></div></section>
+  </main>
   <footer class="site-footer">
-    <div class="footer-row wrap">
-      <p>Open source under the EUPL 1.2.</p>
-      <nav aria-label="Footer"><a href="../">Home</a><a href="../#downloads">Download</a><a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a></nav>
-    </div>
-    <span class="wordmark" aria-hidden="true">Pinna2HRTF</span>
+    <p>Written for version 2.0. The current download is 1.1.0, so some things may differ.</p>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">Report a problem</a>
   </footer>
-  <script src="screenshot-theme.js" defer></script>
-  <script src="copy.js" defer></script>
+  <script src="copy.js"></script>
+  <script src="screenshot-theme.js"></script>
 </body>
 </html>

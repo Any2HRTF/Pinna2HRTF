@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>JSON commands · Pinna2HRTF docs</title>
+  <meta name="description" content="JSON request and response reference for tools that build on the Pinna2HRTF CLI.">
+  <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="../favicon-macos.png">
+  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=10">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="../index.html"><img src="../assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="index.html" aria-current="true">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="../index.html#downloads">Download</a>
+  </header>
+  <div class="strip" style="background-position-y: 85.7%"></div>
+  <nav class="pages" aria-label="Documentation">
+    <a href="index.html">Start</a>
+    <a href="desktop-app.html">App</a>
+    <a href="scan-preparation.html">Head scans</a>
+    <a href="manual-fitting.html">Manual fitting</a>
+    <a href="results.html">Simulation and results</a>
+    <a href="cli.html">CLI</a>
+    <a href="cli-json.html" aria-current=page>JSON commands</a>
+    <a href="building.html">Building</a>
+  </nav>
+  <main id="main">
+    <div class="intro"><h1>JSON commands</h1><p>The Mac and Windows apps talk to the CLI through these commands. You only need them to build your own tool on top. Send JSON on stdin and read JSON from stdout. Diagnostics go to stderr, and a failure exits with a nonzero status.</p></div>
+<section id="project-settings" class="wide">
+<div class="text"><h2>Project settings</h2>
+<p>Call them as <code>Pinna2HRTF project &lt;command&gt;</code>.</p><div class="table"><table><thead><tr><th>Command</th><th>Request</th><th>Reply</th></tr></thead><tbody><tr><td><code>new-defaults</code></td><td><code>parent</code>, <code>index</code>, <code>defaults</code> (<code>minimum_frequency</code>, <code>maximum_frequency</code>, <code>frequency_steps</code>, <code>max_instances</code>, <code>max_cpu_load</code>, optional <code>evaluation_grid</code>)</td><td>A free <code>save_location</code>, the full <code>config</code>, and checked <code>preprocessing</code> and <code>numcalc</code> values. Creates no folder.</td></tr><tr><td><code>defaults</code></td><td></td><td><code>config</code> with the default of every editable setting</td></tr><tr><td><code>save-defaults</code></td><td><code>path</code>, <code>defaults</code> (the five numbers above, <code>project_directory</code>, <code>input_handling</code> as <code>copy</code> or <code>reference</code>, <code>evaluation_grid</code>, <code>workflow</code>)</td><td>Writes a <code>Pinna2HRTF.ProjectDefaults</code> file, version 2</td></tr><tr><td><code>read-defaults</code></td><td><code>path</code></td><td><code>defaults</code></td></tr><tr><td><code>load</code></td><td><code>path</code>, <code>folder</code>, optional <code>as_saved</code></td><td><code>config</code>, <code>warnings</code>, <code>revision</code>. Paths under the saved output folder move to <code>folder</code>, and outdated microphone positions are dropped. <code>as_saved: true</code> returns only the keys in the file.</td></tr><tr><td><code>save</code></td><td><code>config</code>, optional <code>stage</code> to check first</td><td>Keeps an existing <code>project.created_with_version</code></td></tr><tr><td><code>rules</code></td><td></td><td><code>fields</code> (<code>id</code>, <code>config</code>, <code>kind</code>, limits, <code>when</code>, <code>message</code>, <code>stages</code>), <code>relations</code> between fields (<code>greater</code>, <code>at_least</code>, <code>any</code>), <code>parse_messages</code></td></tr><tr><td><code>check</code></td><td><code>config</code> or <code>form_values</code>, optional <code>stage</code></td><td><code>issues</code> with <code>id</code> and <code>message</code>. With <code>form_values</code>, also a message per field in <code>fields</code>.</td></tr><tr><td><code>models</code></td><td><code>models</code>: list of <code>model_config_file</code>, <code>model_checkpoint</code></td><td>The list, with missing files replaced by the bundled model of the same name. On macOS that is the Core ML export if there is one.</td></tr><tr><td><code>validate-grid</code></td><td><code>path</code></td><td>The folder, if it has <code>Nodes.txt</code> and <code>Elements.txt</code></td></tr></tbody></table></div></div>
+</section>
+
+<section id="project-status">
+<div class="text"><h2>Project status</h2>
+<p><code>project status</code> returns everything the app’s step list shows. It never changes files.</p>
+<p>In the request, <code>stage_outcomes</code> holds the last outcome per step; <code>failed</code> and <code>stopped</code> block later ones. <code>other_projects</code> lets it find overlapping folders. Set <code>include_solver_results</code> to <code>false</code> for a quick pass, which returns no <code>summary</code>.</p>
+<p>In the reply, a step’s <code>state</code> is <code>ready</code>, <code>done</code>, <code>failed</code>, <code>stopped</code> or <code>skipped</code>. <code>source_ear</code> is the ear after scan preparation and edits, <code>preprocessing_mesh</code> the one after the parametric model. An artifact’s <code>kind</code> is <code>mesh</code>, <code>pressure</code>, <code>hrtf</code>, <code>image</code>, <code>file</code> or <code>head-model</code>. The head model has no path.</p>
+<p><code>project verify-outputs</code> takes the same request with a <code>stage</code>, checks that the step left complete files, and returns <code>valid</code> and <code>message</code>.</p></div>
+<div class="side"><pre><code>{
+  "config": { ... },
+  "stage_outcomes": {"preprocessing": "failed"},
+  "microphone_meshes": {"left": {"path": "/…/Left.stl", "identity": "…"}},
+  "form_values": {"mesh2hrtf.min_frequency": "0", …},
+  "other_projects": [{"name": "Other", "save_location": "/…/Other"}],
+  "include_solver_results": true
+}</code></pre><pre><code>{
+  "summary": "HRTFs ready",
+  "stages": {"preprocessing": {"state": "done", "complete": true,
+    "outdated": false, "blocked_reason": null}, …},
+  "sides": {"left": {"included": true,
+    "source_ear": "/…/Left.stl", "preprocessing_mesh": "/…/Left.stl",
+    "ear_edit_current": false, "fittable": true, "fit_current": false,
+    "microphone_position_current": false,
+    "numcalc": {"done": 128, "total": 128}}, …},
+  "issues": [{"id": "mesh2hrtf.min_frequency", "message": "…",
+    "stages": ["preprocessing"]}],
+  "numcalc_status": "NumCalc: Left 128/128 · Right 128/128",
+  "artifacts": [{"id": "simulation-left", "group": "simulation",
+    "side": "left", "title": "Left simulation mesh",
+    "path": "/…/graded_head.ply", "kind": "mesh", "exists": true}],
+  "output_folder": "/…/HRTF",
+  "output_location_conflict": null,
+  "scan_preparation_current": false,
+  "preprocessing_needs_rerun": false,
+  "checking_solver_results": false
+}</code></pre></div></section>
+
+<section id="hrtf-plots">
+<div class="text"><h2>HRTF plots</h2>
+<p><code>Pinna2HRTF hrtf</code> reads an HRTF file. The energy–time curve needs the HRIR file next to it, and <code>upsampled</code> needs the <code>Upsampled/</code> folder.</p>
+<p><code>plot</code>, <code>directions</code> and <code>export</code> also take <code>ear</code>, <code>plane</code> (<code>median</code>, <code>horizontal</code>), <code>display</code> (<code>magnitude</code>, <code>etc</code>), <code>min_frequency</code>, <code>max_frequency</code>, <code>log_frequency</code>, <code>smoothing</code> (0, 12, 6 or 3 for the octave fraction), <code>range</code> in dB (50), <code>normalize</code> (true) and <code>upsampled</code> (false).</p><div class="table"><table><thead><tr><th><code>action</code></th><th>Reply</th></tr></thead><tbody><tr><td><code>inspect</code></td><td><code>frequency_range</code>, <code>directions</code>, <code>ears</code>, <code>upsampled</code> (<code>path</code> and <code>directions</code>, or null), <code>colormap</code></td></tr><tr><td><code>plot</code></td><td><code>x</code>, <code>y</code>, <code>values</code> in dB with one row per direction, <code>x_label</code>, <code>y_label</code>, <code>unit</code>, <code>minimum</code>, <code>maximum</code></td></tr><tr><td><code>directions</code></td><td><code>azimuth</code>, <code>elevation</code>, <code>x</code>, <code>x_label</code>, <code>values</code>, <code>plane</code> (indices in plot order), <code>unit</code>, <code>minimum</code>, <code>maximum</code></td></tr><tr><td><code>mesh</code></td><td>The simulated head at up to 4000 triangles: <code>path</code>, <code>vertices</code> in metres, <code>faces</code></td></tr><tr><td><code>export</code></td><td>Writes the plot to <code>output</code> as a PNG</td></tr></tbody></table></div></div>
+<div class="side"><pre><code>{"action": "plot", "source": "/…/HRTF_ARI_Grid_merged.sofa",
+ "ear": "right", "plane": "median"}</code></pre></div></section>
+
+<section id="pressure">
+<div class="text"><h2>Pressure</h2>
+<p><code>Pinna2HRTF pressure</code> reads one NumCalc source.</p>
+<p><code>inspect</code> returns the finished <code>steps</code> (<code>id</code>, <code>frequency</code>, <code>surfaces</code>) and the matching <code>NC.inp</code> of each ear in <code>ears</code>. <code>frame</code> returns <code>vertices</code>, <code>triangles</code>, <code>association</code> (<code>cell</code> or <code>point</code>), <code>real</code> and <code>imaginary</code>. The surface is <code>Boundary</code> or <code>Evaluation Grid</code>.</p></div>
+<div class="side"><pre><code>{"action": "frame",
+ "source": "/…/Projects/Left/NumCalc/source_1/NC.inp",
+ "step": 1, "surface": "Boundary"}</code></pre></div></section>
+
+<section id="geometry">
+<div class="text"><h2>Head geometry and preview</h2>
+<p><code>geometry --state-json</code> and <code>project geometry-state</code> return distances, offset, head and neck size, <code>measurement</code>, <code>shape_key</code>, <code>ear_keys</code> and <code>preview_key</code>. Send <code>measurement</code> back next time to skip measuring unchanged ears.</p>
+<p><code>project head-preview</code> also takes a <code>folder</code> and writes the preview meshes there. Pass the earlier keys as <code>previous</code> and it only writes what changed. A key without a path means keep your copy. A missing key means remove it. <code>expected_preview_key</code> rejects a preview whose inputs have changed.</p></div>
+<div class="side"><pre><code>{"left": "/…/Left.stl", "right": "/…/Right.stl",
+ "preprocessing": { ... }, "measurement": null}</code></pre></div></section>
+
+<section id="align">
+<div class="text"><h2>Scan alignment</h2>
+<p><code>Pinna2HRTF mesh</code> with <code>action: "align"</code> takes the five points in scan coordinates, in the <a href="scan-preparation.html#1-align-the-scan">order the app uses</a>. Leave out <code>frame</code> if you can show the output mesh yourself.</p>
+<p>It returns <code>transform</code>, <code>alignment_method</code>, <code>landmark_labels</code> and <code>aligned_points</code>. For a PLY you also get <code>alignment_preview</code>. Pass that to a <code>save</code> request, with the source path and its SHA-256, to keep the previewed mesh.</p></div>
+<div class="side"><pre><code>{"action": "align", "source": "/…/scan.stl",
+ "output": "/…/aligned.ply", "frame": "/…/frame",
+ "points": [[x, y, z], …]}</code></pre></div></section>
+
+<section id="torso-actions">
+<div class="text"><h2>Acoustic torso</h2>
+<p><code>Pinna2HRTF torso</code> runs parts of the <a href="cli.html#acoustic-torso">acoustic torso</a> on their own. <code>settings</code> has the same keys as <code>acoustic_torso</code>. Input for <code>apply</code> must have no torso yet, which the command can’t check for other people’s files.</p>
+<p><code>extend-grid</code> never replaces a folder. <code>apply</code> and <code>trim</code> write <code>_acTorso.sofa</code> and <code>_original.sofa</code> and only replace them with <code>overwrite: true</code>.</p>
+<p><code>project acoustic-torso-status</code> takes a <code>config</code> and returns <code>enabled</code>, <code>prepared</code>, <code>message</code> and the number of requested, helper and simulated directions.</p></div>
+<div class="side"><pre><code>{"action": "extend-grid", "source_grid": "/…/grid",
+ "output_grid": "/…/augmented", "settings": {"max_angular_gap_deg": 12}}
+{"action": "prepare-grid", "config": "/…/project.yaml"}
+{"action": "apply", "path": "/…/input.sofa",
+ "augmented_grid": "/…/augmented", "settings": {"gain": 0.33}}
+{"action": "trim", "path": "/…/input_acTorso.sofa",
+ "augmented_grid": "/…/augmented"}</code></pre></div></section>
+
+<section id="outputs">
+<div class="text"><h2>Resetting and publishing files</h2>
+<p>Before you reset Simulation setup, send <code>Pinna2HRTF outputs</code> a <code>preflight</code> and show any <code>conflicts</code> to the user. If they agree, repeat it with <code>action: "reset"</code> and the returned <code>recovery</code> token. Conflicting files move to <code>Recovered files</code>. Check <code>errors</code> afterwards. If the conflicts change, ask again.</p>
+<p><code>outputs</code> and <code>output-worker</code> also take <code>config</code>, <code>resetting</code> and <code>other_projects</code>, and then refuse to touch any project’s inputs. An export folder inside the project can’t be one of the project’s own folders, or contain an input.</p>
+<p><code>project recycle-plan</code> takes <code>path</code>, <code>protected</code>, <code>owned</code>, <code>other_projects</code> and an optional <code>settings_revision</code>. It refuses system folders and anything another project needs. Send the returned <code>identity</code> to <code>project recycle</code> to move the folder to the Trash.</p>
+<p><code>project publish-editor</code> installs edited meshes and fits from <code>files</code> (<code>source</code>, <code>destination</code>) and restores the old ones if anything fails. <code>expected</code> maps inputs to their SHA-256, and <code>timestamps</code> sets modification times in .NET ticks.</p></div>
+<div class="side"><pre><code>{"action": "preflight", "root": "/…/project",
+ "stage": "Preprocessing"}</code></pre></div></section>
+
+<section id="workers">
+<div class="text"><h2>Staying open</h2>
+<p><code>hrtf-worker</code> takes the same requests as <code>hrtf</code>, one JSON object per line. <code>geometry-worker</code> does the same for <code>geometry-state</code> and <code>head-preview</code>, named in <code>action</code>. This saves starting Python each time.</p>
+<p>You get one line back per request. A bad request returns <code>error</code> and <code>error_type</code> and the worker carries on. Close stdin or send a shutdown to stop it.</p></div>
+<div class="side"><pre><code>{"action": "shutdown"}</code></pre></div></section>
+
+<section id="records">
+<div class="text"><h2>Records in the project folder</h2>
+<p>Pinna2HRTF uses these files to tell whether a result is still current. Don’t edit them.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th>File</th><th>Records</th></tr></thead><tbody><tr><td><code>.pinna2hrtf-inference-receipt.json</code></td><td>Ear mesh, model and settings of each prediction</td></tr><tr><td><code>.pinna2hrtf-preprocessing-inputs-v1.json</code></td><td>Inputs and generated files of each simulation project</td></tr><tr><td><code>.pinna2hrtf/microphone-placements.json</code></td><td>The mesh each microphone was placed on</td></tr><tr><td><code>.pinna2hrtf/slurm-jobs.json</code></td><td>Submitted Slurm jobs</td></tr><tr><td><code>Intermediates/AcousticTorsoGrids/</code></td><td>Extended grids, one folder per combination of settings</td></tr></tbody></table></div></div></section>
+  </main>
+  <footer class="site-footer">
+    <p>Written for version 2.0. The current download is 1.1.0, so some things may differ.</p>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">Report a problem</a>
+  </footer>
+  <script src="copy.js"></script>
+  <script src="screenshot-theme.js"></script>
+</body>
+</html>

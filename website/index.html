@@ -3,151 +3,109 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Calculate individualized HRTFs and HRIRs from one or two pinna meshes with the Pinna2HRTF desktop app or Python CLI.">
-  <meta property="og:title" content="Pinna2HRTF — Individualized HRTFs from pinna meshes">
-  <meta property="og:description" content="A desktop app and Python CLI for calculating individualized HRTFs and HRIRs from pinna meshes.">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>Pinna2HRTF: HRTFs from ear scans</title>
+  <meta name="description" content="Free desktop app and Python CLI that calculates individual HRTFs and HRIRs from scans of the ears and saves them as SOFA files.">
+  <meta property="og:title" content="Pinna2HRTF: HRTFs from ear scans">
+  <meta property="og:description" content="Free desktop app and Python CLI that calculates individual HRTFs from scans of the ears.">
   <meta property="og:type" content="website">
-  <title>Pinna2HRTF — Individualized HRTFs from pinna meshes</title>
-  <link rel="icon" href="favicon-macos.png?v=glass-ear2" type="image/png" sizes="512x512">
-  <link rel="shortcut icon" href="favicon-macos.png?v=glass-ear2" type="image/png">
-  <link rel="apple-touch-icon" href="favicon-macos.png?v=glass-ear2">
-  <link rel="stylesheet" href="styles.css?v=9">
-  <link rel="stylesheet" href="home.css?v=9">
+  <link rel="icon" href="favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="favicon-macos.png">
+  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="home.css?v=10">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="#top" aria-label="Pinna2HRTF home"><img src="assets/app-icon.webp?v=glass-ear2" alt="" width="32" height="32" decoding="async">Pinna2HRTF</a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a class="nav-extra" href="#workflow">How it works</a>
-      <a href="#downloads">Download</a>
-      <a class="nav-extra" href="#cli">CLI</a>
-      <a href="docs/">Docs</a>
-      <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
-    </nav>
+  <header class="site-header">
+    <a class="brand" href="index.html"><img src="assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="docs/index.html">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="#downloads">Download</a>
   </header>
 
   <main id="main">
-    <section class="hero content-section wrap" id="top">
+    <section class="hero">
+      <div class="pitch">
+        <h1>Pinna2HRTF works out what your ears do to sound.</h1>
+        <div>
+          <p>Give it a scan of your ears. It simulates sound arriving from every direction and saves the result as a SOFA file for spatial audio.</p>
+          <a class="get" href="#downloads">Download</a><span>macOS and Windows, free</span>
+        </div>
+      </div>
+      <div class="plot" id="plot" role="img" aria-label="Heat map of a simulated HRTF: level by frequency and elevation for one right ear in the median plane">
+        <span style="bottom:13.27%">Front</span><span style="bottom:50.00%">Above</span><span style="bottom:86.73%">Behind</span>
+        <div class="slice" id="slice" style="top:86.7%"></div>
+      </div>
+      <div class="hz" aria-hidden="true"><span style="left:20.44%">5 kHz</span><span style="left:41.28%">10</span><span style="left:62.11%">15</span><span style="left:82.94%">20</span></div>
+      <svg class="curve" id="curve" viewBox="0 0 128 50" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+      <div class="listen">
+        <button id="play" type="button" aria-pressed="false">Play noise</button>
+        <label><span id="where">0°, straight ahead</span><input id="elevation" type="range" min="-30" max="210" step="5" value="0" aria-label="Elevation of the sound source"></label>
+        <p>A right ear, simulated in Pinna2HRTF. Play the noise and move over the plot to hear how the ear colours sound from each height. It’s one ear in mono, so the tone changes but the sound won’t move.</p>
+      </div>
+      <button class="sticker s-girl" type="button" aria-label="Scan it, SOFA it, slay sticker" aria-describedby="sticker-hint"><img src="assets/sticker-scan-it.webp" alt="" width="560" height="840"></button>
+      <button class="sticker s-hrtf" type="button" aria-label="HRTF sticker" aria-describedby="sticker-hint"><img src="assets/sticker-hrtf.svg" alt="" width="180" height="160"></button>
+      <button class="sticker s-phones" type="button" aria-label="Headphones sticker" aria-describedby="sticker-hint"><img src="assets/sticker-headphones.webp" alt="" width="420" height="420"></button>
+    </section>
+
+    <section class="steps">
+      <h2>From scan to plot</h2>
+      <ol>
+        <li><picture><source media="(prefers-color-scheme: dark)" srcset="assets/step-scan-dark.webp"><img src="assets/step-scan.webp" alt="Side view of a cropped head scan" width="900" height="574" loading="lazy"></picture><p>Load ear meshes, or a cleaned-up scan of the whole head.</p></li>
+        <li><picture><source media="(prefers-color-scheme: dark)" srcset="assets/step-ear-dark.webp"><img src="assets/step-ear.webp" alt="An ear cut out of a head scan" width="808" height="900" loading="lazy"></picture><p>Cut out the ears and tidy them in the editor.</p></li>
+        <li><picture><source media="(prefers-color-scheme: dark)" srcset="assets/step-head-dark.webp"><img src="assets/step-head.webp" alt="The ear joined to a smooth egg-shaped head" width="900" height="892" loading="lazy"></picture><p>The app joins the ear to a model head and builds the simulation mesh.</p></li>
+        <li><picture><source media="(prefers-color-scheme: dark)" srcset="assets/step-pressure-dark.webp"><img src="assets/step-pressure.webp" alt="Sound pressure on the head, brightest inside the ear" width="880" height="880" loading="lazy"></picture><p>NumCalc solves the sound field at each frequency. This is the pressure at 8.4 kHz.</p></li>
+      </ol>
+      <button class="sticker s-ear" type="button" aria-label="Ear sculptor sticker" aria-describedby="sticker-hint"><img src="assets/sticker-cyber-ear-sculptor.webp" alt="" width="600" height="640" loading="lazy"></button>
+    </section>
+
+    <section class="ways">
+      <div class="gui">
+        <h2>Click through it</h2>
+        <p>The desktop app has everything built in and runs offline. <a href="docs/desktop-app.html">App guide</a></p>
+        <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/desktop-workspace-dark.png"><img src="assets/screenshots/desktop-workspace.jpg" alt="The app with a simulation mesh in the viewer and the workflow steps beside it" width="2484" height="1600" loading="lazy"></picture>
+      </div>
+      <div class="cli" id="cli">
+        <h2>Or script it</h2>
+        <p>The Python CLI runs the same steps from a YAML file, on your machine or a Slurm cluster. <a href="docs/cli.html">CLI guide</a></p>
+        <pre><code>git clone https://github.com/Any2HRTF/Pinna2HRTF.git
+cd Pinna2HRTF
+uv sync --locked --python 3.11
+bash Scripts/prepare_external_tools.sh
+uv run Pinna2HRTF --help</code></pre>
+        <button class="sticker s-cli" type="button" aria-label="CLI sticker" aria-describedby="sticker-hint"><img src="assets/sticker-cli.svg" alt="" width="180" height="150" loading="lazy"></button>
+      </div>
+    </section>
+
+    <section class="words">
+      <p>An HRTF is how your head and ears filter sound from every direction. An <button class="sticker w" type="button" aria-label="HRIR sticker" aria-describedby="sticker-hint"><img src="assets/sticker-wave.svg" alt="" width="180" height="160" loading="lazy"></button> HRIR is the same thing as a short impulse response. Both go into a <button class="sticker w" type="button" aria-label="SOFA sticker" aria-describedby="sticker-hint"><img src="assets/sticker-sofa.svg" alt="" width="180" height="160" loading="lazy"></button> SOFA file, the standard format for this kind of data.</p>
+    </section>
+
+    <section class="downloads" id="downloads">
       <div>
-        <h1>Turn an ear scan into <em class="serif">your own</em> HRTF.</h1>
-        <p class="hero-lede">Pinna2HRTF takes one or two ear meshes, simulates how sound arrives at them from every direction, and saves the result as SOFA files for spatial audio.</p>
-        <div class="hero-actions">
-          <a class="button button-primary" href="#downloads">Download the app</a>
-          <a class="text-link" href="docs/">Read the docs</a>
-        </div>
-        <p class="hero-meta">Free and open source. Desktop app for macOS and Windows, plus a Python CLI.</p>
+        <h2>Download 1.1.0</h2>
+        <p>Python, the Mesh2PPM models and the simulation tools are included.</p>
       </div>
-      <figure class="dial" id="dial">
-        <svg viewBox="-270 -270 540 540" role="img" aria-label="A head seen from above with a sound source you can move around it and closer to it; its sound waves bounce off the head">
-          <circle class="ring" r="240"/><circle class="ring" r="170"/><circle class="ring" r="100"/>
-          <g id="dial-ticks"></g>
-          <text y="-205">front</text><text x="-200">left</text><text x="200">right</text><text y="205">back</text>
-          <g id="dial-source">
-            <line class="ray" y1="-62" y2="-222"/>
-            <circle class="pulse" cy="-240" r="12"/><circle class="pulse" cy="-240" r="12"/><circle class="pulse" cy="-240" r="12"/>
-            <path class="echo"/><path class="echo"/><path class="echo"/>
-            <circle class="source" cy="-240" r="13"/>
-          </g>
-          <path class="head" d="M-49 0a9 14 0 0 1-5-14a9 14 0 0 1 8-13M49 0a9 14 0 0 0 5-14a9 14 0 0 0-8-13"/>
-          <path class="head" d="M-11-48L0-64L11-48"/>
-          <ellipse class="head" rx="47" ry="52"/>
-        </svg>
-        <figcaption>
-          <div class="readout"><span>azimuth <b id="dial-az">0°</b></span><span>distance <b id="dial-dist">1.00 m</b></span></div>
-          <div class="irs" role="img" aria-label="Sketched impulse responses at the left and right ear">
-            <span>L</span><svg viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"><path id="ir-l"/></svg>
-            <span>R</span><svg viewBox="0 0 240 60" preserveAspectRatio="none" aria-hidden="true"><path id="ir-r"/></svg>
-            <span></span><div class="ir-axis"><span>0 ms</span><span>impulse response at each ear</span><span>4 ms</span></div>
-          </div>
-          <p>Drag the sound source around the head, or pull it in close. The nearer ear hears it sooner and louder; the far ear gets it late and dulled by the head. This is a rough sketch. Your real HRTF comes from the shape of your own ears.</p>
-        </figcaption>
-      </figure>
-      <button class="draggable-sticker sticker-girl" type="button" aria-label="Move the girl sticker" aria-describedby="sticker-hint"><img src="assets/sticker-scan-it.webp" alt="" width="560" height="840" decoding="async"></button>
-    </section>
-
-    <div class="ticker" aria-hidden="true"><div><span>Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦</span> <span>Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦</span> <span>Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦</span> <span>Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦</span> <span>Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦</span> <span>Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦</span></div></div>
-
-    <section class="showcase content-section wrap">
-      <h2>One window, <em class="serif">from mesh to SOFA.</em></h2>
-      <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/desktop-workspace-dark.png"><img src="assets/screenshots/desktop-workspace.jpg" alt="The Pinna2HRTF app showing an ear on a simulation mesh, with the workflow and project settings on the right" width="2484" height="1600" loading="lazy" decoding="async"></picture>
-    </section>
-
-    <section class="workflow content-section wrap" id="workflow">
-      <h2>Three steps.</h2>
-      <button class="draggable-sticker sticker-headphones" type="button" aria-label="Move the headphones sticker" aria-describedby="sticker-hint"><img src="assets/sticker-headphones.webp" alt="" width="420" height="420" loading="lazy" decoding="async"></button>
-      <button class="draggable-sticker sticker-hrtf" type="button" aria-label="Move the spatial HRTF sticker" aria-describedby="sticker-hint"><img src="assets/sticker-hrtf.svg" alt="" width="180" height="160" loading="lazy" decoding="async"></button>
-      <div class="flow">
-        <figure class="flow-stage">
-          <picture class="is-active"><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/scan-alignment-dark.png"><img src="assets/screenshots/scan-alignment.png" alt="A head scan in the alignment editor with both orbital-rim landmarks placed" width="2360" height="1624" loading="lazy" decoding="async"></picture>
-          <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/pressure-field-dark.png"><img src="assets/screenshots/pressure-field.jpg" alt="The pressure viewer showing sound pressure on the ear surface at one frequency" width="2484" height="1600" loading="lazy" decoding="async"></picture>
-          <picture><source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/hrtf-viewer-dark.png"><img src="assets/screenshots/hrtf-viewer.jpg" alt="Right-ear HRTF magnitude by frequency and elevation in the median plane" width="2484" height="1600" loading="lazy" decoding="async"></picture>
-        </figure>
-        <ol class="flow-steps">
-          <li class="is-active"><h3>Start with an ear</h3><p>Load one or two pinna meshes, or cut the ears out of a full-head scan right in the app. Mesh2PPM can optionally predict a refined ear surface.</p></li>
-          <li><h3>Simulate the sound field</h3><p>The app attaches the ear to a model head, sets up the simulation with Mesh2HRTF, and solves it with NumCalc. Watch the progress live and inspect the pressure on the surface.</p></li>
-          <li><h3>Export for spatial audio</h3><p>Save HRTFs and HRIRs in the SOFA format, look at them in the built-in plots, and resample or spatially upsample them if you need to.</p></li>
-        </ol>
+      <div>
+        <ul>
+          <li><a href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-1.1.0-macOS-arm64.dmg">macOS</a><span>Apple Silicon, macOS 13 or later</span><a href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-1.1.0-macOS-arm64.dmg.sha256">SHA-256</a></li>
+          <li><a href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-Windows-Installer-v1.1.0.exe">Windows</a><span>x64, Windows 10 (2004) or later</span><a href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-v1.1.0-Windows_x64.exe.sha256">SHA-256</a></li>
+        </ul>
+        <p>Neither installer is signed by a registered developer, so your system may warn you the first time. Windows on ARM is untested. <a href="https://github.com/Any2HRTF/Pinna2HRTF/releases">Older versions</a></p>
       </div>
-    </section>
-
-    <section class="glossary content-section wrap">
-      <h2>What comes out.</h2>
-      <dl>
-        <div><dt>HRTF</dt><dd><b>head-related transfer function</b>How your ear filters a sound, for every direction it can come from.</dd></div>
-        <div><dt>HRIR</dt><dd><b>head-related impulse response</b>The same information in the time domain: one short impulse response per direction and ear.</dd></div>
-        <div><dt>SOFA</dt><dd><b>the file both are saved in</b>A standard format for spatial acoustic data.</dd></div>
-      </dl>
-      <button class="draggable-sticker sticker-wave" type="button" aria-label="Move the impulse response sticker" aria-describedby="sticker-hint"><img src="assets/sticker-wave.svg" alt="" width="180" height="160" loading="lazy" decoding="async"></button>
-      <button class="draggable-sticker sticker-sofa" type="button" aria-label="Move the SOFA file sticker" aria-describedby="sticker-hint"><img src="assets/sticker-sofa.svg" alt="" width="180" height="160" loading="lazy" decoding="async"></button>
-    </section>
-
-    <section class="downloads content-section" id="downloads">
-      <div class="wrap">
-        <div>
-          <h2>Get it. <em class="serif">It's free.</em></h2>
-          <p class="downloads-intro">Version 1.1.0. The installers bring their own Python, the Mesh2PPM models, and the simulation tools, so there is nothing else to set up.</p>
-        </div>
-        <div>
-          <ul class="platforms">
-            <li><a class="platform" href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-1.1.0-macOS-arm64.dmg"><strong>macOS</strong><span>Apple Silicon, macOS 13 or later (DMG)</span><i aria-hidden="true">↓</i></a></li>
-            <li><a class="platform" href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-Windows-Installer-v1.1.0.exe"><strong>Windows</strong><span>x64, Windows 10 (2004+) or 11 (installer)</span><i aria-hidden="true">↓</i></a></li>
-          </ul>
-          <p class="download-foot">SHA-256 checksums: <a href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-1.1.0-macOS-arm64.dmg.sha256">macOS</a>, <a href="https://github.com/Any2HRTF/Pinna2HRTF/releases/download/v1.1.0/Pinna2HRTF-v1.1.0-Windows_x64.exe.sha256">Windows</a>. The macOS app is ad-hoc signed and not notarized, and the Windows installer is not digitally signed, so your system may ask before the first launch. Windows on ARM is untested. Older versions are on the <a href="https://github.com/Any2HRTF/Pinna2HRTF/releases">releases page</a>.</p>
-        </div>
-      </div>
-      <button class="draggable-sticker sticker-mesh" type="button" aria-label="Move the cyber ear sculptor sticker" aria-describedby="sticker-hint"><img src="assets/sticker-cyber-ear-sculptor.png" alt="" width="1214" height="1295" loading="lazy" decoding="async"></button>
-    </section>
-
-    <section class="cli-section content-section wrap" id="cli">
-      <h2>prefer a terminal?</h2>
-      <p class="cli-intro">Every stage also runs from a Python CLI, one at a time or as a full run described in YAML. Clone the repository and install the locked environment with <code>uv</code>.</p>
-      <div class="terminal" id="terminal">
-        <div class="terminal-bar"><i></i><i></i><i></i><span>~/Pinna2HRTF</span></div>
-        <button class="copy-button" type="button" data-copy="cli-command" aria-label="Copy CLI setup commands">Copy</button>
-        <pre><code id="cli-command"><span class="cmd">git clone https://github.com/Any2HRTF/Pinna2HRTF.git</span>
-<span class="cmd">cd Pinna2HRTF</span>
-<span class="cmd">uv sync --locked --python 3.11</span></code></pre>
-        <p class="terminal-note"># then build the native tools once<br># macOS / Linux: <code>bash Scripts/prepare_external_tools.sh</code><br># Windows: <code>.\Scripts\prepare_windows_external_tools.ps1</code></p>
-        <p class="copy-status visually-hidden" aria-live="polite"></p>
-      </div>
-      <a class="cli-link" href="docs/cli.html">Read the CLI guide</a>
-      <button class="draggable-sticker sticker-cli" type="button" aria-label="Move the CLI sticker" aria-describedby="sticker-hint"><img src="assets/sticker-cli.svg" alt="" width="180" height="150" loading="lazy" decoding="async"></button>
     </section>
   </main>
 
-  <span class="visually-hidden" id="sticker-hint">Drag with a mouse or touch. Use the arrow keys to move a focused sticker.</span>
-
+  <span id="sticker-hint" hidden>Drag it anywhere, or move it with the arrow keys.</span>
   <footer class="site-footer">
-    <div class="footer-row wrap">
-      <p>Open source under the EUPL 1.2.</p>
-      <nav aria-label="Footer"><a href="docs/">Docs</a><a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a><a href="https://github.com/Any2HRTF/Pinna2HRTF/releases">Releases</a></nav>
-    </div>
-    <span class="wordmark" aria-hidden="true">Pinna2HRTF</span>
+    <p>Open source, EUPL 1.2</p>
+    <button id="reset-stickers" type="button" hidden>Put the stickers back</button>
+    <a href="docs/index.html">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
   </footer>
-  <script src="script.js?v=9"></script>
-  <script src="home.js?v=9"></script>
+  <script src="docs/copy.js"></script>
+  <script src="script.js?v=10"></script>
+  <script src="home.js?v=10"></script>
 </body>
 </html>

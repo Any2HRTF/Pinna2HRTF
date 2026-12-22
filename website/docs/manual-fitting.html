@@ -3,99 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Fit a parametric ear model with global, local, and shape-key controls.">
-  <title>Fitting the ear model by hand — Pinna2HRTF docs</title>
-  <link rel="icon" href="../favicon-macos.png?v=glass-ear2" type="image/png" sizes="512x512">
-  <link rel="shortcut icon" href="../favicon-macos.png?v=glass-ear2" type="image/png">
-  <link rel="apple-touch-icon" href="../favicon-macos.png?v=glass-ear2">
-  <link rel="stylesheet" href="../styles.css?v=7">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>Fitting the ear model by hand · Pinna2HRTF docs</title>
+  <meta name="description" content="Fit the parametric pinna model to an ear mesh by hand.">
+  <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="../favicon-macos.png">
+  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="../" aria-label="Pinna2HRTF home"><img src="../assets/app-icon.webp?v=glass-ear2" alt="" width="32" height="32" decoding="async">Pinna2HRTF</a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="../#downloads">Download</a>
-      <a href="index.html" aria-current="page">Docs</a>
-      <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
-    </nav>
+  <header class="site-header">
+    <a class="brand" href="../index.html"><img src="../assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="index.html" aria-current="true">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="../index.html#downloads">Download</a>
   </header>
+  <div class="strip" style="background-position-y: 42.9%"></div>
+  <nav class="pages" aria-label="Documentation">
+    <a href="index.html">Start</a>
+    <a href="desktop-app.html">App</a>
+    <a href="scan-preparation.html">Head scans</a>
+    <a href="manual-fitting.html" aria-current=page>Manual fitting</a>
+    <a href="results.html">Simulation and results</a>
+    <a href="cli.html">CLI</a>
+    <a href="cli-json.html">JSON commands</a>
+    <a href="building.html">Building</a>
+  </nav>
+  <main id="main">
+    <div class="intro"><h1>Fitting the ear model by hand</h1><p>The parametric pinna model (PPM) is an adjustable ear. Mesh2PPM fits it for you. Here is how to do it yourself.</p></div>
+<section id="open-a-fit">
+<div class="text"><h2>Start with the whole ear</h2>
+<p>Turn on <b>Parametric ear model</b>, choose <b>Manual PPM fitting</b> and then <b>Fit…</b> for an ear.</p>
+<p>Under <b>Global</b>, move, rotate and scale the model until it sits on your mesh. Get this as close as you can before you touch anything else.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/fitting-global.jpg" data-light-href="../assets/screenshots/fitting-global.jpg" data-dark-href="../assets/screenshots/fitting-global-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/fitting-global-dark.png"><img src="../assets/screenshots/fitting-global.jpg" alt="Global fitting controls beside the ear model" width="2360" height="1624" loading="lazy"></picture></a></figure></div></section>
 
-  <div class="docs-layout wrap">
-    <aside class="docs-sidebar">
-      <nav aria-label="Documentation pages">
-        <a href="index.html">Getting started</a>
-        <a href="desktop-app.html">Desktop app</a>
-        <a href="scan-preparation.html">Head scans &amp; ear editing</a>
-        <a href="manual-fitting.html" aria-current="page">Manual PPM fitting</a>
-        <a href="results.html">Simulation &amp; results</a>
-        <a href="cli.html">Python CLI</a>
-        <a href="building.html">Build from source</a>
-      </nav>
-    </aside>
+<section id="2-refine-local-anatomy">
+<div class="text"><h2>Then its parts</h2>
+<p><b>Local</b> moves the bones of one part at a time, such as the helix or the antihelix. Turn on <b>Show skeleton</b> to see them.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/fitting-local.jpg" data-light-href="../assets/screenshots/fitting-local.jpg" data-dark-href="../assets/screenshots/fitting-local-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/fitting-local-dark.png"><img src="../assets/screenshots/fitting-local.jpg" alt="Local fitting controls grouped by part of the ear" width="2360" height="1624" loading="lazy"></picture></a></figure></div></section>
 
-    <main class="docs-content" id="main">
-      <h1>Fitting the ear model by hand</h1>
-      <p class="lede">Fit a parametric pinna model (PPM) to your ear mesh, check the fit, and save it for simulation. In the <strong>Parametric ear model</strong> step, <strong>Automatic with Mesh2PPM</strong> does this automatically; <strong>Manual PPM fitting</strong> lets you do it yourself.</p>
-      <p class="version-note">Written for version 2.0. The current download is v1.1.0, so a few things may look different in your copy.</p>
+<section id="3-adjust-shape-keys">
+<div class="text"><h2>Then the details</h2>
+<p><b>Shape Keys</b> change single features, such as the depth of the cavum conchae. You can undo any step. <b>Reset Adjustments</b> resets everything, including Global and Local.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/fitting-shape-keys.jpg" data-light-href="../assets/screenshots/fitting-shape-keys.jpg" data-dark-href="../assets/screenshots/fitting-shape-keys-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/fitting-shape-keys-dark.png"><img src="../assets/screenshots/fitting-shape-keys.jpg" alt="Shape key sliders beside the ear model" width="2360" height="1624" loading="lazy"></picture></a></figure></div></section>
 
-      <h2 id="open-a-fit">Open a fit</h2>
-      <p>In the <strong>Parametric ear model</strong> step, turn on <strong>Parametric ear model</strong>, choose <strong>Manual PPM fitting</strong>, then choose <strong>Fit…</strong> for the left or right ear. A source mesh must be available for that side. The original mesh is preserved.</p>
-
-      <h2 id="1-match-the-whole-ear">1. Match the whole ear</h2>
-      <p>Start in <strong>Global</strong>. Adjust the position, rotation, and scale to align the model with the target mesh. Position is in millimeters and rotation is in degrees. Drag to rotate and scroll to zoom; use the camera controls to inspect different directions.</p>
-      <figure>
-        <a href="../assets/screenshots/fitting-global.jpg" data-light-href="../assets/screenshots/fitting-global.jpg" data-dark-href="../assets/screenshots/fitting-global-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/fitting-global-dark.png"><img src="../assets/screenshots/fitting-global.jpg" alt="Global fitting: position, rotation, and scale with the skeleton overlaid." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Global fitting: position, rotation, and scale with the skeleton overlaid.</figcaption>
-      </figure>
-
-      <h2 id="2-refine-local-anatomy">2. Refine local anatomy</h2>
-      <p>Switch to <strong>Local</strong> and expand a control group to adjust its bone parameters. Enable <strong>Show skeleton</strong> to see the posed bones through the surface. For a right ear, the model is mirrored across Y; control axes follow the template.</p>
-      <figure>
-        <a href="../assets/screenshots/fitting-local.jpg" data-light-href="../assets/screenshots/fitting-local.jpg" data-dark-href="../assets/screenshots/fitting-local-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/fitting-local-dark.png"><img src="../assets/screenshots/fitting-local.jpg" alt="Local fitting: refine individual anatomical control groups." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Local fitting: refine individual anatomical control groups.</figcaption>
-      </figure>
-
-      <h2 id="3-adjust-shape-keys">3. Adjust shape keys</h2>
-      <p>After global and local fitting, use <strong>Shape Keys</strong> to adjust individual features. Changes update the preview automatically. Undo and Redo let you compare adjustments; <strong>Reset adjustments</strong> resets all model controls.</p>
-      <figure>
-        <a href="../assets/screenshots/fitting-shape-keys.jpg" data-light-href="../assets/screenshots/fitting-shape-keys.jpg" data-dark-href="../assets/screenshots/fitting-shape-keys-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/fitting-shape-keys-dark.png"><img src="../assets/screenshots/fitting-shape-keys.jpg" alt="Shape keys: adjust individual features after aligning the model." width="2360" height="1624" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Shape keys: adjust individual features after aligning the model.</figcaption>
-      </figure>
-
-      <h2 id="4-inspect-the-fit">4. Inspect the fit</h2>
-      <p>Choose <strong>Overlay</strong>, <strong>Target</strong>, <strong>Error Map</strong>, or <strong>Hidden</strong> from Display. Target opacity helps reveal the model underneath. The error colors run from 0 to 3 mm or more.</p>
-      <p>Check <strong>Symmetric RMSE</strong> and expand <strong>Distance Details</strong> for more statistics. These use nearest-vertex distances, so inspect the anatomy visually too.</p>
-
-      <h2 id="5-save-and-use-it">5. Save and use it</h2>
-      <p>Choose <strong>Save Manual Fit</strong>, then enable <strong>Use saved manual fits</strong> in Project Settings to use fitted geometry for preprocessing. An ear without a saved fit keeps its current preprocessing source. If the source changes, refit that ear. Project Settings reports when a saved fit is out of date.</p>
-
-      <nav class="pager" aria-label="More documentation"><a class="prev" href="scan-preparation.html"><small>Previous</small>Head scans &amp; ear editing</a><a class="next" href="results.html"><small>Next</small>Simulation &amp; results</a></nav>
-    </main>
-
-    <aside class="docs-toc">
-      <nav aria-label="On this page">
-        <p>On this page</p>
-        <a href="#open-a-fit">Open a fit</a>
-        <a href="#1-match-the-whole-ear">1. Match the whole ear</a>
-        <a href="#2-refine-local-anatomy">2. Refine local anatomy</a>
-        <a href="#3-adjust-shape-keys">3. Adjust shape keys</a>
-        <a href="#4-inspect-the-fit">4. Inspect the fit</a>
-        <a href="#5-save-and-use-it">5. Save and use it</a>
-      </nav>
-    </aside>
-  </div>
-
+<section id="4-inspect-the-fit">
+<div class="text"><h2>Check and save</h2>
+<p>Switch the display to <b>Error Map</b>. Its colours run from 0 to 3 mm. <b>Symmetric RMSE</b> gives one number for the whole ear, but it only measures distance to the nearest vertex, so trust your eyes too.</p>
+<p>Choose <b>Save Fit</b>. An ear without a saved fit keeps its original mesh. If you change the ear mesh, you have to fit it again.</p></div>
+</section>
+  </main>
   <footer class="site-footer">
-    <div class="footer-row wrap">
-      <p>Open source under the EUPL 1.2.</p>
-      <nav aria-label="Footer"><a href="../">Home</a><a href="../#downloads">Download</a><a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a></nav>
-    </div>
-    <span class="wordmark" aria-hidden="true">Pinna2HRTF</span>
+    <p>Written for version 2.0. The current download is 1.1.0, so some things may differ.</p>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">Report a problem</a>
   </footer>
-  <script src="screenshot-theme.js" defer></script>
+  <script src="copy.js"></script>
+  <script src="screenshot-theme.js"></script>
 </body>
 </html>

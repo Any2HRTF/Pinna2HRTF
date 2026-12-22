@@ -8,17 +8,15 @@ document.querySelectorAll("pre").forEach((pre) => {
   button.type = "button";
   button.className = "copy-button";
   button.textContent = "Copy";
-  button.setAttribute("aria-label", "Copy this code");
   block.append(button);
 
   button.addEventListener("click", async () => {
-    let label = "Copied";
     try {
       await navigator.clipboard.writeText(pre.innerText.trimEnd());
+      button.textContent = "Copied";
     } catch {
-      label = "Select to copy";
+      button.textContent = "Select the text to copy it";
     }
-    button.textContent = label;
-    window.setTimeout(() => { button.textContent = "Copy"; }, 1800);
+    setTimeout(() => { button.textContent = "Copy"; }, 1800);
   });
 });

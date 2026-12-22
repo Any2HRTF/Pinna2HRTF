@@ -3,139 +3,81 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Configure simulations, place microphones, inspect pressure fields, and export SOFA results.">
-  <title>Simulation and results — Pinna2HRTF docs</title>
-  <link rel="icon" href="../favicon-macos.png?v=glass-ear2" type="image/png" sizes="512x512">
-  <link rel="shortcut icon" href="../favicon-macos.png?v=glass-ear2" type="image/png">
-  <link rel="apple-touch-icon" href="../favicon-macos.png?v=glass-ear2">
-  <link rel="stylesheet" href="../styles.css?v=7">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>Simulation and results · Pinna2HRTF docs</title>
+  <meta name="description" content="Set up the simulation, run NumCalc, look at pressure and HRTF plots, export SOFA.">
+  <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="../favicon-macos.png">
+  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="../" aria-label="Pinna2HRTF home"><img src="../assets/app-icon.webp?v=glass-ear2" alt="" width="32" height="32" decoding="async">Pinna2HRTF</a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="../#downloads">Download</a>
-      <a href="index.html" aria-current="page">Docs</a>
-      <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
-    </nav>
+  <header class="site-header">
+    <a class="brand" href="../index.html"><img src="../assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="index.html" aria-current="true">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="../index.html#downloads">Download</a>
   </header>
+  <div class="strip" style="background-position-y: 57.1%"></div>
+  <nav class="pages" aria-label="Documentation">
+    <a href="index.html">Start</a>
+    <a href="desktop-app.html">App</a>
+    <a href="scan-preparation.html">Head scans</a>
+    <a href="manual-fitting.html">Manual fitting</a>
+    <a href="results.html" aria-current=page>Simulation and results</a>
+    <a href="cli.html">CLI</a>
+    <a href="cli-json.html">JSON commands</a>
+    <a href="building.html">Building</a>
+  </nav>
+  <main id="main">
+    <div class="intro"><h1>Simulation and results</h1><p>Check the mesh and microphones before you start. A mistake here costs you the whole calculation.</p></div>
+<section id="check-simulation-settings">
+<div class="text"><h2>Set the frequencies and mesh</h2>
+<p>The number of frequency steps includes 0 Hz, which NumCalc skips. So 129 steps up to 24 kHz give 128 frequencies, 187.5 Hz apart. You need at least three.</p>
+<p>Leave <b>Mesh grading</b> on. It keeps the mesh fine near the ear and coarse elsewhere. Without it you get about 335,000 faces instead of 22,000, and NumCalc needs far more time and memory.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/mesh-grading.jpg" data-light-href="../assets/screenshots/mesh-grading.jpg" data-dark-href="../assets/screenshots/mesh-grading-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/mesh-grading-dark.png"><img src="../assets/screenshots/mesh-grading.jpg" alt="Simulation setup with frequency and mesh grading settings" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-  <div class="docs-layout wrap">
-    <aside class="docs-sidebar">
-      <nav aria-label="Documentation pages">
-        <a href="index.html">Getting started</a>
-        <a href="desktop-app.html">Desktop app</a>
-        <a href="scan-preparation.html">Head scans &amp; ear editing</a>
-        <a href="manual-fitting.html">Manual PPM fitting</a>
-        <a href="results.html" aria-current="page">Simulation &amp; results</a>
-        <a href="cli.html">Python CLI</a>
-        <a href="building.html">Build from source</a>
-      </nav>
-    </aside>
+<section id="place-microphones">
+<div class="text"><h2>Place the microphones</h2>
+<p>The app finds a position in the ear canal. To choose your own, use <b>Adjust Left…</b> or <b>Adjust Right…</b>, click the ear and confirm with <b>Done</b>.</p>
+<p>If you change the ear mesh afterwards, your position is dropped and the app finds a new one.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/microphone-placement.jpg" data-light-href="../assets/screenshots/microphone-placement.jpg" data-dark-href="../assets/screenshots/microphone-placement-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/microphone-placement-dark.png"><img src="../assets/screenshots/microphone-placement.jpg" alt="Placing the left microphone on the ear mesh" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-    <main class="docs-content" id="main">
-      <h1>Simulation and results</h1>
-      <p class="lede">Check the simulation geometry, place the microphones, follow the solver, and look at the acoustic results before you export them.</p>
-      <p class="version-note">Written for version 2.0. The current download is v1.1.0, so a few things may look different in your copy.</p>
+<section id="run-and-monitor">
+<div class="text"><h2>Run it</h2>
+<p>More parallel instances are faster but need more memory. You can also cap the CPU load.</p>
+<p>Leave <b>Adaptive FMM expansion length</b> as it is unless you know why you want to change it.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/numcalc-settings.jpg" data-light-href="../assets/screenshots/numcalc-settings.jpg" data-dark-href="../assets/screenshots/numcalc-settings-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/numcalc-settings-dark.png"><img src="../assets/screenshots/numcalc-settings.jpg" alt="Calculation settings with parallel instances and CPU limit" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-      <h2 id="check-simulation-settings">Check simulation settings</h2>
-      <p>In Project Settings, expand <strong>Mesh2HRTF</strong> to choose an evaluation grid, ear distance from head center, maximum frequency, frequency steps, and number of microphone faces. Use at least three frequency steps. The count includes 0 Hz, which NumCalc skips, so 129 steps give 128 simulated frequencies. <strong>Mesh Grading</strong> controls edge lengths and grading parameters. Grading keeps fine detail near the active ear and coarsens the rest of the head, which keeps the simulation small. Turning <strong>Mesh grading</strong> off simulates the stitched head as it is: the generated head alone has about 330,000 faces, so the mesh can have ten or more times as many faces, and NumCalc becomes much slower and needs much more memory. Simulation setup logs the face count and a warning for each ear. Prepare and inspect the geometry before starting a long simulation.</p>
-      <figure>
-        <a href="../assets/screenshots/simulation-settings.jpg" data-light-href="../assets/screenshots/simulation-settings.jpg" data-dark-href="../assets/screenshots/simulation-settings-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/simulation-settings-dark.png"><img src="../assets/screenshots/simulation-settings.jpg" alt="Simulation frequency range and microphone faces." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Simulation frequency range and microphone faces.</figcaption>
-      </figure>
-      <figure>
-        <a href="../assets/screenshots/mesh-grading.jpg" data-light-href="../assets/screenshots/mesh-grading.jpg" data-dark-href="../assets/screenshots/mesh-grading-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/mesh-grading-dark.png"><img src="../assets/screenshots/mesh-grading.jpg" alt="Mesh grading: control edge lengths and grading parameters." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Mesh grading: control edge lengths and grading parameters.</figcaption>
-      </figure>
+<section id="explore-pressure-fields">
+<div class="text"><h2>Look at the pressure</h2>
+<p>Choose <b>Sound pressure</b> in the preview to see level, magnitude, phase, or the real and imaginary parts on the head or the grid. New frequencies appear when you refresh.</p>
+<p>Turn on <b>Lock color scale</b> to compare frequencies. These are NumCalc’s raw pressures, before any normalization.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/pressure-field.jpg" data-light-href="../assets/screenshots/pressure-field.jpg" data-dark-href="../assets/screenshots/pressure-field-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/pressure-field-dark.png"><img src="../assets/screenshots/pressure-field.jpg" alt="Sound pressure level on the head at one frequency" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-      <h2 id="place-microphones">Place microphones</h2>
-      <p>Use <strong>Pipeline → Place Left Microphone</strong> or <strong>Place Right Microphone</strong>. Click a point on the surface or use the automatic position, then confirm with <strong>Done</strong>. Drag to rotate the view; Escape cancels placement. Review each side before continuing.</p>
-      <figure>
-        <a href="../assets/screenshots/microphone-placement.jpg" data-light-href="../assets/screenshots/microphone-placement.jpg" data-dark-href="../assets/screenshots/microphone-placement-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/microphone-placement-dark.png"><img src="../assets/screenshots/microphone-placement.jpg" alt="Microphone placement: choose a surface position or use automatic positioning." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Microphone placement: choose a surface position or use automatic positioning.</figcaption>
-      </figure>
+<section id="view-hrtf-plots">
+<div class="text"><h2>Look at the HRTF</h2>
+<p>Choose <b>SOFA plot</b> in the preview. It shows directions within 2° of the median or horizontal plane, like MagMedian and MagHorizontal in the SOFA Toolbox. In the median plane, 0° is in front, 90° above and 180° behind.</p>
+<p>Switch to the energy–time curve to see the HRIRs. Click a direction to see its spectrum. On the sphere you can pick up to six directions to compare.</p>
+<p>The options have smoothing, a log frequency axis and the dynamic range. <b>Export PNG…</b> saves the plot.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/hrtf-viewer.jpg" data-light-href="../assets/screenshots/hrtf-viewer.jpg" data-dark-href="../assets/screenshots/hrtf-viewer-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hrtf-viewer-dark.png"><img src="../assets/screenshots/hrtf-viewer.jpg" alt="Median-plane plot of a right ear with the directions on a sphere" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-      <h2 id="run-and-monitor">Run and monitor</h2>
-      <p>The pipeline panel shows the status of each stage. Use <strong>Run Next Step</strong> or select an individual stage from <strong>Workflow → Run</strong>. NumCalc settings include parallel instances, CPU limit, and the adaptive fast multipole method (FMM) expansion length. Follow progress in the live log and click <strong>Open Log</strong> for detailed diagnostics. Use <strong>Stop</strong> to interrupt a run.</p>
-      <figure>
-        <a href="../assets/screenshots/simulation-mesh.jpg" data-light-href="../assets/screenshots/simulation-mesh.jpg" data-dark-href="../assets/screenshots/simulation-mesh-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/simulation-mesh-dark.png"><img src="../assets/screenshots/simulation-mesh.jpg" alt="Preprocessed simulation geometry: the pinna attached to the model head." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Preprocessed simulation geometry: the pinna attached to the model head.</figcaption>
-      </figure>
-      <figure>
-        <a href="../assets/screenshots/numcalc-settings.jpg" data-light-href="../assets/screenshots/numcalc-settings.jpg" data-dark-href="../assets/screenshots/numcalc-settings-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/numcalc-settings-dark.png"><img src="../assets/screenshots/numcalc-settings.jpg" alt="NumCalc: parallel instances, CPU limit, and adaptive FMM." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>NumCalc: parallel instances, CPU limit, and adaptive FMM.</figcaption>
-      </figure>
-      <figure>
-        <a href="../assets/screenshots/live-log.jpg" data-light-href="../assets/screenshots/live-log.jpg" data-dark-href="../assets/screenshots/live-log-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/live-log-dark.png"><img src="../assets/screenshots/live-log.jpg" alt="The Activity panel shows the current activity and opens the log." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>The Activity panel shows the current activity and opens the log.</figcaption>
-      </figure>
-
-      <h2 id="explore-pressure-fields">Explore pressure fields</h2>
-      <p>When solver results are available, choose a pressure result from <strong>Preview</strong>. Select the frequency, surface, and quantity: Level, Magnitude, Phase, Real, or Imaginary. The legend reports the current scale and units.</p>
-      <p><strong>Lock color scale</strong> keeps the displayed range when switching frequencies. The viewer keeps the frequency (the closest calculated one), surface, quantity and locked scale when you switch ears or projects. Refresh reloads available results. These are raw NumCalc pressures, before SOFA normalization.</p>
-      <figure>
-        <a href="../assets/screenshots/pressure-field.jpg" data-light-href="../assets/screenshots/pressure-field.jpg" data-dark-href="../assets/screenshots/pressure-field-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/pressure-field-dark.png"><img src="../assets/screenshots/pressure-field.jpg" alt="Pressure viewer: choose a frequency, surface, and pressure quantity." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>Pressure viewer: choose a frequency, surface, and pressure quantity.</figcaption>
-      </figure>
-
-      <h2 id="view-hrtf-plots">View SOFA plots</h2>
-      <p>After SOFA export, choose SOFA plot from <strong>Preview</strong>. It shows the exported (merged) HRTF file. The viewer draws the directions within 2° of the median or horizontal plane, sorted by angle, in the style of the SOFA Toolbox MagMedian and MagHorizontal plots. It updates as you change:</p>
-      <ul>
-        <li><strong>Ear</strong>: Left Ear or Right Ear, the two channels of the merged file.</li>
-        <li><strong>Plane</strong>: Median or Horizontal. In the median plane, rear directions appear as elevations above 90°.</li>
-        <li><strong>Display</strong>: Magnitude Spectrum from the HRTF file or Energy–Time Curve from the HRIR file.</li>
-        <li><strong>Upsampled</strong>: shown when SOFA export also wrote spatially upsampled HRTFs. Select it to plot the upsampled directions instead of the simulated grid; clear it to compare with the original.</li>
-        <li><strong>Frequency</strong>: Full Range (default), 0–3 kHz, 3–18 kHz, or a custom range.</li>
-        <li><strong>Options</strong>: logarithmic frequency axis, 1/12-, 1/6- or 1/3-octave smoothing, dynamic range (default 50 dB), normalization to the maximum, and Lock color scale for comparing planes, ears and projects on one scale.</li>
-      </ul>
-      <p>The viewer keeps these settings when you switch ears or projects. Hover over the plot to read frequency, angle and level. Click a direction to show its spectrum below the plot.</p>
-      <p><strong>Directions</strong> shows every direction of the file as a point on a sphere around the head mesh used for the simulation of that ear, with the selected plane drawn as a line and the simulated pinna highlighted. Points are coloured by broadband level, or by the level at the frequency or time under the pointer in the plot. Drag, swipe with two fingers or scroll to rotate the sphere, and pinch to zoom. Click points to add their spectra to the plot below the heatmap, up to six at a time; clear them with the close button. <strong>Export PNG…</strong> saves the current view as a figure.</p>
-      <figure>
-        <a href="../assets/screenshots/hrtf-viewer.jpg" data-light-href="../assets/screenshots/hrtf-viewer.jpg" data-dark-href="../assets/screenshots/hrtf-viewer-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hrtf-viewer-dark.png"><img src="../assets/screenshots/hrtf-viewer.jpg" alt="Right-ear SOFA plot showing median-plane magnitude by frequency and elevation." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>SOFA plot, left ear: median plane magnitude over frequency and elevation.</figcaption>
-      </figure>
-
-      <h2 id="export-and-process-sofa">Export and process SOFA</h2>
-      <p>Expand <strong>Postprocessing</strong> to choose an output folder, normalization and level offset, HRIR resampling, and spatial HRTF upsampling. Resampling changes the sample rate; spatial upsampling adds source directions while retaining the sample rate and HRIR length.</p>
-      <p>Spatial upsampling has its own subdivision level and normalization setting. Its files go to <code>Upsampled/</code>, next to the original exports.</p>
-      <p>The export holds one HRTF and one HRIR per evaluation grid, for example <code>HRTF_ARI_Grid_merged.sofa</code> and <code>HRIR_ARI_Grid_merged_48000Hz.sofa</code>. The HRIR name ends in its sample rate. Files for both ears use the SimpleFreeFieldHRTF and SimpleFreeFieldHRIR conventions with the left ear as the first receiver. <a href="cli.html#sofa-files">SOFA files</a> describes the conventions and the level offset in detail.</p>
-      <figure>
-        <a href="../assets/screenshots/postprocessing.jpg" data-light-href="../assets/screenshots/postprocessing.jpg" data-dark-href="../assets/screenshots/postprocessing-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/postprocessing-dark.png"><img src="../assets/screenshots/postprocessing.jpg" alt="SOFA export: level offset, HRIR resampling, and spatial upsampling." width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>SOFA export: level offset, HRIR resampling, and spatial upsampling.</figcaption>
-      </figure>
-
-      <h2 id="manage-projects-and-outputs">Manage projects and outputs</h2>
-      <p>Use sidebar folders to group projects. Duplicate a project to keep a separate version with its results. When removing a project, check the confirmation: the app may offer to move its folder to Trash or the Recycle Bin. Imported and protected folders remain on disk. <a href="desktop-app.html#reset-outputs">Reset Outputs</a> deletes generated outputs but keeps inputs and manual work; back up results you need first.</p>
-
-      <nav class="pager" aria-label="More documentation"><a class="prev" href="manual-fitting.html"><small>Previous</small>Manual PPM fitting</a><a class="next" href="cli.html"><small>Next</small>Python CLI</a></nav>
-    </main>
-
-    <aside class="docs-toc">
-      <nav aria-label="On this page">
-        <p>On this page</p>
-        <a href="#check-simulation-settings">Check simulation settings</a>
-        <a href="#place-microphones">Place microphones</a>
-        <a href="#run-and-monitor">Run and monitor</a>
-        <a href="#explore-pressure-fields">Explore pressure fields</a>
-        <a href="#view-hrtf-plots">View HRTF plots</a>
-        <a href="#export-and-process-sofa">Export and process SOFA</a>
-        <a href="#manage-projects-and-outputs">Manage projects and outputs</a>
-      </nav>
-    </aside>
-  </div>
-
+<section id="export-and-process-sofa">
+<div class="text"><h2>Export</h2>
+<p>You get one HRTF and one HRIR file per grid, with the left ear first. The HRIR file name ends in its sample rate.</p>
+<p><b>Level offset</b> lowers the level of every file, by 30 dB unless you change it.</p>
+<p><b>Resample HRIRs</b> sets their sample rate, 48 kHz by default. The HRTF doesn’t change.</p>
+<p><b>Spatially upsample HRTFs</b> adds directions by interpolating. The result goes into <code>Upsampled/</code>, next to the originals. It keeps their level unless you turn on frontal normalization, which sets the front to −40 dB.</p>
+<p>The conventions are listed under <a href="cli.html#sofa-files">SOFA files</a>.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/postprocessing.jpg" data-light-href="../assets/screenshots/postprocessing.jpg" data-dark-href="../assets/screenshots/postprocessing-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/postprocessing-dark.png"><img src="../assets/screenshots/postprocessing.jpg" alt="SOFA export settings" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
+  </main>
   <footer class="site-footer">
-    <div class="footer-row wrap">
-      <p>Open source under the EUPL 1.2.</p>
-      <nav aria-label="Footer"><a href="../">Home</a><a href="../#downloads">Download</a><a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a></nav>
-    </div>
-    <span class="wordmark" aria-hidden="true">Pinna2HRTF</span>
+    <p>Written for version 2.0. The current download is 1.1.0, so some things may differ.</p>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">Report a problem</a>
   </footer>
-  <script src="screenshot-theme.js" defer></script>
+  <script src="copy.js"></script>
+  <script src="screenshot-theme.js"></script>
 </body>
 </html>

@@ -1,99 +1,62 @@
-const copyButton = document.querySelector("[data-copy]");
-const copyStatus = document.querySelector(".copy-status");
+// Stickers can be dragged anywhere on the page, or moved with the arrow keys.
+(() => {
+  const stickers = [...document.querySelectorAll(".sticker")];
+  const reset = document.getElementById("reset-stickers");
 
-const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
-
-document.querySelectorAll(".draggable-sticker").forEach((sticker) => {
-  const area = sticker.closest(".content-section");
-  if (!area) return;
-
-  const art = sticker.querySelector("img");
-  if (art && window.CSS?.supports?.("mask", "url(a.png) center / 100% 100% no-repeat")) {
-    sticker.style.setProperty("--art", `url("${art.getAttribute("src")}")`);
-    const showGloss = () => sticker.classList.add("has-art");
-    if (art.complete && art.naturalWidth) showGloss();
-    else art.addEventListener("load", showGloss, { once: true });
-  }
-
-  let drag = null;
-
-  const placeFromCurrentPosition = () => {
-    const left = clamp(sticker.offsetLeft, 0, area.clientWidth - sticker.offsetWidth);
-    const top = clamp(sticker.offsetTop, 0, area.clientHeight - sticker.offsetHeight);
-    sticker.style.left = `${left}px`;
-    sticker.style.top = `${top}px`;
-    sticker.style.right = "auto";
-    sticker.style.bottom = "auto";
-    return { left, top };
+  const place = (sticker, x, y) => {
+    sticker.at = [x, y];
+    sticker.style.setProperty("--x", `${x}px`);
+    sticker.style.setProperty("--y", `${y}px`);
+    if (reset) reset.hidden = !stickers.some((s) => s.at && (s.at[0] || s.at[1]));
   };
-
-  const finishMove = () => {
-    if (!drag) return;
-    drag = null;
-    sticker.classList.remove("is-dragging", "is-released");
+  const stick = (sticker) => {
+    sticker.classList.remove("is-held", "is-stuck");
     void sticker.offsetWidth;
-    sticker.classList.add("is-released");
+    sticker.classList.add("is-stuck");
   };
 
-  sticker.addEventListener("pointerdown", (event) => {
-    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
-    event.preventDefault();
-    sticker.classList.remove("is-released");
-    const position = placeFromCurrentPosition();
-    drag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, ...position };
-    sticker.classList.add("is-dragging");
-    sticker.setPointerCapture(event.pointerId);
-  });
-
-  sticker.addEventListener("pointermove", (event) => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const maxLeft = area.clientWidth - sticker.offsetWidth;
-    const maxTop = area.clientHeight - sticker.offsetHeight;
-    const left = clamp(drag.left + event.clientX - drag.x, 0, maxLeft);
-    const top = clamp(drag.top + event.clientY - drag.y, 0, maxTop);
-    sticker.style.left = `${left}px`;
-    sticker.style.top = `${top}px`;
-  });
-
-  sticker.addEventListener("pointerup", finishMove);
-  sticker.addEventListener("pointercancel", finishMove);
-  sticker.addEventListener("lostpointercapture", finishMove);
-
-  sticker.addEventListener("keydown", (event) => {
-    const distance = event.shiftKey ? 2 : 10;
-    const moves = {
-      ArrowLeft: [-distance, 0],
-      ArrowRight: [distance, 0],
-      ArrowUp: [0, -distance],
-      ArrowDown: [0, distance],
+  stickers.forEach((sticker) => {
+    const art = sticker.querySelector("img");
+    const gloss = () => {
+      sticker.style.setProperty("--art", `url("${art.src}")`);
+      sticker.classList.add("has-art");
     };
-    const move = moves[event.key];
-    if (!move) return;
-    event.preventDefault();
-    sticker.classList.remove("is-released");
-    const position = placeFromCurrentPosition();
-    sticker.style.left = `${clamp(position.left + move[0], 0, area.clientWidth - sticker.offsetWidth)}px`;
-    sticker.style.top = `${clamp(position.top + move[1], 0, area.clientHeight - sticker.offsetHeight)}px`;
-    void sticker.offsetWidth;
-    sticker.classList.add("is-released");
+    if (art.complete && art.naturalWidth) gloss(); else art.addEventListener("load", gloss, { once: true });
+
+    let grab = null;
+    sticker.addEventListener("pointerdown", (event) => {
+      if (!event.isPrimary || event.button !== 0) return;
+      const [x, y] = sticker.at || [0, 0];
+      const box = sticker.getBoundingClientRect();
+      const left = box.left + scrollX, top = box.top + scrollY;
+      grab = {
+        x: x - event.pageX, y: y - event.pageY,
+        minX: x - left, maxX: x + document.documentElement.clientWidth - left - box.width,
+        minY: y - top, maxY: y + document.documentElement.scrollHeight - top - box.height,
+      };
+      sticker.setPointerCapture(event.pointerId);
+      sticker.classList.remove("is-stuck");
+      sticker.classList.add("is-held");
+    });
+    sticker.addEventListener("pointermove", (event) => {
+      if (!grab) return;
+      place(sticker,
+        Math.min(Math.max(grab.x + event.pageX, grab.minX), grab.maxX),
+        Math.min(Math.max(grab.y + event.pageY, grab.minY), grab.maxY));
+    });
+    const drop = () => { if (grab) { grab = null; stick(sticker); } };
+    sticker.addEventListener("pointerup", drop);
+    sticker.addEventListener("pointercancel", drop);
+
+    sticker.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? 2 : 14;
+      const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
+      if (!move) return;
+      event.preventDefault();
+      const [x, y] = sticker.at || [0, 0];
+      place(sticker, x + move[0], y + move[1]);
+    });
   });
-});
 
-copyButton?.addEventListener("click", async () => {
-  const target = document.getElementById(copyButton.dataset.copy);
-  if (!target || !navigator.clipboard) {
-    copyStatus.textContent = "Clipboard access is unavailable in this browser.";
-    return;
-  }
-
-  try {
-    await navigator.clipboard.writeText(target.innerText);
-    copyButton.textContent = "Copied";
-    copyStatus.textContent = "Setup commands copied.";
-    window.setTimeout(() => {
-      copyButton.textContent = "Copy";
-    }, 1800);
-  } catch {
-    copyStatus.textContent = "Could not copy. Select the commands to copy them manually.";
-  }
-});
+  reset?.addEventListener("click", () => stickers.forEach((sticker) => { place(sticker, 0, 0); stick(sticker); }));
+})();

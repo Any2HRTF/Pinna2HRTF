@@ -3,156 +3,96 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Use the Pinna2HRTF desktop app to organize projects, run acoustic simulation stages, and inspect results.">
-  <title>The desktop app — Pinna2HRTF docs</title>
-  <link rel="icon" href="../favicon-macos.png?v=glass-ear2" type="image/png" sizes="512x512">
-  <link rel="shortcut icon" href="../favicon-macos.png?v=glass-ear2" type="image/png">
-  <link rel="apple-touch-icon" href="../favicon-macos.png?v=glass-ear2">
-  <link rel="stylesheet" href="../styles.css?v=7">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>The app · Pinna2HRTF docs</title>
+  <meta name="description" content="Install the Pinna2HRTF app, set up a project and run the workflow.">
+  <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="../favicon-macos.png">
+  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="../" aria-label="Pinna2HRTF home"><img src="../assets/app-icon.webp?v=glass-ear2" alt="" width="32" height="32" decoding="async">Pinna2HRTF</a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="../#downloads">Download</a>
-      <a href="index.html" aria-current="page">Docs</a>
-      <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
-    </nav>
+  <header class="site-header">
+    <a class="brand" href="../index.html"><img src="../assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="index.html" aria-current="true">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="../index.html#downloads">Download</a>
   </header>
+  <div class="strip" style="background-position-y: 14.3%"></div>
+  <nav class="pages" aria-label="Documentation">
+    <a href="index.html">Start</a>
+    <a href="desktop-app.html" aria-current=page>App</a>
+    <a href="scan-preparation.html">Head scans</a>
+    <a href="manual-fitting.html">Manual fitting</a>
+    <a href="results.html">Simulation and results</a>
+    <a href="cli.html">CLI</a>
+    <a href="cli-json.html">JSON commands</a>
+    <a href="building.html">Building</a>
+  </nav>
+  <main id="main">
+    <div class="intro"><h1>The app</h1><p>Everything the app needs comes with the installer, and it runs offline.</p></div>
+<section id="install">
+<div class="text"><h2>Install</h2>
+<p><b>macOS 14 or later, Apple Silicon.</b> Drag the app from the DMG to Applications. If macOS blocks it, choose <b>Open Anyway</b> in System Settings, Privacy &amp; Security.</p>
+<p><b>Windows 10 (2004) or 11, x64.</b> Run the installer. It isn’t signed, so Windows may warn you. ARM is untested.</p></div>
+</section>
 
-  <div class="docs-layout wrap">
-    <aside class="docs-sidebar">
-      <nav aria-label="Documentation pages">
-        <a href="index.html">Getting started</a>
-        <a href="desktop-app.html" aria-current="page">Desktop app</a>
-        <a href="scan-preparation.html">Head scans &amp; ear editing</a>
-        <a href="manual-fitting.html">Manual PPM fitting</a>
-        <a href="results.html">Simulation &amp; results</a>
-        <a href="cli.html">Python CLI</a>
-        <a href="building.html">Build from source</a>
-      </nav>
-    </aside>
+<section id="steps">
+<div class="text"><h2>The steps</h2>
+<p>The list on the right runs from top to bottom. The live log shows progress, and <b>Open Log</b> has the details when a step fails.</p>
+<p>If you change a setting that affects existing results, the app offers to cancel, reset from that step on, or make the change in a copy of the project.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th>Step</th><th>What you set</th></tr></thead><tbody><tr><td>Project setup</td><td>Name and save location</td></tr><tr><td>Preparation</td><td><a href="scan-preparation.html">Head scan</a> or ear meshes, and ear edits</td></tr><tr><td>Parametric ear model</td><td>Off, Mesh2PPM, or a <a href="manual-fitting.html">manual fit</a></td></tr><tr><td>Head model</td><td>Ear distance and offset, head shape</td></tr><tr><td>Torso model</td><td>Off, geometric or acoustic</td></tr><tr><td>Simulation setup</td><td><a href="results.html">Microphones, grid, frequencies, mesh grading</a></td></tr><tr><td>Calculation</td><td>How much of your computer NumCalc may use</td></tr><tr><td>SOFA export</td><td>Level, sample rate, spatial upsampling</td></tr></tbody></table></div></div></section>
 
-    <main class="docs-content" id="main">
-      <h1>The desktop app</h1>
-      <p class="lede">The macOS and Windows apps let you view meshes, set up a project, run the pipeline, and inspect the results in one place. Once installed, everything runs offline.</p>
-      <p class="version-note">Written for version 2.0. The current download is v1.1.0, so a few things may look different in your copy.</p>
+<section id="head-model">
+<div class="text"><h2>Head</h2>
+<p>The app builds an egg-shaped head around your ears, sized from the distance between them. Clear a field to go back to the measured value.</p>
+<p><b>Ear distance</b> is the mean distance of the ears from the head centre. <b>Ear offset</b> shifts both ears towards the person’s left. With ears at 75 mm (left) and 70 mm (right), the distance is 72.5 mm and the offset +2.5 mm.</p></div>
+<div class="side"><figure><a href="../assets/screenshots/simulation-mesh.jpg" data-light-href="../assets/screenshots/simulation-mesh.jpg" data-dark-href="../assets/screenshots/simulation-mesh-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/simulation-mesh-dark.png"><img src="../assets/screenshots/simulation-mesh.jpg" alt="Head model settings with ear distance, ear offset and head shape" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
-      <h2 id="1-install-the-app">1. Install the app</h2>
-      <ul>
-        <li><strong>macOS:</strong> Apple Silicon, macOS 14 or later. Open the DMG and move Pinna2HRTF to Applications. The published DMG is ad-hoc signed and not notarized. If macOS blocks the first launch, choose <strong>Open Anyway</strong> in System Settings → Privacy &amp; Security.</li>
-        <li><strong>Windows:</strong> x64, Windows 10 version 2004 or later, or Windows 11. Windows ARM has not been tested. The installer is not digitally signed.</li>
-      </ul>
-      <p>The desktop app includes Python, the inference models, and simulation tools. You do not need to install Python, Blender, or <code>uv</code> separately.</p>
+<section id="torso">
+<div class="text"><h2>Torso</h2>
+<p><b>Geometric</b> adds a neck and upper torso to the mesh. Their size comes from average proportions, not from your scan.</p>
+<p><b>Acoustic</b> keeps the torso out of the simulation and adds its reflection and shadow during export. It is an experimental model. You can change its gain, shadow and mix without simulating again. A new delay model or angular gap needs Simulation setup.</p>
+<p>Switching to or from Geometric always needs a new simulation. Switching between Off and Acoustic only does if the grid has to change.</p></div>
+</section>
 
-      <h2 id="2-create-a-project">2. Create a project</h2>
-      <ol>
-        <li>Create a project or import an existing project folder.</li>
-        <li>Choose a project save location and add the left ear, right ear, or both. You can also enable full-head scan preparation; see the <a href="scan-preparation.html">scan preparation guide</a>.</li>
-        <li>Use sidebar folders to organize projects. You can move projects between folders or duplicate them with their results. Removing a folder returns its projects to the main list. When removing a project, check the confirmation: the app may offer to move its folder to Trash or the Recycle Bin. On Windows, the app can also offer to recycle an existing folder when its saved project settings match the registered project. Imported and protected folders remain on disk.</li>
-      </ol>
-      <aside class="note">
-      <p><strong>Projects and app settings live in different places.</strong> Outputs go to your project folder. App preferences, cached resources, and the project registry are stored elsewhere.</p></aside>
-      <p>For detailed illustrated workflows, see <a href="manual-fitting.html">manual PPM fitting</a> and <a href="results.html">simulation and results</a>.</p>
+<section id="viewers">
+<div class="text"><h2>Moving around in 3D</h2>
+<p><b>Show Axes</b> draws X forward (red), Y to the left (green) and Z up (blue), with the origin between the ear canals.</p>
+<p>On a touch display, one finger rotates, two pan, and a pinch zooms.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th></th><th>Mac</th><th>Windows</th></tr></thead><tbody><tr><td>Rotate</td><td>Drag</td><td>Drag</td></tr><tr><td>Pan</td><td>Two-finger scroll, or middle-drag</td><td>Shift-right-drag, or two fingers</td></tr><tr><td>Zoom</td><td>Pinch or scroll wheel</td><td>Pinch or scroll wheel</td></tr><tr><td>Reset the view</td><td>Two-finger double-tap</td><td></td></tr></tbody></table></div></div></section>
 
-      <h3 id="windows-project-defaults">Project Defaults</h3>
-      <p>On Windows, open <strong>Help → App settings → Project Defaults</strong>; on Mac, open <strong>Settings → Project Defaults</strong> to choose settings for newly created projects. Defaults are grouped by workflow step. Adaptive FMM expansion length is shown directly under Calculation.</p>
-      <p>The <strong>Parametric ear model</strong> default is off; turning it on reveals the default method and Mesh2PPM model. In SOFA export, each option is an expander with its switch in the header. Turning on <strong>Apply level offset</strong>, <strong>Resample HRIRs</strong> or <strong>Spatially upsample HRTFs</strong> reveals its related settings. Turning it off collapses those settings and keeps their values for later use.</p>
-      <p><strong>Reset to defaults…</strong> beside the page heading restores the CLI-provided factory defaults, including the default project parent, input handling and evaluation grid. A confirmation is shown first. Existing projects, notification preferences and tool overrides stay unchanged.</p>
-      <p><strong>Save defaults…</strong> stores the Project Defaults page in a versioned JSON file; <strong>Load defaults…</strong> validates and restores it after confirmation. Both platforms use the same versioned preset format. These files include the default project location and evaluation-grid path, so custom paths must be valid and available on the computer loading them. They exclude notification preferences, tool overrides and existing project data. Information buttons beside settings reuse the workflow help and explain defaults-only choices such as copying or referencing input files.</p>
-      <p><strong>Ear cropping &amp; remeshing</strong> contains the crop margins, lateral limits and target edge length. Head and torso settings have their own <strong>Head model</strong> and <strong>Torso model</strong> steps between the parametric ear model and simulation setup. On Mac, opening either step or changing one of its values selects <strong>Head preview</strong> in the main viewer; on Windows, opening its <strong>Head shape</strong> group or changing a head parameter does. Opening the group reuses the cached preview without a loading cycle. The CLI generates the head and positioned ear meshes once when no matching preview exists, then regenerates them only when head parameters or source meshes change. The regular viewer controls remain available, and camera position is retained during updates. A native progress indicator on a contrasting surface identifies loading; Windows uses the same indicator for ordinary mesh loads. Choose another entry in the preview selector to return to other meshes or results. App-wide defaults do not supply input meshes.</p>
+<section id="ear-editor-gestures">
+<div class="text"><h2>Selecting faces in the ear editor</h2>
+<p>On a touch display, set <b>Touch</b> to Select, Add or Remove to draw the lasso with one finger.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th></th><th>Mac</th><th>Windows</th></tr></thead><tbody><tr><td>Select with a lasso</td><td>⌥ drag</td><td>Alt-drag</td></tr><tr><td>Add</td><td>⇧⌥ drag</td><td>Shift-Alt-drag</td></tr><tr><td>Remove</td><td>⌘⌥ drag</td><td>Ctrl-Alt-drag</td></tr><tr><td>Toggle one face</td><td>⌥ click</td><td>Alt-click</td></tr></tbody></table></div></div></section>
 
-      <h2 id="3-check-the-inputs">3. Check the inputs</h2>
-      <p>The parametric ear model is optional and off by default. In the <strong>Parametric ear model</strong> step, turn on <strong>Parametric ear model</strong> and choose a method: <strong>Automatic with Mesh2PPM</strong> predicts a parametric pinna model (PPM) from each ear mesh, and <strong>Manual PPM fitting</strong> uses the fit you save for each ear. When the switch is off, preprocessing uses the ear meshes as they are. You can inspect the mesh in the viewer before continuing.</p>
-      <p>Project settings include the evaluation grid, ear distance and mesh parameters, frequency range, source setup, and optional scan-preparation controls. The run panel controls available stages and local NumCalc resource limits.</p>
+<section id="project-defaults">
+<div class="text"><h2>Defaults for new projects</h2>
+<p>Set them in <b>Settings, Project Defaults</b> on a Mac, or <b>Help, App settings, Project Defaults</b> on Windows. Existing projects don’t change.</p>
+<p>You can save the defaults to a file and load them on another computer. The file includes the project location and grid path, so check that both exist there.</p></div>
+</section>
 
-      <h3 id="3d-viewers">3D viewers</h3>
-      <p>The main viewer, Head model preview, pressure viewer, manual PPM fit and ear editor share the same navigation. On Mac: drag or right-drag to rotate, scroll with two fingers or middle-drag to pan, pinch or use the scroll wheel to zoom, and double-tap with two fingers to reset the view. Option-scroll rotates, Shift-right-drag pans and Command-scroll zooms. Arrow keys rotate, Shift-arrow keys pan, and + and − zoom. On Windows: drag with the left, right or middle mouse button to rotate, Shift-right- or Shift-middle-drag to pan and use the wheel to zoom; on a precision touchpad, move two fingers to pan, hold Alt to rotate and pinch to zoom.</p>
-      <p>Choose Sound pressure from Preview. On Windows, the bar below the viewer header contains the ear, frequency, surface, quantity and color-scale lock; the ear menu switches between the two ears’ simulations once both have results. The plot displays the current scale and units. Use Refresh to check for additional calculated frequencies.</p>
-      <p>On a Mac with a touch display (macOS 27 or later), drag with one finger to rotate, drag with two fingers to pan and pinch to zoom. In the ear editor, the <strong>Touch</strong> control in Selection sets what a one-finger drag on the display does: <strong>Navigate</strong> rotates, while <strong>Select</strong>, <strong>Add</strong> and <strong>Remove</strong> draw a lasso and a tap selects or deselects a face. The control appears only on Macs with a touch display; mouse and trackpad input work the same either way.</p>
-      <p><strong>Show Axes</strong> in each viewer's controls overlays the coordinate system: world axes through the origin and an orientation indicator (X red, Y green, Z blue). The axes use the head frame: origin between the ear canals, X forward, Y left, Z up. On Mac the command is also in View › Show Axes (⌥⌘A). The setting is shared by all viewers and kept between sessions; it is off by default. The scan alignment editor has its own <strong>Show axes and plane</strong> option, on by default, which shows scan coordinates until the alignment is applied.</p>
-      <h3 id="ear-editor-gestures">Ear editor</h3>
-      <p>In the Windows ear editor on a touch display, use one finger to rotate, two fingers to pan and pinch to zoom. Under <strong>Selection</strong>, the <strong>Touch</strong> control starts on <strong>Navigate</strong>. Choose <strong>Select</strong>, <strong>Add</strong> or <strong>Remove</strong> to draw a lasso with one finger. Tap to toggle a single face. Adding a second finger cancels the lasso before moving the view. Mouse and Precision Touchpad commands remain available in every mode.</p>
-      <p>Dragging rotates the ear in every tool, so a trackpad works without a mouse. Selection uses Option on Mac and Alt on Windows:</p>
-      <ul>
-        <li><strong>Option-drag</strong> (Alt-drag): draw a lasso that replaces the selection.</li>
-        <li><strong>Shift-Option-drag</strong> (Shift-Alt-drag): add to the selection.</li>
-        <li><strong>Command-Option-drag</strong> (Ctrl-Alt-drag): remove from the selection.</li>
-        <li><strong>Option-click</strong> (Alt-click): select or deselect one face.</li>
-      </ul>
-      <p>The inspector lists these gestures. Saving is unavailable while faces are selected or the Cutting Plane tool is active; the editor shows which step is missing. Delete or clear the selection, and apply the cut or return to Select Faces.</p>
+<section id="reset-outputs">
+<div class="text"><h2>Resetting and removing</h2>
+<p><b>Reset Outputs</b> deletes generated results. It keeps your inputs, ear edits, scan alignment and manual fits.</p>
+<p>When you remove a project, the app may offer to move its folder to the Trash. Read that dialog before you confirm. Imported folders stay on disk.</p></div>
+</section>
 
-      <h2 id="4-prepare-solve-and-export">4. Prepare, solve, and export</h2>
-      <ol>
-        <li>Use <strong>Scan Preparation</strong> if your project starts with a full-head scan.</li>
-        <li><strong>Mesh2PPM Inference</strong> runs when the parametric ear model uses <strong>Automatic with Mesh2PPM</strong>.</li>
-        <li><strong>Preprocessing</strong> creates the simulation project geometry and setup files.</li>
-        <li><strong>NumCalc</strong> computes the acoustic field; local runs can limit parallel instances, CPU load, and memory where supported.</li>
-        <li><strong>SOFA export and postprocessing</strong> save the acoustic results.</li>
-      </ol>
-      <p>The workflow list in the app follows the same order: <strong>Project setup</strong> (name, save location and the Pinna2HRTF version that created the project), <strong>Preparation</strong> (full-head scan or ear meshes, alignment, ear extraction and ear edits), <strong>Parametric ear model</strong> (<strong>Off</strong>, <strong>Automatic with Mesh2PPM</strong> or <strong>Manual PPM fitting</strong>, plus ear canal closure), <strong>Head model</strong> (ear distance, ear offset, head shape and how the ear is attached to the head), <strong>Torso model</strong> (off, geometric or acoustic torso), <strong>Simulation setup</strong> (microphones, evaluation grid, frequencies and mesh grading), <strong>Calculation</strong> (NumCalc) and <strong>SOFA export</strong>.</p>
-      <p>Changing a setting that affects existing results asks whether to cancel, reset outputs from the affected workflow step, or duplicate the project and apply the change to the copy. A reset removes tracked generated files and preserves inputs, editor work, and modified or untracked files. Calculation speed settings leave results current. Changing the acoustic torso delay model or maximum angular gap requires Simulation setup. Reflection gain, torso shadow, reflection mix normalization, source distance, and turning acoustic torso off only require a new SOFA export. Enabling acoustic torso or switching to or from geometric torso requires Simulation setup.</p>
-      <p>In Head model, <strong>Ear distance</strong> sets the mean distance of the ears from the head centre and <strong>Ear offset</strong> moves both ears toward the person’s left (negative: right) without changing the head. Below the fields, the app shows the resulting left and right distances as calculated by <code>Pinna2HRTF geometry</code>; it reports an offset that would move an ear to or past the head centre.</p>
-      <p>Head shape shows top and front outlines with the resulting diameters and taper on both platforms. Geometric torso settings show the neck and torso from the top and front, with torso width, depth and height. With ear meshes loaded, the neck diameter follows the resolved head radius and is also labelled. In Project Defaults the neck is schematic until a head radius is available.</p>
-      <p>Clear a numeric setting and press Enter or leave the field to restore its default, or use its clear button to reset immediately. Ear distance, Ear offset and Head radius restore automatic measurement from the meshes. Existing output-reset confirmations also apply to these resets.</p>
-      <p>Resetting an already-automatic value keeps the displayed measurement and preview. Resetting an override to an identical automatic value saves automatic mode and retains the preview. Geometry fields share source measurements, and the viewer updates only the components whose resolved geometry changed. The previous mesh and field values remain visible during updates, and the camera position is preserved.</p>
-      <p>Ear offset describes the resulting lateral midpoint of the ear attachments. For left and right distances of 75 and 70 mm, the fields show a mean distance of 72.5 mm and offset of +2.5 mm. Entering zero centres the attachment positions; clearing restores the measured offset. With one ear, automatic offset is zero.</p>
-      <p>Use Preview to inspect available meshes and plots. Every workflow lists them in the same order: Head scan, Left and Right input ear, Left and Right prepared ear, Left and Right parametric ear model, Head model, Left and Right simulation mesh, Sound pressure, then SOFA plot. An entry appears once its file exists; with individual ear meshes, a prepared ear appears only after that ear was edited, and parametric ear models appear only with Mesh2PPM or manual PPM fitting. The live log reports stage activity; <strong>Open Log</strong> shows lower-level details. For microphone placement, see <a href="results.html#place-microphones">Simulation and results</a>.</p>
-
-      <h2 id="5-keep-and-manage-results">5. Keep and manage results</h2>
-      <p>Generated inference, prepared-ear, simulation, and SOFA results are stored with the project. <strong id="reset-outputs">Reset Outputs</strong> deletes generated outputs. It keeps configured inputs, saved ear edits, scan alignments, manual PPM fits, and their Blender files. Back up results you need first.</p>
-      <figure>
-        <a href="../assets/screenshots/desktop-workspace.jpg" data-light-href="../assets/screenshots/desktop-workspace.jpg" data-dark-href="../assets/screenshots/desktop-workspace-dark.png" aria-label="Open the full-size screenshot"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/desktop-workspace-dark.png"><img src="../assets/screenshots/desktop-workspace.jpg" alt="Pinna2HRTF showing a simulation mesh, project settings, and workflow status, with standard macOS window controls" width="2484" height="1600" loading="lazy" decoding="async"></picture></a>
-        <figcaption>The project workspace: ear geometry in the center, input settings and pipeline progress on the right.</figcaption>
-      </figure>
-
-      <h2 id="choose-output-processing">Choose output processing</h2>
-      <p><strong>Resampling</strong> changes the HRIR sample rate and is on by default at 48,000 Hz. <strong>Spatial HRTF upsampling</strong> adds source directions by interpolating between the simulated directions; it does not change the sample rate or HRIR length. Upsampled files are saved separately in <code>Upsampled/</code>, and the original exports are kept.</p>
-      <p>Spatially upsampled HRIRs keep the level of the exported HRIRs. The optional frontal normalization (off by default) replaces that level with a −40 dB frontal reference. It is independent of the postprocessing level offset.</p>
-
-      <h2 id="troubleshooting">Troubleshooting</h2>
-      <dl class="troubleshooting">
-        <dt>Prepared ears look misplaced or incomplete</dt>
-        <dd>Check scan orientation, selected sides, crop rotation, and crop placement. Review the ear meshes before continuing to preprocessing.</dd>
-        <dt>A stage reports an error</dt>
-        <dd>Click <strong>Open Log</strong> for the failing stage and check the configured input paths. Keep the log and configuration when reporting the problem.</dd>
-        <dt>No SOFA results are available</dt>
-        <dd>Confirm that NumCalc completed and that export and postprocessing ran. A prepared simulation project alone does not contain the final acoustic results.</dd>
-      </dl>
-
-      <h2 id="next">Where to go next</h2>
-      <p>Continue with <a href="scan-preparation.html">full-head scan preparation and ear editing</a>, or use the <a href="cli.html">Python CLI guide</a> for scripted runs.</p>
-
-      <nav class="pager" aria-label="More documentation"><a class="prev" href="index.html"><small>Previous</small>Getting started</a><a class="next" href="scan-preparation.html"><small>Next</small>Head scans &amp; ear editing</a></nav>
-    <section><h2>Torso modelling</h2><p>Choose Off, Geometric or Acoustic under Torso modelling. Both apps show it in the Torso model step. Off is the default. Geometric adds neck and upper-torso geometry to the preview and simulation mesh, with width, depth and height in millimetres. Acoustic keeps the simulated head torso-free and applies reflection and shadow during SOFA export.</p><p>The acoustic model evaluates all source elevations. All acoustic controls, including gain, shadow, mix normalization and delay, are in Torso model and appear only when Acoustic is selected. Maximum angular gap controls how closely the simulation grid covers reflection directions. The app preserves left/right symmetry when the input grid is symmetric. The grid summary shows requested and simulated direction counts after preparation; helper directions are removed from the exported SOFA. Reflection lookup uses the nearest simulated HRTF without blending neighbouring directions. SOFA export saves a torso-corrected HRTF and the HRIR derived from it. The HRIR filename includes its sample rate. Editing gain, shadow, mix normalization, or delay requires only SOFA export again and reuses valid simulation results. Switching between Off and Acoustic keeps the solver files. If the simulated grid already matches the grid the new mode requires, only SOFA export needs to run again. Otherwise run Simulation setup again. Switching to or from Geometric always requires Simulation setup again. Head preview displays the geometry actually simulated, so Acoustic shows a head without torso geometry.</p><p>Project Defaults offers the same options for newly created projects. Stored defaults and imported projects preserve acoustic settings. Information buttons explain each parameter; all processing and validation use the public CLI.</p></section>
-</main>
-
-    <aside class="docs-toc">
-      <nav aria-label="On this page">
-        <p>On this page</p>
-        <a href="#1-install-the-app">1. Install the app</a>
-        <a href="#2-create-a-project">2. Create a project</a>
-        <a href="#3-check-the-inputs">3. Check the inputs</a>
-        <a href="#4-prepare-solve-and-export">4. Prepare, solve, and export</a>
-        <a href="#5-keep-and-manage-results">5. Keep and manage results</a>
-        <a href="#choose-output-processing">Choose output processing</a>
-        <a href="#troubleshooting">Troubleshooting</a>
-        <a href="#next">Where to go next</a>
-      </nav>
-    </aside>
-  </div>
-
+<section id="troubleshooting">
+<div class="text"><h2>When something goes wrong</h2>
+<p><b>The ears look cut off or misplaced.</b> Check the scan alignment, crop rotation and crop margins.</p>
+<p><b>A step fails.</b> Open the log and check the input paths. Attach the log and <code>Project Settings.yaml</code> if you <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">report it</a>.</p>
+<p><b>There is no SOFA file.</b> Calculation has to finish first, then SOFA export has to run.</p></div>
+</section>
+  </main>
   <footer class="site-footer">
-    <div class="footer-row wrap">
-      <p>Open source under the EUPL 1.2.</p>
-      <nav aria-label="Footer"><a href="../">Home</a><a href="../#downloads">Download</a><a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a></nav>
-    </div>
-    <span class="wordmark" aria-hidden="true">Pinna2HRTF</span>
+    <p>Written for version 2.0. The current download is 1.1.0, so some things may differ.</p>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">Report a problem</a>
   </footer>
-  <script src="screenshot-theme.js" defer></script>
+  <script src="copy.js"></script>
+  <script src="screenshot-theme.js"></script>
 </body>
 </html>

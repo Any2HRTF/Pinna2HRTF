@@ -1,170 +1,143 @@
-const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+// The plot in the hero: one row per elevation (210 to -30 degrees), one character per
+// frequency (187.5 Hz to 24 kHz). "(" is 0 dB and each following character is 1 dB less.
+// Read back from assets/screenshots/hrtf-viewer-dark.png.
+const ROWS = [
+ ">>>=<<<<;::988765432222223334456667889999878;@DDB?<:8654333456666666555568:<>@BCCBA@?>>==<<=>>?@@@@@@?>=<;;;<=?@ABCEGKLJGFFFFFFF",
+ ">>>=<<<<;::988765432222222333445666788888766:?FNHB><97543334456666665555689;=?ABBBA@@??>>>>>?@@AAAAA@?>=<;;<<>?@ABCCCDDDDDDDDDEF",
+ ">>>><<<<;::9887654322222222334445566788876558<BJNE@<:8643334456666665555689;<>@AAAAA@@@@@@@@AABBBBBA@?>=<;;<=>@ABBBA@@@@AABBBCCD",
+ ">>>><<<<;::9887654322222222233344556677665436:>CGEA>:8643334455666665555679:<=>@@@@@AAAABBBBBCCCCBBA@?>=<<<<=?@ABBB@?==>?@@AABBB",
+ ">>>><<<<;::98876543322222222233344456666542248<?CDB><9643334455666666555678:;<=>??@@@AABBCCDDEEDDDCBA@>=<<<<=>@AABA@><<<=>?@@AAB",
+ ">>>><<<<;::988765433221222222223344455544210269<@BB@<:7543344566666665556689:;<=>>>?@@AABCDEFGGFFEDDBA@>=<<<=>?@@AA@><<<<=>>?@@A",
+ ">>>>=<<<;::9987654332212222222222334444321/.148:=@BB?<9654445666777666556689::<<<==>>?@@ABCDFHIIIHGFEDBA?>>>>?@@AAA@?=<<<==>>?@@",
+ ">>>>=<<<<;:9987654332211222222222223333210.-0269<>ADC?<976566677777776666789::;<<<<==>>>??@BDFGIJJJIHGEDBA@@@ABBCCCB@>=<==>>?@@A",
+ ">>>>=<<<<;:998865443221122222222222222210.-,.147:<?DIG@<98777888888887777889:;<<<<<<<====>>@ACEFGIIIIIGFECCBCDDEFGGFDA?>>>?@@ABB",
+ ">>>>=<<<<;::9886544322112222111122222210/.,+-0368:=@DKG@<:9889999999888889::<<<===<<<<<<<==>@BCDFFGGGGFFDCCCDDFGHILMIDB@@@AABCDE",
+ ">>>>=<<<<;::9887644322212221111111111110.-+*,/2479:<>?@?=<::::::::::99999:;<=>>>>>>===<<<==>@ACDEFFFFFEDCBBBCDEFGILPOHDCBBBCDDEF",
+ ">>>>=<<<<;::988764432221121111111111110/.,**+.14678::::::::::::::::::99::;<>@AABA@@?>>>==>>?ABDEFGGGGFFDCBBBCDFGHJLRSJFEDDEEFFGH",
+ ">>>>=<<<<;::988764432221121111100000000..,*)+.13467888877899:::::::::99::<=?ACEFFEDBA@@@@@@BCEGHIIJJJIIHFFFFGHJKMOTZSLIHHIIJKLNO",
+ ">>>>=<<<<;::98876543222221111100000000/.-+)(*-024566665556789:::::::9999:;<>@BEGJKJHGEDDDDDFGIKMNOOPPPOOOPQRTVVVTRPMJIIJMPTXZWTR",
+ ">>>>=<<<<;::99876543222221111000000000/.-+)(*-0234455444446789::::::99889:;=>@BDFGJLMLLJIIIIJLNOPQPPNMKIHFFFFFGGGGFEDDEHJKJJIIHH",
+ ">>>>=<<<<;::99876543222221111000000000/.,+)(*-02344443323456789:::::988889:<=>?@ABCDEFGGGGGGGHIJJJJIHFECA@??@@ABBBBAAABDEFFEEDDD",
+ ">>>>=<<<<<::9987654322221111100000000/..,+)(*-/1234433222346789:::::998889:;<<=>>??@@ABBBCCDDEFFFFFFDCB@>=<<=>>>????>?@BCDDDDCCC",
+ ">>>>=<<<<<::9987654322221111000000000/..,+)(*-/1233332222245789::::::98889::;<<<<===>>>?@@AABCDDDDDCBA@><<;;;<<==>>>=>@BCDDDDDCC",
+ ">>>>=<<<<<::9987654322221111000000000/..,+)(*-/1233332222245689::::::998899::;;;<<<<<<==>>?@ABBCCCBBA@?=<;:::;<<=====>?BDEFFEDDD",
+ ">>>>=<<<<<::9987654322211111000000000/..-+)(*-01233332222245689::;;;::99999::::::::;;;<<=>>@@ABBBBBBA@?=<;:::;<<<====>@CFGHHGFED",
+ ">>>>=<<<<<:::987654322211110000000000//.-+)(*-02334433222245789:;<<<;:::99:::::::::::;;<<=>?@AABBBBBA@?><;::;<<<=====>@DGJKJIHFF",
+ ">>>>=<<<<<::9987654322111110000000000//.-+*(+.0234444322234578::;<<<<;:::::::::::::::;;<<>>@@ABBBBBBA@?>=<;;;<<<=====>@DGJLNKJIG",
+ ">>>>=<<<<<::99876543221111000000000000/..,*)+.1244444432234679:;<====<<;::::::::::::::;<<>?@ABBBBCCBBA@?><<<<<======>>@CFJNWZSNL",
+ ">>>>=<<<<<::99876543221111000000000000/..,*)+.1244444432234679:;<====<<;::::::::::::::;<<>?@ABBBBCCBBA@?><<<<<======>>@CFJNWZSNL",
+ ">>>>=<<<<<::99876543221111000000000000/..,*)+.1244444432234679:;<====<<;::::::::::::::;<<>?@ABBBBCCBBA@?><<<<<======>>@CFJNWZSNL",
+ ">>>>=<<<<<::988654321100000000/000000100/.,,.246777766544578:<>@BDFHJIEB?>=<<<<<;;::;;<<<>?ABCCCCCCCBBBA@@???@@@@@@?>>>>>?????@@",
+ ">>>>=<<<<<::988654321100000000/000000100/.,,.246777766544578:<>@BDFHJIEB?>=<<<<<;;::;;<<<>?ABCCCCCCCBBBA@@???@@@@@@?>>>>>?????@@",
+ ">>>>=<<<<<::988654321100000000/000000100/.,,.246777766544578:<>@BDFHJIEB?>=<<<<<;;::;;<<<>?ABCCCCCCCBBBA@@???@@@@@@?>>>>>?????@@",
+ ">>>>=<<<<;::98765422100000000/000001122210..14689988877778:<?BDHLRXNHDA>=<;;::::::99999:::<=?ABBCCCCCCCCCDFIJKJIHFDB?=;::::::::;",
+ ">>>>=<<<<;::98764321000//00000000011222221003689::9998889;=@DGLRZRLHEB?=<;::::::9988888889:;=>@ABBBBBAA@@@ACFINSQKGB>;988888899:",
+ ">>>>=<<<<;:98876432100////000000001222333222589:::::::::<>BFJQXVQMJGDB@><<<;;:::998888777889;<>>??@??>>=<<<>@BFJTQGA=:877778889:",
+ ">>>>=<<<<;:9886543210//////0000001222344444479:::;;;<<<>@CGJLLNOPPNJHECA@?>>=<<;::98877767789:<<====<<;::::;=@BFMNE?;8666778889:",
+ ">>>>=<<<<;:9886542210/////0000001222345566679:::;<<<=>?@BDFFGILQXSMJGFFFGIHECA?=<;:98876666789::;;;;:::9888:<>AEIHC>:86678899:::",
+ ">>>>=<<<<::9876542200/..//0000011223456678899::;<<<>>?@BBBCDFILJHEB@?>>>?ADFFDB?=<::8877666789:::::::9888789;=@CEEB>:8889:::;;<<",
+ ">>>>=<<<;::9876542100/..//000011223456789:::9::;<=>?@@AAAACEHIFC@><;:98889:<=>>=<;:98877777889::::::99887789:=?ABCB@=<;<<=>>>>==",
+ ">>>><<<<;::9876532100/../000012223456789::;:9:;<=>?@@A@@@BEHGC@=<:976544456889:::99888888889:::::::::9888789:<=?@ABCCCDDDDDCBA@@",
+ ">>>><<<<;::8876432100/.//000122234566889:::::;<=>?@AA@@@ADJFA><:8765432223456778888888889::;;;;:::::::988888:;<<=>>?@CFJLMMJIFEC",
+ ">>>><<<<;:98876432100/.//001222345667889::::<=>@@AAA@??@CJJA=:8765432110112345667777889:;<==<<<;;;;::::988889::;;<<<<<>@BCDEFFGG",
+ ">>>=<<<<;:98876432100///0011223456678888889:?CCCBA@?>>>@DTC=:8654322100/00224456677889:;<>?>=<<<<<<<;;::988889:::::::;<>???@ABDF",
+ ">>>=<<<<;:98876432100///0012234566778888777:AVFB@?>=<<<>CG?:8654322100///012345677889:;<>@?><<<<<<<<<<<;:98889::::;;<=>>====>@BD",
+ ">>>=<<<<;:98876432100//001223456677777766667<@?>=<;::::<@B=97544322100///01234668899::<=>??=<<<<<==>>>=<:98889::<<=>AB?<;;;<<>@B",
+ ">>>=<<<;;:98876432100000012345677777766654458:::::99889:>@<96543322100///012456789::;<<=>>>>====>>????>=;:999:;<>@CII?;9999:;<>?",
+ ">>>=<<<;::9887643221000012234677877766554322467888777779<><9754433221000012345689::;;<<<=>>>>>>?@@AABA@><:::;<>?BFLE>9767789::<<",
+ ">>>=<<<;::9887643221000012345678877665543211245666665667:<<:865544322110112346789::;<<<<=>?@@@AABCDDEDC@>=<=>@BEGFA<965556788::;",
+ ">>>=<<<;::98876432210001223467888766554432001244444444568;=;986665443222222456789::;<<<<=>@BDDDEFGHJJJHFDBBCDFGFB?<964344567889:",
+ ">>>=<<<;::988764422110112345688887665443210.0123444444456:<<;:8887665432223456789::;<<<=>?BEIKKKLMORXZVPLJHFDCA@><:753234466789:",
+ ">>>=<<<;::98876543221112234578998766544321/..0223333333468<>=<;:::986543233456788::;<<==>@BFLVZSQONMLJHFDA@>>=<<;:8642234466889:",
+ ">>>=<<<;::98876543221112245678998766544320.-.0122333222347:>@@?>>=<:86543334566789:;<<=>?@BDHJLLKJIHGECA?=<;::::98764323456789::",
+ ">>>=<<<;::98876543222122345679998766544320.-.01222222222469<@DEECA><97543344566789:;<<>>?@ABDFGGHGGFDCA><::999999876533456789:;<"
+];
 
 (() => {
-  const dial = document.getElementById("dial");
-  if (!dial) return;
-  const svg = dial.querySelector("svg");
-  const ticks = document.getElementById("dial-ticks");
-  const source = document.getElementById("dial-source");
-  const readout = document.getElementById("dial-az");
-  const range = document.getElementById("dial-dist");
-  const left = document.getElementById("ir-l");
-  const right = document.getElementById("ir-r");
-  const dot = source.querySelectorAll("circle");
-  const ray = source.querySelector(".ray");
+  const STEPS = 128, SPACING = 187.5;
+  const plot = document.getElementById("plot");
+  const slice = document.getElementById("slice");
+  const slider = document.getElementById("elevation");
+  const readout = document.getElementById("where");
+  const curve = document.querySelector("#curve path");
+  const play = document.getElementById("play");
+  if (!plot) return;
 
-  for (let deg = 0; deg < 360; deg += 10) {
-    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
-    const major = deg % 30 === 0;
-    line.setAttribute("class", major ? "tick major" : "tick");
-    line.setAttribute("y1", -240);
-    line.setAttribute("y2", major ? -224 : -231);
-    line.setAttribute("transform", `rotate(${deg})`);
-    ticks.append(line);
-  }
+  const levels = (elevation) => [...ROWS[(210 - elevation) / 5]].map((c) => 40 - c.charCodeAt(0));
 
-  const NEAR = 85, FAR = 240, HEAD = 0.0875, SPEED = 343, WINDOW = 4, POINTS = 240;
-  let angle = 35;
-  let radius = FAR;
-  let touched = false;
-  let held = false;
-  let hovering = false;
-
-  const trace = (path, distance, cosine, echo) => {
-    const visible = Math.acos(HEAD / distance);
-    const incidence = Math.acos(Math.min(Math.max(cosine, -1), 1));
-    let length, shadow = 0;
-    if (incidence <= visible) length = Math.sqrt(distance * distance + HEAD * HEAD - 2 * distance * HEAD * cosine);
-    else {
-      length = Math.sqrt(distance * distance - HEAD * HEAD) + HEAD * (incidence - visible);
-      shadow = (incidence - visible) / (Math.PI - visible);
-    }
-    const arrival = (length / SPEED) * 1000; // ms
-    const gain = Math.min(1, Math.sqrt(0.11 / length)) * (1 - 0.6 * shadow);
-    const pitch = 3.2 - 1.7 * shadow; // kHz
-    const decay = 0.26 + 0.16 * shadow; // ms
-    const ring = (u) => (u < 0 ? 0 : Math.exp(-u / decay) * Math.sin(2 * Math.PI * pitch * u));
-    let d = "";
-    for (let i = 0; i <= POINTS; i++) {
-      const u = (i / POINTS) * WINDOW - arrival;
-      const value = gain * (ring(u) + 0.45 * ring(u - echo));
-      d += `${i ? "L" : "M"}${i} ${(30 - value * 40).toFixed(1)}`;
-    }
-    path.setAttribute("d", d);
+  const describe = (e) => {
+    if (e === 0) return "straight ahead";
+    if (e === 90) return "straight up";
+    if (e === 180) return "straight behind";
+    if (e < 0) return "in front, below";
+    if (e < 90) return "in front, above";
+    return e < 180 ? "behind, above" : "behind, below";
   };
 
-  const render = () => {
-    source.setAttribute("transform", `rotate(${angle})`);
-    dot.forEach((circle) => circle.setAttribute("cy", -radius));
-    ray.setAttribute("y2", -(radius - 18));
-    const azimuth = Math.round((360 - angle) % 360) % 360;
-    readout.textContent = `${azimuth}°`;
-    const distance = 0.2 + (0.8 * (radius - NEAR)) / (FAR - NEAR);
-    range.textContent = `${distance.toFixed(2)} m`;
-    const radians = (angle * Math.PI) / 180;
-    const side = Math.sin(radians); // +1 is fully right
-    const echo = 0.14 + 0.06 * (1 + Math.cos(radians)); // the pinna answers differently front and back
-    trace(left, distance, -side, echo);
-    trace(right, distance, side, echo);
+  const show = (elevation) => {
+    slider.value = elevation;
+    slider.setAttribute("aria-valuetext", `${elevation} degrees, ${describe(elevation)}`);
+    readout.textContent = `${elevation}°, ${describe(elevation)}`;
+    slice.style.top = `${((210 - elevation) / 5 + 0.5) / 49 * 100}%`;
+    const line = levels(elevation).map((db, i) => `H${i}V${-db}H${i + 1}`).join("");
+    curve.setAttribute("d", `M0 50${line}V50Z`);
+    sound?.aim(elevation);
   };
+
+  // Noise through a linear-phase filter with the magnitudes of the selected row.
+  let sound = null;
+  const createSound = () => {
+    const context = new AudioContext({ sampleRate: 48000 });
+    const noise = context.createBuffer(1, 4 * 48000, 48000);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    const source = new AudioBufferSourceNode(context, { buffer: noise, loop: true });
+    const volume = new GainNode(context, { gain: 0.3 });
+    volume.connect(context.destination);
+    let current = null;
+    const aim = (elevation) => {
+      const gains = levels(elevation).map((db) => 10 ** (db / 20));
+      const size = 2 * STEPS;
+      const filter = context.createBuffer(1, size, 48000);
+      const taps = filter.getChannelData(0);
+      for (let n = 0; n < size; n++) {
+        let sum = gains[0];
+        for (let k = 1; k <= STEPS; k++) sum += (k < STEPS ? 2 : 1) * gains[k - 1] * Math.cos((2 * Math.PI * k * (n - STEPS)) / size);
+        taps[n] = (sum / size) * (0.5 - 0.5 * Math.cos((2 * Math.PI * n) / size));
+      }
+      const convolver = new ConvolverNode(context, { buffer: filter, disableNormalization: true });
+      const fade = new GainNode(context, { gain: 0 });
+      source.connect(convolver).connect(fade).connect(volume);
+      const now = context.currentTime;
+      fade.gain.setTargetAtTime(1, now, 0.015);
+      if (current) {
+        const old = current;
+        old.fade.gain.cancelScheduledValues(now);
+        old.fade.gain.setTargetAtTime(0, now, 0.015);
+        setTimeout(() => { source.disconnect(old.convolver); old.fade.disconnect(); }, 150);
+      }
+      current = { convolver, fade };
+    };
+    source.start();
+    return { context, aim };
+  };
+
+  play.addEventListener("click", async () => {
+    const on = play.getAttribute("aria-pressed") !== "true";
+    if (!sound) { sound = createSound(); sound.aim(+slider.value); }
+    play.setAttribute("aria-pressed", on);
+    play.textContent = on ? "Stop" : "Play noise";
+    await (on ? sound.context.resume() : sound.context.suspend());
+  });
 
   const follow = (event) => {
-    const box = svg.getBoundingClientRect();
-    const x = event.clientX - (box.left + box.width / 2);
-    const y = event.clientY - (box.top + box.height / 2);
-    angle = ((Math.atan2(x, -y) * 180) / Math.PI + 360) % 360;
-    radius = Math.min(Math.max(Math.hypot(x, y) * (540 / box.width), NEAR), FAR);
-    touched = true;
-    render();
+    const box = plot.getBoundingClientRect();
+    const row = Math.min(Math.max(Math.floor((event.clientY - box.top) / box.height * 49), 0), 48);
+    const elevation = 210 - row * 5;
+    if (elevation !== +slider.value) show(elevation);
   };
-
-  svg.addEventListener("pointerdown", (event) => { held = true; svg.setPointerCapture(event.pointerId); follow(event); });
-  svg.addEventListener("pointermove", (event) => { if (held || event.pointerType === "mouse") follow(event); });
-  svg.addEventListener("pointerup", () => { held = false; });
-  svg.addEventListener("pointercancel", () => { held = false; });
-  svg.addEventListener("pointerenter", () => { hovering = true; });
-  svg.addEventListener("pointerleave", () => { hovering = false; });
-
-  const rings = source.querySelectorAll(".pulse");
-  const echoes = source.querySelectorAll(".echo");
-  const SKULL = 50, AFTER = 95, SPREAD = (58 * Math.PI) / 180;
-  let phase = 0;
-  const ripple = (seconds) => {
-    const gap = radius - SKULL; // source to the nearest point of the head
-    const travel = gap + AFTER;
-    const image = (gap * SKULL) / (2 * gap + SKULL); // depth of the mirror image
-    const closeness = (FAR - radius) / (FAR - NEAR);
-    phase = (phase + (seconds * 90) / travel) % 1;
-    rings.forEach((ring, index) => {
-      const progress = (phase + index / rings.length) % 1;
-      const reached = 13 + progress * (travel - 13);
-      ring.setAttribute("r", reached.toFixed(1));
-      ring.style.opacity = ((1 - progress) * (0.5 + 0.5 * closeness)).toFixed(3);
-      ring.style.strokeWidth = (2 + 2.5 * closeness).toFixed(2);
-      const echo = echoes[index];
-      const back = reached - gap;
-      if (back <= 0) { echo.style.opacity = 0; return; }
-      const size = image + back;
-      const x = (size * Math.sin(SPREAD)).toFixed(1);
-      const y = (-(SKULL - image) - size * Math.cos(SPREAD)).toFixed(1);
-      echo.setAttribute("d", `M${-x} ${y}A${size.toFixed(1)} ${size.toFixed(1)} 0 0 1 ${x} ${y}`);
-      echo.style.opacity = ((1 - back / AFTER) * (0.35 + 0.65 * closeness)).toFixed(3);
-      echo.style.strokeWidth = (1.8 + 2.2 * closeness).toFixed(2);
-    });
-  };
-
-  let last = performance.now();
-  const orbit = (now) => {
-    const seconds = Math.min((now - last) / 1000, 0.1);
-    if (!held && !hovering) {
-      angle = (angle + seconds * 14) % 360;
-      if (!touched) radius = 175 + 65 * Math.cos(now / 2600);
-      render();
-    }
-    ripple(seconds);
-    last = now;
-    requestAnimationFrame(orbit);
-  };
-  ripple(0);
-  render();
-  if (!reduceMotion) requestAnimationFrame(orbit);
-})();
-
-(() => {
-  const picture = document.querySelector(".showcase picture");
-  if (!picture || reduceMotion) return;
-  const update = () => {
-    const box = picture.getBoundingClientRect();
-    const progress = (window.innerHeight - box.top) / (window.innerHeight * 0.75);
-    picture.style.setProperty("--p", Math.min(Math.max(progress, 0), 1).toFixed(3));
-  };
-  window.addEventListener("scroll", update, { passive: true });
-  window.addEventListener("resize", update);
-  update();
-})();
-
-(() => {
-  const steps = [...document.querySelectorAll(".flow-steps li")];
-  const shots = [...document.querySelectorAll(".flow-stage picture")];
-  if (!steps.length || !("IntersectionObserver" in window)) return;
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      const index = steps.indexOf(entry.target);
-      steps.forEach((step, i) => step.classList.toggle("is-active", i === index));
-      shots.forEach((shot, i) => shot.classList.toggle("is-active", i === index));
-    });
-  }, { rootMargin: "-50% 0px -50% 0px" });
-  steps.forEach((step) => observer.observe(step));
-})();
-
-(() => {
-  const terminal = document.getElementById("terminal");
-  if (!terminal || reduceMotion || !("IntersectionObserver" in window)) return;
-  const observer = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    terminal.classList.add("is-typing");
-    observer.disconnect();
-  }, { threshold: 0.6 });
-  observer.observe(terminal);
+  plot.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") follow(event); });
+  plot.addEventListener("click", follow);
+  slider.addEventListener("input", () => show(+slider.value));
+  show(+slider.value);
 })();

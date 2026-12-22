@@ -3,107 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2f2ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131517" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="Install and use the Pinna2HRTF Python CLI for mesh inference, simulation preprocessing, NumCalc, and SOFA export.">
-  <title>The Python CLI — Pinna2HRTF docs</title>
-  <link rel="icon" href="../favicon-macos.png?v=glass-ear2" type="image/png" sizes="512x512">
-  <link rel="shortcut icon" href="../favicon-macos.png?v=glass-ear2" type="image/png">
-  <link rel="apple-touch-icon" href="../favicon-macos.png?v=glass-ear2">
-  <link rel="stylesheet" href="../styles.css?v=7">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <meta name="theme-color" content="#f1f1f1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#292929" media="(prefers-color-scheme: dark)">
+  <title>The command line · Pinna2HRTF docs</title>
+  <meta name="description" content="Install the Pinna2HRTF Python CLI, configure a run in YAML and run it locally or with Slurm.">
+  <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
+  <link rel="apple-touch-icon" href="../favicon-macos.png">
+  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="site-header wrap">
-    <a class="brand" href="../" aria-label="Pinna2HRTF home"><img src="../assets/app-icon.webp?v=glass-ear2" alt="" width="32" height="32" decoding="async">Pinna2HRTF</a>
-    <nav class="main-nav" aria-label="Main navigation">
-      <a href="../#downloads">Download</a>
-      <a href="index.html" aria-current="page">Docs</a>
-      <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
-    </nav>
+  <header class="site-header">
+    <a class="brand" href="../index.html"><img src="../assets/app-icon.webp" alt="" width="34" height="34">Pinna2HRTF</a>
+    <a href="index.html" aria-current="true">Docs</a>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a>
+    <a href="../index.html#downloads">Download</a>
   </header>
-
-  <div class="docs-layout wrap">
-    <aside class="docs-sidebar">
-      <nav aria-label="Documentation pages">
-        <a href="index.html">Getting started</a>
-        <a href="desktop-app.html">Desktop app</a>
-        <a href="scan-preparation.html">Head scans &amp; ear editing</a>
-        <a href="manual-fitting.html">Manual PPM fitting</a>
-        <a href="results.html">Simulation &amp; results</a>
-        <a href="cli.html" aria-current="page">Python CLI</a>
-        <a href="building.html">Build from source</a>
-      </nav>
-    </aside>
-
-    <main class="docs-content" id="main">
-      <h1>The Python CLI</h1>
-      <p class="lede">Use the CLI to prepare scans, run optional Mesh2PPM inference, set up and solve simulations, and process the results. Run stages one at a time, or describe a full run in YAML.</p>
-      <p class="version-note">Written for version 2.0. The current download is v1.1.0, so a few things may look different in your copy.</p>
-
-      <h2 id="install-the-python-environment">Install the Python environment</h2>
-      <p>Install <a href="https://git-scm.com/install/">Git</a> and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>, then clone the repository and create the locked Python 3.11 environment:</p>
-      <pre><code>git clone https://github.com/Any2HRTF/Pinna2HRTF.git
+  <div class="strip" style="background-position-y: 71.4%"></div>
+  <nav class="pages" aria-label="Documentation">
+    <a href="index.html">Start</a>
+    <a href="desktop-app.html">App</a>
+    <a href="scan-preparation.html">Head scans</a>
+    <a href="manual-fitting.html">Manual fitting</a>
+    <a href="results.html">Simulation and results</a>
+    <a href="cli.html" aria-current=page>CLI</a>
+    <a href="cli-json.html">JSON commands</a>
+    <a href="building.html">Building</a>
+  </nav>
+  <main id="main">
+    <div class="intro"><h1>The command line</h1><p>The CLI runs the same steps as the app. The app itself uses it for all processing.</p></div>
+<section id="install-the-python-environment">
+<div class="text"><h2>Install</h2>
+<p>You need <a href="https://git-scm.com/install/">Git</a> and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. On macOS you also need the Xcode Command Line Tools, on Linux a C/C++ toolchain, Make and the libraries Blender’s <code>bpy</code> needs. The Windows script installs MSYS2 if it’s missing.</p>
+<p>The last line downloads and builds the simulation tools. You only do that once.</p></div>
+<div class="side"><pre><code>git clone https://github.com/Any2HRTF/Pinna2HRTF.git
 cd Pinna2HRTF
-uv sync --locked --python 3.11</code></pre>
-      <p>Prepare the external native tools once:</p>
-      <pre><code># macOS or Linux
-bash Scripts/prepare_external_tools.sh</code></pre>
+uv sync --locked --python 3.11
 
-      <pre><code># Windows PowerShell
-.\Scripts\prepare_windows_external_tools.ps1</code></pre>
-      <p>The setup scripts download and build native dependencies. macOS requires Xcode Command Line Tools. Linux requires a C/C++ toolchain, Make, and the system libraries needed by Blender <code>bpy</code>. The Windows script installs MSYS2 if it is not already available.</p>
-      <p>For help, run <code>uv run Pinna2HRTF --help</code> or add <code>--help</code> to a subcommand. <code>uv run Pinna2HRTF --version</code> prints the version.</p>
+# macOS or Linux
+bash Scripts/prepare_external_tools.sh
+# Windows PowerShell
+.\Scripts\prepare_windows_external_tools.ps1</code></pre></div></section>
 
-      <h2 id="available-stages">Workflow steps</h2>
-      <p>The commands follow the workflow steps in the desktop apps. Head model and Torso model have no command of their own: their settings are applied by <code>simulation-setup</code>.</p>
-      <div class="table-wrap">
-      <table>
-      <thead>
-        <tr><th>Command</th><th>Purpose</th><th>Typical inputs / outputs</th></tr>
-      </thead>
-      <tbody>
-        <tr><td><code>preparation</code></td><td>Extract and validate selected ears from a full-head scan.</td><td>Scan path and crop rotation; creates <code>Prepared/</code> ear meshes and report.</td></tr>
-        <tr><td><code>ear-model</code></td><td>Optionally run Mesh2PPM to predict ear geometry.</td><td>Ear STL meshes; writes predictions under <code>Intermediates/</code>.</td></tr>
-        <tr><td><code>simulation-setup</code></td><td>Build the Mesh2HRTF simulation project, including the head and torso model.</td><td>One or two ear meshes; creates <code>Projects/</code>.</td></tr>
-        <tr><td><code>calculation</code></td><td>Solve the acoustic simulation with NumCalc, locally or through Slurm.</td><td>Prepared simulation project and NumCalc runtime.</td></tr>
-        <tr><td><code>sofa-export</code></td><td>Export SOFA files. With <code>--config</code> it also normalizes, resamples, or spatially upsamples them as configured; without it, it converts Mesh2HRTF project folders directly.</td><td>Completed simulation projects; writes SOFA files to the output directory.</td></tr>
-        <tr><td><code>run-config</code></td><td>Run configured steps in sequence or create a YAML template.</td><td>Configuration file; steps selected with <code>--stage</code>.</td></tr>
-      </tbody>
-      </table>
-      </div>
+<section id="configure-a-run">
+<div class="text"><h2>Run from a YAML file</h2>
+<p>Write a template, fill in your paths and settings, check the plan, then run it.</p>
+<p>Relative paths start from the YAML file. Set an ear you don’t have to <code>null</code>. Results go next to the YAML file unless you set <code>paths.output_dir</code>.</p>
+<p>Repeat <code>--stage</code> to run several steps. A step you name runs even if <code>enabled</code> is false in the file.</p></div>
+<div class="side"><pre><code>uv run Pinna2HRTF run-config --write-template pinna2hrtf.yaml
+uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all --dry-run
+uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre></div></section>
 
-      <h2 id="configure-a-run">Configure a run</h2>
-      <p>Create a complete configuration template:</p>
-      <pre><code>uv run Pinna2HRTF run-config --write-template pinna2hrtf.yaml</code></pre>
-      <p>Edit input paths, output directory, external tool locations, evaluation grid, frequency range, and stage settings. Relative paths are resolved from the YAML file’s directory. If <code>paths.output_dir</code> is omitted, outputs are written next to the YAML file. Set an unused ear to <code>null</code>. Mesh2PPM inference is disabled in the template, and preprocessing uses original meshes unless <code>inference.use_predictions_for_preprocessing</code> is set to <code>true</code>.</p>
-      <p>Inspect the planned run first:</p>
-      <pre><code>uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all --dry-run</code></pre>
-      <p>Then run all enabled stages, or run a single stage:</p>
-      <pre><code>uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all
-uv run Pinna2HRTF simulation-setup --config pinna2hrtf.yaml
-uv run Pinna2HRTF calculation --config pinna2hrtf.yaml</code></pre>
-      <p><code>--stage</code> takes <code>all</code> or a step command name, such as <code>--stage simulation-setup</code>. Run multiple selected steps by repeating <code>--stage</code>. An explicitly selected stage runs even when its YAML <code>enabled</code> value is false. Add <code>--dry-run</code> to inspect a config-based run without executing the stages or changing any file. YAML runs write left and right simulation projects under <code>Projects/Left</code> and <code>Projects/Right</code> in the output folder.</p>
-      <p>Config-based SOFA export checks the meshes, grid, and settings that preprocessing recorded, and stops if they no longer match. Projects without this record need preprocessing again before calculation or export. Standalone <code>sofa-export</code> conversion uses the simulation project parameters and validates their HRIR frequency vector.</p>
-      <p>Inference records the ear mesh, model, settings and prediction of each ear in <code>.pinna2hrtf-inference-receipt.json</code>. With <code>inference.use_predictions_for_preprocessing: true</code>, preprocessing stops with error <code>StageNotCurrent</code> before writing anything if a selected ear’s prediction no longer matches that record. Predictions from older versions have no such record and are not used. Run inference again, or set <code>use_predictions_for_preprocessing: false</code> to preprocess the original meshes.</p>
-      <p>Preprocessing records its inputs and the generated <code>parameters.json</code>, <code>NumCalc/source_*/NC.inp</code>, <code>ObjectMeshes</code> and <code>EvaluationGrids</code> files of each ear in <code>.pinna2hrtf-preprocessing-inputs-v1.json</code> after the projects are in place. Preprocessing is reported as current only while those files are present and unchanged.</p>
+<section id="available-stages">
+<div class="text"><h2>Run one step</h2>
+<p>Each step is also its own command and takes <code>--config</code>. All but <code>preparation</code> work without a YAML file too. Add <code>--help</code> to see their options.</p>
+<p>The simulation setup applies the head and torso settings.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th>Command</th><th>Does</th><th>Writes</th></tr></thead><tbody><tr><td><code>preparation</code></td><td>Cuts the ears out of a head scan</td><td><code>Prepared/</code></td></tr><tr><td><code>ear-model</code></td><td>Predicts ears with Mesh2PPM</td><td><code>Intermediates/</code></td></tr><tr><td><code>simulation-setup</code></td><td>Builds the mesh and NumCalc project</td><td><code>Projects/</code></td></tr><tr><td><code>calculation</code></td><td>Runs NumCalc</td><td><code>Projects/</code></td></tr><tr><td><code>sofa-export</code></td><td>Exports and processes the results</td><td>SOFA files</td></tr></tbody></table></div></div></section>
 
-      <h3 id="simulation-frequencies">Simulation frequencies</h3>
-      <p><code>preprocessing.min_frequency</code> (standalone: <code>--min-frequency</code>) defaults to 0 Hz. In the default <code>Num steps</code> mode, <code>frequency_step_count</code> counts equally spaced points including both endpoints. NumCalc skips 0 Hz. A range starting at 0 Hz permits two requested steps for a single calculated frequency. A positive range needs at least two steps and calculates both endpoints. To simulate exactly one positive frequency, set the minimum and maximum to the same positive value and use one step.</p>
-      <p>HRIR export needs a 0 Hz minimum and at least two positive calculated frequencies (three requested steps in <code>Num steps</code> mode). Otherwise the CLI warns and exports HRTFs only. Acoustic torso modelling requires HRIR-compatible frequencies, and spatial upsampling is skipped without HRIRs. The Windows and Mac apps use a 0 Hz minimum and allow 3 to 8193 steps.</p>
-      <h3 id="mesh-grading">Mesh grading</h3>
-      <p>Simulation setup grades each stitched head with <code>hrtf_mesh_grading</code>. The <a href="https://pub.dega-akustik.de/DAGA_2021/data/articles/000414.pdf">Palm et al. (2021)</a> method combines distance from the active ear with local curvature to adapt mesh resolution. The CLI passes <code>preprocessing.mesh_min_edge_length</code>, <code>mesh_max_edge_length</code>, <code>mesh_max_error</code>, <code>mesh_gamma</code> and <code>mesh_gamma_opposite</code>. Set <code>preprocessing.skip_mesh_grading: true</code> (standalone: <code>--skip-mesh-grading</code>) to skip grading: the stitched head is written unchanged as <code>graded_head.ply</code> and used as the simulation mesh, and the grading tool is not required. The generated head is an icosphere with subdivision level 7 (about 330,000 faces), so an ungraded mesh can have ten or more times as many faces as a graded one (about 335,000 instead of 22,000 for a typical project), which makes NumCalc much slower and needs much more memory. Simulation setup logs a warning with the face count of each ear. Mesh2HRTF also stops if the mesh has as many nodes as the evaluation grid's first node number (300,000 for the bundled ARI grid). While grading is skipped, the five grading settings are not validated and do not affect the preprocessing record; switching grading on or off requires Simulation setup again.</p>
-      <h3>Head shape</h3>
-      <p>Preprocessing builds an ellipsoidal dummy head around the ears. The automatic head radius is 1.01 times the average ear distance from the head centre. Set <code>preprocessing.head_radius_mm</code> to a positive radius in millimetres, or leave it empty for automatic sizing. On the command line, <code>geometry</code> and standalone <code>simulation-setup</code> accept <code>--head-radius</code>, <code>--head-width-factor</code> and <code>--head-height-factor</code>. The front-to-back factor <code>head_width_factor</code> (default 1.39) and height scaling factor <code>head_height_factor</code> (default 1.5) scale the X and Z axes relative to the radius. The diameter readouts describe the ellipsoid before head taper. Older projects can still supply <code>head_radius_factor</code> when <code>head_radius_mm</code> is empty. Clearing the radius override restores automatic sizing.</p>
-      <p><strong>Ear distance</strong> (<code>preprocessing.ear_distance</code>, optional) sets the mean distance of the ear attachments from the head centre. <strong>Ear offset</strong> (<code>preprocessing.ear_lateral_offset_mm</code>, optional) is their resulting lateral midpoint, positive toward the person's left (+Y). Omit it or use <code>null</code> to measure from both ear meshes; with one ear the default is zero. Enter zero to centre the attachment positions. For left 75 mm and right 70 mm, automatic distance is 72.5 mm and offset is +2.5 mm. Changing the mean distance preserves the offset. The head radius follows the mean; microphone positions follow the translated ears. An explicit zero remains distinct from automatic offset in stage freshness checks. Standalone <code>simulation-setup</code> accepts <code>--ear-distance</code> and <code>--ear-lateral-offset</code>.</p>
-      <p><code>Pinna2HRTF geometry --left LEFT.stl --right RIGHT.stl</code> prints the resolved ear placement as JSON: <code>ear_distance_left</code>, <code>ear_distance_right</code> (after the offset; <code>null</code> for a missing ear), <code>ear_distance</code> (mean), <code>ear_lateral_offset_mm</code> (resolved offset), <code>measured_ear_lateral_offset_mm</code> (measured input offset) and per-ear <code>translations</code> in millimetres. It also reports <code>neck_diameter_mm</code>, <code>neck_height_above_torso_mm</code> (the height from the torso top to the ear axis), <code>head_radius_mm</code>, <code>head_diameter_mm</code>, <code>head_depth_mm</code> and <code>head_height_mm</code>. Add <code>--ear-distance</code> and <code>--ear-lateral-offset</code> to apply those settings, or pass <code>--config project.yaml</code> to use a project's ears and settings. Failures print <code>{"error": …, "message": …}</code> on stderr and exit with a nonzero status.</p>
-      <p><strong>Head taper (%)</strong> uses <code>preprocessing.head_taper_percent</code> (default 20%). It changes width with height using <code>y *= 1 + z * head_taper_percent / 10000</code>, before height scaling. Positive values widen above the ear axis and narrow below it; negative values reverse this. This is a normalized strength: &minus;100% and +100% equal the former &minus;0.01 and +0.01 per millimetre, rather than a literal percentage change in overall head width. Finite values are accepted, but a taper that collapses or inverts the head is rejected.</p>
-      <p><strong>Geometric torso modelling</strong> is off by default. Set <code>preprocessing.torso_mode</code> to <code>geometric</code> to join a cylindrical neck and capped upper half-ellipsoid to the head before ear cutting. Set <code>torso_width_mm</code> (left–right, default 459.00), <code>torso_depth_mm</code> (front–back, 238.68), and <code>torso_height_mm</code> (bottom to top, 134.20). All dimensions must be finite and positive. The torso uses an icosphere with subdivision level 4; the capped base is below the ear axis. Position is computed from the <a href="https://escholarship.org/content/qt3d10j9jw/qt3d10j9jw.pdf">CIPIC Table 1</a> mean dimensions: <code>top_z = 30.30 − 214.60 / 2 − 62.60 = −139.60 mm</code>, <code>base_z = top_z − torso_height_mm</code>. These fixed mean proportions are a modelling approximation, not an individual estimate.</p>
-      <p>The neck diameter is 77% of the untapered generated head width. Its cylinder reaches from halfway down the torso to the ear-axis plane inside the head. Trimesh creates the closed primitives and the bundled PyMeshLab exact Boolean union removes their internal surfaces. Degenerate faces are removed and the result must be one consistently oriented, closed solid. No Blender invocation or additional package is required. There is no automated smoothing of the neck junctions. Torso parameters are included in the head preview, project settings, Project Defaults files and preprocessing freshness checks. With modelling off, torso dimensions do not change the generated geometry or preprocessing signature. The native apps currently expose geometric modelling only. The CLI also supports acoustic modelling, described below.</p>
-      <h3>Acoustic torso workflow</h3>
-      <p>Set <code>preprocessing.torso_mode: acoustic</code> to use the supplied structural reflection and shadow model instead of a geometric torso. This requires <code>preprocessing.compute_hrirs: true</code>. The head stays torso-free. Simulation setup prepares an augmented evaluation grid, NumCalc calculates all its directions, and SOFA export restores the originally requested directions after acoustic processing. The original grid and raw numerical SOFAs are preserved. Both native apps expose the same settings through the shared CLI.</p>
-      <pre><code>preprocessing:
+<section id="stale">
+<div class="text"><h2>When a step refuses to run</h2>
+<p>Each step records what it used. If the ears, grid or settings changed since, the next step stops and you have to run the earlier one again.</p>
+<p>Mesh2PPM predictions are only used if you set <code>inference.use_predictions_for_preprocessing</code> to <code>true</code>. If they are out of date, you get <code>StageNotCurrent</code>.</p>
+<p>Without YAML, <code>simulation-setup --export-path</code> keeps one previous export per ear as <code>.previous</code>. It asks before it deletes an older one. <code>--replace-previous-backup</code> confirms in scripts.</p></div>
+</section>
+
+<section id="simulation-frequencies">
+<div class="text"><h2>Frequencies</h2>
+<p><code>frequency_step_count</code> counts both ends of the range. NumCalc skips 0 Hz. For a single frequency, set the minimum and maximum to the same value and use one step.</p>
+<p>HRIRs need a range that starts at 0 Hz and at least three steps. Otherwise you only get HRTFs, without spatial upsampling or the acoustic torso.</p></div>
+<div class="side"><pre><code>preprocessing:
+  min_frequency: 0
+  frequency_step_count: 129</code></pre></div></section>
+
+<section id="mesh-grading">
+<div class="text"><h2>Mesh grading</h2>
+<p>The mesh gets coarser with distance from the ear and finer where the surface curves (<a href="https://pub.dega-akustik.de/DAGA_2021/data/articles/000414.pdf">Palm et al., 2021</a>). Tune it with <code>mesh_min_edge_length</code>, <code>mesh_max_edge_length</code>, <code>mesh_max_error</code>, <code>mesh_gamma</code> and <code>mesh_gamma_opposite</code>.</p>
+<p><code>skip_mesh_grading: true</code> turns it off. The mesh is then about fifteen times larger. Mesh2HRTF stops if it reaches the grid’s first node number, 300,000 for the ARI grid.</p></div>
+</section>
+
+<section id="head-shape">
+<div class="text"><h2>Head</h2>
+<p>The head is an ellipsoid. Its radius is 1.01 times the mean ear distance unless you set <code>head_radius_mm</code>.</p>
+<p>Taper makes the head wider above the ears and narrower below: <code>y *= 1 + z * head_taper_percent / 10000</code>, applied before the height factor. So it isn’t a percentage of the head width.</p>
+<p><code>Pinna2HRTF geometry --config project.yaml</code> prints the resulting distances and dimensions.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th>Under <code>preprocessing</code></th><th>Default</th><th></th></tr></thead><tbody><tr><td><code>ear_distance</code></td><td>measured</td><td>Mean distance from the head centre</td></tr><tr><td><code>ear_lateral_offset_mm</code></td><td>measured</td><td>Positive to the left. 0 with one ear</td></tr><tr><td><code>head_radius_mm</code></td><td>automatic</td><td></td></tr><tr><td><code>head_width_factor</code></td><td>1.39</td><td>Front to back</td></tr><tr><td><code>head_height_factor</code></td><td>1.5</td><td></td></tr><tr><td><code>head_taper_percent</code></td><td>20</td><td></td></tr></tbody></table></div></div></section>
+
+<section id="geometric-torso">
+<div class="text"><h2>Geometric torso</h2>
+<p><code>torso_mode: geometric</code> joins a cylindrical neck and half an ellipsoid to the head. The neck is 77% as wide as the head before taper.</p>
+<p>The torso top sits 139.6 mm below the ears, from the <a href="https://escholarship.org/content/qt3d10j9jw/qt3d10j9jw.pdf">CIPIC</a> mean dimensions. That is an average, not an estimate for your person.</p></div>
+<div class="side"><pre><code>preprocessing:
+  torso_mode: geometric
+  torso_width_mm: 459.00
+  torso_depth_mm: 238.68
+  torso_height_mm: 134.20</code></pre></div></section>
+
+<section id="acoustic-torso">
+<div class="text"><h2>Acoustic torso</h2>
+<p><code>torso_mode: acoustic</code> adds a shoulder reflection and torso shadow during export, after Algazi et al. (2002). The simulated head has no torso. It’s an experimental structural model and doesn’t use the geometric torso’s size.</p>
+<p>Simulation setup adds helper directions to the grid so that every reflection has a simulated neighbour within <code>max_angular_gap_deg</code>. The export removes them again. The grid needs a single radius.</p>
+<p>After changing <code>max_angular_gap_deg</code>, <code>delay_model</code> or the grid, run Simulation setup again. The other settings only need a new export.</p>
+<details><summary>Model details</summary>
+<p>Reflection directions and delays follow Appendix A of Algazi (2002), the mix normalization and shadow filter Sections 7.1 and 7.2. With normalization, the direct and reflected sum is divided by <code>1 + gain</code>. You can use the Reijniers (2023) delay instead. Its 100 m source distance has nothing to do with the grid radius.</p>
+<p>Each reflection uses the nearest simulated direction, without blending. The delay is applied to its complex response. The model assumes 343 m/s, which shifts delays by less than one sample at 48 kHz compared with the simulation.</p>
+<p>The model’s frame has x to the right, y forward and z up, with azimuth clockwise. Pinna2HRTF converts from the SOFA frame by negating the azimuth: model (x, y, z) is SOFA (y, −x, z).</p>
+<p>The uncorrected HRTF on the full grid stays in <code>Intermediates/Output2HRTF</code>.</p></details></div>
+<div class="side"><pre><code>preprocessing:
   torso_mode: acoustic
   compute_hrirs: true
 acoustic_torso:
@@ -112,166 +118,37 @@ acoustic_torso:
   delay_model: algazi
   model_source_distance_m: 100.0
   apply_shadow: true
-  normalize_reflection_mix: true</code></pre>
-      <pre><code>Pinna2HRTF simulation-setup --config project.yaml
-Pinna2HRTF calculation --config project.yaml
-Pinna2HRTF sofa-export --config project.yaml</code></pre>
-      <p><code>Pinna2HRTF project acoustic-torso-status</code> accepts <code>{"config": {...}}</code> on stdin and returns read-only grid status: <code>enabled</code>, <code>prepared</code>, <code>message</code> and, when prepared, <code>requested_directions</code>, <code>helper_directions</code> and <code>simulation_directions</code>. Opening a native settings panel never extends a grid or starts a calculation.</p>
-      <p>Simulation setup uses <code>paths.evaluation_grid</code> as the requested grid and creates an immutable prepared grid under <code>Intermediates/AcousticTorsoGrids/&lt;fingerprint&gt;</code>. This contains <code>Nodes.txt</code>, <code>Elements.txt</code>, the supplied <code>torso_grid_manifest.json</code>, a <code>requested</code> snapshot and <code>pinna_torso_grid.json</code> recording source, settings, algorithm and generated-file hashes. Matching grids are reused; modified prepared files are rejected. Generated grid files belong to Simulation setup and follow existing output ownership/reset protections.</p>
-      <p>The imported grid algorithm covers Algazi apparent reflection directions for both ears, preserving the original node IDs. Its adaptive coverage target is bounded by <code>max_angular_gap_deg</code>. The extension automatically mirrors helper directions when the original grid has left/right symmetry. It requires a finite, single-radius spherical grid. Only original positions are acoustic output targets. Export stops if a required reflection direction has insufficient coverage. Legacy <code>symmetry</code> and <code>missing_policy</code> settings are ignored and dropped on save. Added positions supply unprocessed donor HRTFs. Trimming matches coordinates even when SOFA rows are reordered, restores original node order, and subsets every variable containing the measurement dimension.</p>
-      <p>SOFA export retains the converted solver HRTF, merged when both ears are included, in <code>Intermediates/Output2HRTF</code>. In acoustic mode, this archive contains the full simulation grid and has no torso correction. Export adds reflection and shadow to the complex HRTFs, then keeps the requested directions in their original order. The output folder receives the corrected HRTF on the solver's frequency grid and an HRIR derived from it with Mesh2HRTF's inverse transform and causal shift. Optional resampling applies to the HRIR. Its filename ends in the actual sample rate, for example <code>_48000Hz.sofa</code>. Both acoustic files carry <code>_acTorso</code> in their names. With Off or Geometric selected, export uses the numerical HRTF directly. Any requested level offset applies to both final files. Publication protects unowned or externally modified outputs and restores previous files if publication fails.</p>
-      <p>Acoustic processing accepts one or two fixed Cartesian receivers and spherical source coordinates on a uniform radius. It uses the SOFA listener frame and the nearest simulated donor direction. The frequency-domain delay is applied to the donor's existing complex response, preserving its phase. Shadow attenuation uses the complex response of the shadow filter. HRIR synthesis uses the solver frequency spacing and Mesh2HRTF's real Nyquist-bin and causal-shift conventions. Optional HRIR resampling changes the HRIR bandwidth while preserving the native HRTF frequency grid. The separate <code>acoustic-torso</code> <code>apply</code> action still accepts external FIR SOFAs and preserves their stored <code>Data.Delay</code>.</p>
-      <p>The Algazi torso model uses its own frame: x toward the listener’s right, y forward, z up, with azimuth increasing clockwise from the front. Pinna2HRTF negates the SOFA azimuth before evaluating the model, so a model direction (x, y, z) is the SOFA listener direction (y, −x, z). Donor directions are looked up in the SOFA frame after this conversion. The model uses a speed of sound of 343 m/s for reflection delays; the simulation uses <code>speedOfSound</code> from <code>parameters.json</code>. The difference changes reflection delays by less than one sample at 48 kHz.</p>
-      <p>The scientific formulas and defaults were ported from the supplied <code>app_workflow/apply_torso.py</code>, <code>app_workflow/grid_workflow.py</code> and their <code>scripts/torso_reflection_model.py</code> dependency. Algazi (2002), Appendix A provides reflection directions and default delays; Sections 7.1 and 7.2 provide mix normalization and the shadow filter. With normalization on, the direct-plus-reflected branch is divided by <code>1 + gain</code>. The optional Reijniers (2023) selection replaces the delay while retaining Algazi directions and the intersection of their valid domains. Its 100 m model source distance is separate from the simulation grid radius. The reference model also contains the Rocchesso/DAFX delay comparison. The reference model retains its fixed 343 m/s sound speed, independently of the configured NumCalc medium. These are experimental structural models, not an inferred physical reflection coefficient or a fit to the project's geometric-torso dimensions.</p>
-      <p>Acoustic torso processing evaluates every requested source elevation, subject to the model’s reflection/shadow geometry. Prepared grids must use the <code>acoustic-torso-grid-v3</code> manifest without an elevation cutoff; otherwise run Simulation setup again.</p>
-      <p>Gain, delay-model/source-distance, shadow and mix-normalization changes invalidate export only. Grid-gap cap, original-grid content or grid algorithm changes invalidate Simulation setup. Geometric torso dimensions do not affect acoustic setup. Numerical stages validate the prepared grid receipt. Acoustic export records its processing parameters and algorithm identity, and rechecks inputs before publishing.</p>
-      <p><code>Pinna2HRTF torso</code> also accepts a JSON request on stdin and returns JSON on stdout, with diagnostics on stderr. Supported actions are <code>extend-grid</code>, <code>prepare-grid</code>, <code>apply</code> and <code>trim</code>. <code>settings</code> uses the same keys and validation as <code>acoustic_torso</code>. Standalone apply inputs must be torso-free; unmarked external files cannot establish this automatically.</p>
-      <pre><code>{"action":"extend-grid","source_grid":"/path/to/grid","output_grid":"/new/path/to/augmented","settings":{"max_angular_gap_deg":12}}
-{"action":"prepare-grid","config":"/path/to/project.yaml"}
-{"action":"apply","path":"/path/to/input.sofa","augmented_grid":"/path/to/augmented","settings":{"gain":0.3333333333333333}}
-{"action":"trim","path":"/path/to/input_acTorso.sofa","augmented_grid":"/path/to/augmented"}</code></pre>
-      <p><code>extend-grid</code> refuses an existing destination. <code>prepare-grid</code> uses project output locking and returns the prepared grid path plus its manifest. <code>apply</code> returns a new <code>_acTorso.sofa</code>; <code>trim</code> returns a new <code>_original.sofa</code>. Both refuse replacement unless <code>overwrite: true</code> is explicitly supplied. Project defaults and configuration save/load preserve <code>acoustic_torso</code>; a Project Defaults workflow may contain an <code>acoustic_torso</code> object alongside <code>torso_mode: acoustic</code>.</p>
-      <p><code>Pinna2HRTF geometry --state-json</code> and <code>Pinna2HRTF project geometry-state</code> read <code>{"left": "...", "right": "...", "preprocessing": {...}, "measurement": null}</code> from stdin. They return the resolved distances, offset, head and neck dimensions, plus <code>measurement</code>, <code>shape_key</code>, <code>ear_keys</code> and <code>preview_key</code>. Supply the returned measurement in later requests to reuse the attachment positions. The backend checks each source path and content identity before reuse and remeasures changed meshes. This is a read-only display operation; Simulation Setup measures its actual inputs independently.</p>
-      <p><code>Pinna2HRTF hrtf-worker</code> accepts the same JSON requests as <code>hrtf</code>, one per line. Each response is a single JSON line with the result or <code>error</code> and <code>error_type</code>. Send <code>{"action":"shutdown"}</code> or close stdin to stop without a reply. The Windows viewer uses this process for read operations and runs PNG export separately.</p>
-      <p><code>Pinna2HRTF geometry-worker</code> serves the same geometry operations without restarting Python. Send one JSON object per line, adding <code>"action": "geometry-state"</code> or <code>"action": "head-preview"</code> to the corresponding payload. Each request receives one JSON response line. An invalid request returns <code>{"error": "...", "error_type": "..."}</code> and the helper remains available for the next request. Send <code>{"action": "shutdown"}</code> or close stdin to stop it; shutdown has no response. Diagnostics, including native-library output, use stderr.</p>
-      <p>The desktop clients keep separate helpers for numeric resolution and preview generation, so a preview does not delay numeric updates. Helpers use the tool environment captured for their operation and are replaced when that environment changes. Superseded queued previews are skipped, while an in-flight reply is drained and discarded to retain the warm helper. Transport failures are retried once on a new helper; validation errors keep the existing helper alive. Application shutdown stops both helpers. The first request still includes runtime import costs.</p>
-      <p><code>Pinna2HRTF project head-preview</code> accepts the same source, settings and optional measurement, plus <code>"folder": "..."</code>. It writes the head and ears at preview resolution and returns their paths, <code>shape_key</code>, <code>preview_key</code>, and per-ear <code>left_key</code>/<code>right_key</code>. To retain unchanged components, also supply <code>"previous": {"shape_key": "...", "ear_keys": {"left": "...", "right": "..."}}</code>. Only changed components are written and included as paths. A returned ear key without a path means retain that cached ear; an absent ear key means remove it. An optional <code>expected_preview_key</code> rejects a preview if its inputs changed after resolving the fields. Keys compare effective geometry, so resetting an override to the same automatic value produces the same preview. Scientific parameter values retain full precision; preview-key values are rounded to nine decimal places.</p>
-      <p>Both desktop apps show this preview in the main viewer. Opening Head Shape focuses the existing preview. Geometry updates preserve the camera and retain unchanged components.</p>
+  normalize_reflection_mix: true</code></pre></div></section>
 
-      <h3>Postprocessing defaults</h3>
-      <p>By default, YAML postprocessing normalizes output with a −30 dB level offset and overwrites its output folder. Set <code>postprocessing.normalize: false</code> to skip normalization, <code>postprocessing.overwrite: false</code> to preserve an existing output folder, or <code>postprocessing.resample_hrirs: false</code> to keep the native HRIR sample rate. HRIR resampling is on by default at 48,000 Hz. It changes HRIRs only; HRTF files are not resampled. Direct SOFA commands without a YAML config do not apply the level offset.</p>
+<section id="microphone-positions">
+<div class="text"><h2>Microphones</h2>
+<p>Set <code>source_position_input_left</code> and <code>source_position_input_right</code> under <code>preprocessing</code>, in millimetres and in the coordinates of the ear mesh.</p>
+<p>Positions you write by hand are always used. Positions saved by the app are tied to the mesh and ignored if it changes.</p></div>
+</section>
 
-      <p>Standalone SOFA export stages the results and fails if an export filename already exists. For a binaural export, both simulations must use the same source positions in the same order.</p>
-      <p>For YAML runs, changes to the selected ears or recorded solver inputs require a fresh preprocessing run before NumCalc or SOFA export. A manual PPM fit must have a recorded source mesh and identity that match the selected ear.</p>
+<section id="slurm">
+<div class="text"><h2>Slurm</h2>
+<p>Set <code>numcalc.mode: slurm</code> and your partition, QoS, memory, time limit and array size. Submit again to continue an interrupted run. Finished frequencies are skipped.</p>
+<p>While a job is queued or running, you can’t run other steps or reset. Run the export yourself once the jobs finish.</p>
+<p>If <code>squeue</code> and <code>sacct</code> can’t tell what happened to a job, the command fails and submits nothing.</p></div>
+<div class="side"><pre><code># cancel the submitted jobs
+uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --cancel
+# run on this machine instead, once
+uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --numcalc-mode local</code></pre></div></section>
 
-      <h3 id="sofa-files">SOFA files</h3>
-      <p>YAML and standalone <code>sofa-export</code> write the same files for each evaluation grid: <code>HRTF_&lt;grid&gt;.sofa</code> and <code>HRIR_&lt;grid&gt;_&lt;rate&gt;Hz.sofa</code> for one ear, or <code>HRTF_&lt;grid&gt;_merged.sofa</code> and <code>HRIR_&lt;grid&gt;_merged_&lt;rate&gt;Hz.sofa</code> for both ears. The rate is the actual HRIR sample rate: twice the highest simulated frequency, or the resampling rate. Acoustic torso exports add <code>_acTorso</code> before the rate suffix. HRIRs are written only when the simulations were set up with <code>compute_hrirs</code>.</p>
-      <p>Binaural files use the AES69-2022 conventions <code>SimpleFreeFieldHRTF</code> 1.0 and <code>SimpleFreeFieldHRIR</code> 1.0. Single-ear files use <code>GeneralTF</code> 2.0 and <code>GeneralFIR</code> 1.0, because the SimpleFreeField conventions require two receivers. Receiver 1 is the left ear (+y) and receiver 2 the right ear (−y), each at its simulated microphone position in metres. Source positions are spherical (azimuth and elevation in degrees, radius in metres) in evaluation-grid order. The HRTF holds Mesh2HRTF's complex pressure referenced to the free field at the head centre, on the solver's frequency grid. The HRIR is Mesh2HRTF's inverse transform of that HRTF, with a 0 Hz bin of 1, a real Nyquist bin, zero <code>Data.Delay</code> and a causal shift equivalent to 30 cm at the <code>speedOfSound</code> recorded in the simulation's <code>parameters.json</code>.</p>
-      <p>The values match Mesh2HRTF's <code>output2hrtf</code> and <code>merge_sofa_files</code>. Pinna2HRTF differs only in the binaural conventions (Mesh2HRTF stores merged files as <code>GeneralTF</code>/<code>GeneralFIR</code> with the same data layout), the rate suffix on HRIR names, and the steps that only YAML export applies: the level offset (<code>postprocessing.level_offset_db</code>, a broadband gain on every exported SOFA file while <code>postprocessing.normalize</code> is on), HRIR resampling, torso processing and spatial upsampling. Standalone export always writes unscaled files at the native rate. Merged HRTFs exported as <code>GeneralTF</code> by earlier versions remain valid.</p>
-
-      <h3 id="hrtf-plots">HRTF plots</h3>
-      <p><code>Pinna2HRTF hrtf</code> reads a JSON request on stdin and returns JSON on stdout. The apps use it for the SOFA plot preview; it draws nothing on its own and SOFA export no longer writes plot images. <code>source</code> is always an HRTF file such as <code>HRTF_ARI_Grid_merged.sofa</code>.</p>
-      <ul>
-        <li><code>{"action": "inspect", "source": "..."}</code> returns <code>frequency_range</code> in Hz, the number of <code>directions</code> and <code>ears</code>, <code>upsampled</code> (the <code>path</code> and number of <code>directions</code> of the spatially upsampled HRIR set, or <code>null</code>), and the 256-entry parula <code>colormap</code> as hex RGB.</li>
-        <li><code>{"action": "plot", ...}</code> returns <code>x</code> (Hz or ms), <code>y</code> (degrees), <code>values</code> in dB with one row per direction, <code>x_label</code>, <code>y_label</code>, <code>unit</code>, <code>minimum</code> and <code>maximum</code>.</li>
-        <li><code>{"action": "directions", ...}</code> returns every direction of the file: <code>azimuth</code> and <code>elevation</code> in degrees, <code>x</code>, <code>x_label</code>, <code>values</code> in dB with one row per direction, <code>plane</code> (the indices of the directions in the selected plane, in plot order), <code>unit</code>, <code>minimum</code> and <code>maximum</code>. Normalization and the dynamic range refer to all directions.</li>
-        <li><code>{"action": "mesh", "source": "...", "ear": "left"}</code> returns the head mesh used to simulate that ear (<code>Projects/&lt;Left|Right&gt;/ObjectMeshes/Reference</code> in the project above the SOFA file), reduced to at most 4000 triangles: <code>path</code>, <code>vertices</code> in metres and <code>faces</code>. Without a simulation mesh, <code>path</code> is null and both lists are empty.</li>
-        <li><code>{"action": "export", ..., "output": "plot.png"}</code> writes the same plot as a PNG figure.</li>
-      </ul>
-      <p>Plot and export accept <code>ear</code> (<code>left</code> or <code>right</code>, default left), <code>plane</code> (<code>median</code> or <code>horizontal</code>, default median), <code>display</code> (<code>magnitude</code> or <code>etc</code> for the energy–time curve), <code>min_frequency</code> and <code>max_frequency</code> in Hz, <code>log_frequency</code>, <code>smoothing</code> (0 or the octave fraction denominator: 12, 6 or 3), <code>range</code> in dB below the peak (default 50), <code>normalize</code> (default true) and <code>upsampled</code> (default false).</p>
-      <p>The magnitude spectrum reads the HRTF file at its stored frequencies. The energy–time curve reads the HRIR file of the same grid next to it (<code>HRIR_&lt;grid&gt;_&lt;rate&gt;Hz.sofa</code>) and aligns each impulse response by its stored delay; the request fails if that file is missing. Directions within 2° of the plane are selected and folded as in the SOFA Toolbox MagMedian and MagHorizontal plots: the median plane maps rear directions to elevations above 90°, and the horizontal plane wraps azimuths to −180–180°. Smoothing averages power over a band of the given octave fraction around each frequency.</p>
-      <p>With <code>upsampled: true</code>, both displays read the spatially upsampled set that SOFA export writes to <code>Upsampled/HRIR_&lt;grid&gt;…/hrtf_Nd=&lt;level&gt;.sofa</code> next to the HRTF file, using the subdivision level recorded in its <code>upsampling.json</code>. The magnitude spectrum is the FFT of those impulse responses, limited to the frequency range of the HRTF file. The request fails if the set is missing.</p>
-      <p><code>Pinna2HRTF pressure</code> reads a JSON request on stdin for the Sound pressure preview. <code>source</code> is the <code>NC.inp</code> of one NumCalc source, such as <code>Projects/Left/NumCalc/source_1/NC.inp</code>.</p>
-      <ul>
-        <li><code>{"action": "inspect", "source": "..."}</code> returns the calculated <code>steps</code> (<code>id</code>, <code>frequency</code> in Hz and the available <code>surfaces</code>) and <code>ears</code>, the <code>NC.inp</code> of the same source for each ear (<code>left</code>, <code>right</code>) that has pressure results.</li>
-        <li><code>{"action": "frame", "source": "...", "step": 1, "surface": "Boundary"}</code> returns <code>vertices</code>, <code>triangles</code>, the value <code>association</code> (<code>cell</code> or <code>point</code>) and the <code>real</code> and <code>imaginary</code> pressure. <code>surface</code> is <code>Boundary</code> or <code>Evaluation Grid</code>.</li>
-      </ul>
-      <h3>Slurm</h3>
-      <p>Set <code>numcalc.mode: slurm</code> and configure the cluster partition, QoS, memory, time limit, and array concurrency in the YAML file. The Slurm worker verifies completion of each frequency step, skips complete steps, and reruns incomplete steps when resubmitted. Preserve the project folder and its generated-output records when resuming.</p>
-      <p>Each submission writes its own read-only worker script to <code>.pinna2hrtf/slurm</code> and records the job ID of each ear in <code>.pinna2hrtf/slurm-jobs.json</code>. While a recorded job is pending or running, <code>calculation</code> submits only ears without an active job and fails when both are active. Local NumCalc, other stages and resets fail until the jobs finish. Postprocessing in the same run is skipped; run it after the jobs finish. If the second ear cannot be submitted, the first stays queued and recorded, and the command fails; run it again to submit the missing ear. When <code>squeue</code> and <code>sacct</code> cannot report a recorded job, the command fails rather than submit again. To cancel the recorded jobs:</p>
-      <pre><code>uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --cancel</code></pre>
-      <p>Cancelled jobs are released once they leave the queue. <code>Pinna2HRTF outputs</code> status lists the jobs that have not finished.</p>
-      <p>To run a Slurm project once on the local machine without changing its YAML file, add <code>--numcalc-mode local</code>:</p>
-      <pre><code>uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --numcalc-mode local</code></pre>
-      <p>The desktop apps always run NumCalc locally this way and keep the saved mode.</p>
-
-      <h3>Microphone positions</h3>
-      <p><code>preprocessing.source_position_input_left</code> and <code>source_position_input_right</code> set the microphone position in millimetres in the coordinates of the ear mesh used for preprocessing. When a position is confirmed through <code>Pinna2HRTF project save</code>, as the desktop apps do, the SHA-256 of that mesh is recorded in <code>.pinna2hrtf/microphone-placements.json</code> in the output folder. Saves that leave the position out keep the existing record, and saving the same coordinates again records the mesh as it is now. Preprocessing ignores a recorded position whose mesh has changed, logs it, and estimates the position instead. The position stays in the YAML file. Calculation and SOFA export use the same effective microphone settings when checking the Simulation setup receipt. Positions without a record, such as hand-written ones, are used as written.</p>
-
-      <h2 id="scan-preparation-from-yaml">Scan preparation from YAML</h2>
-      <p>Enable <code>scan_preparation</code>, choose a scan and explicit crop rotation, and select the ears. The <a href="scan-preparation.html">scan guide</a> explains alignment, orientation checks, ear edits, and provenance.</p>
-      <pre><code>scan_preparation:
-  enabled: true
-  scan_path: /path/to/edited-head.stl
-  rotation_degrees: 0
-  prepare_left: true
-  prepare_right: true
-  target_edge_mm: 0.75
-  reviewed_left: null
-  reviewed_right: null</code></pre>
-
-      <p>For head alignment, <code>Pinna2HRTF mesh</code> accepts a JSON request on stdin with <code>action: "align"</code>, the input <code>source</code>, an <code>output</code> mesh path, a <code>frame</code> directory, and five XYZ <code>points</code> in source mesh coordinates. Omit <code>frame</code> when the client can display the output mesh directly. Give the left and right lower orbital rims, the left and right ear-canal entrances, then the nose tip. The reply includes <code>transform</code>, <code>alignment_method</code> (<code>frankfurt_nose</code>), <code>landmark_labels</code> (<code>left_orbitale</code>, <code>right_orbitale</code>, <code>left_ear_canal_entrance</code>, <code>right_ear_canal_entrance</code>, <code>nose_tip</code>), and <code>aligned_points</code> in the same order, in the aligned mesh coordinates. The <a href="scan-preparation.html#1-align-the-scan">scan guide</a> defines the aligned frame. For a PLY output, pass the returned <code>alignment_preview</code> in a subsequent alignment <code>save</code> request to copy the preview after verifying its checksum. The save still requires the original source path and its original SHA-256.</p>
-
-      <h2 id="run-individual-stages-without-yaml">Run individual steps without YAML</h2>
-      <p>Preparation needs a YAML configuration. The other steps also accept standalone command-line options; <code>--help</code> lists them. For example:</p>
-      <pre><code>uv run Pinna2HRTF ear-model --help
-uv run Pinna2HRTF simulation-setup --help
-uv run Pinna2HRTF calculation --help
-uv run Pinna2HRTF sofa-export --help</code></pre>
-      <p>Keep a separate output folder for each experiment and inspect the geometry and source placement after preprocessing before starting a long simulation.</p>
-      <p>Standalone preprocessing with <code>--export-path</code> keeps one previous export per ear: a replaced project moves to <code>&lt;name&gt;-Left.previous</code> (or <code>-Right</code>). An older backup is deleted only after you confirm, and only when it holds unchanged generated files and solver output. Backups with your own or changed files are kept as <code>.previous-&lt;date&gt;</code>. Pass <code>--replace-previous-backup</code> to confirm in scripts.</p>
-
-      <h2 id="project-defaults">Project defaults</h2>
-      <p><code>Pinna2HRTF project new-defaults</code> accepts JSON on stdin with <code>parent</code>, <code>index</code>, and a <code>defaults</code> object containing integer <code>minimum_frequency</code>, <code>maximum_frequency</code>, <code>frequency_steps</code>, <code>max_instances</code>, <code>max_cpu_load</code>, and optional <code>evaluation_grid</code>. It returns a unique <code>save_location</code>, a complete default <code>config</code> for the new project, and validated <code>preprocessing</code> and <code>numcalc</code> defaults without creating a project folder.</p>
-      <h3 id="creation-version">Creation version</h3>
-      <p><code>Project Settings.yaml</code> records the Pinna2HRTF version that created the project in <code>project.created_with_version</code>, for example <code>2.0.0</code>. <code>project new-defaults</code> includes it in <code>config</code>. <code>project save</code> never changes a recorded value: it keeps the value in the existing file, otherwise takes the one in the request, and when it creates the file without either, records its own version. Projects created before this field existed have no value and show <strong>Unknown</strong> in the desktop apps. Both apps show the value as <strong>Created with</strong> in Project setup.</p>
-      <p><code>Pinna2HRTF project save-defaults</code> accepts <code>{"path": "...", "defaults": {...}}</code> and writes a Project Defaults file (<code>"format": "Pinna2HRTF.ProjectDefaults"</code>, version 2). <code>defaults</code> holds <code>project_directory</code>, <code>input_handling</code> (<code>copy</code> or <code>reference</code>), <code>evaluation_grid</code>, the whole-number <code>minimum_frequency</code>, <code>maximum_frequency</code>, <code>frequency_steps</code>, <code>max_instances</code> and <code>max_cpu_load</code>, and a <code>workflow</code> object with the same keys as <code>new-defaults</code>. Values are checked with the project rules before writing. <code>Pinna2HRTF project read-defaults</code> accepts <code>{"path": "..."}</code>, checks the file the same way and returns <code>{"defaults": ...}</code>.</p>
-      <p><code>Pinna2HRTF project defaults</code> returns <code>{"config": ...}</code> with the default value of every editable project setting, grouped by settings section.</p>
-      <p><code>Pinna2HRTF project rules</code> returns the validation rules both desktop apps apply. Each entry in <code>fields</code> names a setting <code>id</code> (the identifier used by the setting help), its <code>config</code> key, its <code>kind</code> (<code>integer</code>, <code>decimal</code>, or <code>text</code>), optional <code>minimum</code>, <code>exclusive_minimum</code>, <code>maximum</code>, <code>multiple_of</code>, <code>optional</code>, and <code>when</code> (the switch that must be on for the rule to apply), the <code>message</code> shown when the value is out of range, and the pipeline <code>stages</code> it blocks. <code>relations</code> lists cross-field checks: <code>greater</code> and <code>at_least</code> compare <code>id</code> with <code>other</code>, and <code>any</code> requires one of <code>fields</code> to be on. <code>parse_messages</code> holds the message for values that are not numbers.</p>
-      <p><code>Pinna2HRTF project check</code> accepts <code>{"config": ..., "stage": "preprocessing"}</code> and returns <code>{"issues": [{"id": ..., "message": ...}]}</code>. Omit <code>stage</code> to check every stage. <code>project save</code> with a <code>stage</code> applies the same check and fails with the first issue.</p>
-      <p>With <code>{"form_values": {...}}</code> in place of <code>config</code>, <code>project check</code> checks unsaved setting texts keyed by rule <code>id</code>. The reply adds <code>fields</code>, the message to show next to each field: its own rule first, then any cross-field check it takes part in. <code>project head-preview</code> applies the same rules to its <code>preprocessing</code> values and fails with the first message.</p>
-      <p><code>Pinna2HRTF project load</code> accepts <code>{"path": ".../Project Settings.yaml", "folder": "..."}</code> and returns <code>{"config": ..., "warnings": [...], "revision": "..."}</code>: the validated settings with paths resolved, every path under the saved <code>paths.output_dir</code> moved to <code>folder</code>, and microphone positions that no longer match their ear mesh removed. Add <code>"as_saved": true</code> to get only the keys the file sets, with settings the file leaves empty kept empty instead of filled with derived defaults, <code>folder</code> spelled as given, and bundled Mesh2PPM models substituted as <code>project models</code> does.</p>
-      <p><code>Pinna2HRTF project models</code> accepts <code>{"models": [{"model_config_file": "...", "model_checkpoint": "..."}]}</code> and returns the same list with each file replaced by the bundled model of the same name when the file is missing or lies in another installation's model folder. On macOS a checkpoint resolves to the Core ML export when one is bundled.</p>
-      <p><code>Pinna2HRTF project validate-grid</code> accepts <code>{"path":"..."}</code> and returns the resolved folder when it contains <code>Nodes.txt</code> and <code>Elements.txt</code>. Both commands return JSON errors and a nonzero exit status on failure.</p>
-
-      <h2 id="project-status">Project status</h2>
-      <p><code>Pinna2HRTF project status</code> reports what a project's step list shows: which steps are complete or out of date, why a step can't run yet, the files to preview, and NumCalc progress. Both desktop apps send the same request and only display the reply. It reads project files and never changes them.</p>
-      <pre><code>{
-  "config": { ... },
-  "stage_outcomes": {"preprocessing": "failed"},
-  "microphone_meshes": {"left": {"path": "/…/Left.stl", "identity": "…"}},
-  "form_values": {"mesh2hrtf.min_frequency": "0", …},
-  "other_projects": [{"name": "Other", "save_location": "/…/Other"}],
-  "include_solver_results": true
-}</code></pre>
-      <p><code>config</code> is the project settings mapping as written to <code>Project Settings.yaml</code>, including every saved <code>source_position_input_&lt;side&gt;</code>. Leave <code>postprocessing.output_sofa_dir</code> and <code>paths.mesh2hrtf_path</code> empty to use the defaults (<code>HRTF</code> in the project folder, and <code>src/Mesh2HRTF/mesh2hrtf</code> in <code>external_deps_dir</code>). <code>stage_outcomes</code> holds the last recorded outcome per step; <code>failed</code> and <code>stopped</code> block later steps. <code>microphone_meshes</code> names the mesh each saved microphone position was placed on, with its saved mesh identity. A position whose mesh is no longer the step's input is ignored. <code>form_values</code> are optional unsaved setting texts keyed by rule <code>id</code> (see <code>project rules</code>); without them the values come from <code>config</code>. <code>other_projects</code> are the other projects in the list, used to detect overlapping project folders. Set <code>include_solver_results</code> to <code>false</code> for a quick first pass that skips NumCalc and SOFA checks.</p>
-      <p>The reply:</p>
-      <pre><code>{
-  "summary": "HRTFs ready",
-  "stages": {"preprocessing": {"state": "done", "complete": true, "outdated": false, "blocked_reason": null}, …},
-  "sides": {"left": {"included": true, "source_ear": "/…/Left.stl", "preprocessing_mesh": "/…/Left.stl",
-                     "ear_edit_current": false, "fittable": true, "fit_current": false,
-                     "microphone_position_current": false, "numcalc": {"done": 128, "total": 128}}, …},
-  "issues": [{"id": "mesh2hrtf.min_frequency", "message": "…", "stages": ["preprocessing"]}],
-  "numcalc_status": "NumCalc: Left 128/128 · Right 128/128",
-  "artifacts": [{"id": "simulation-left", "group": "simulation", "side": "left", "title": "Left simulation mesh", "path": "/…/graded_head.ply", "kind": "mesh", "exists": true}],
-  "output_folder": "/…/HRTF",
-  "output_location_conflict": null,
-  "scan_preparation_current": false,
-  "preprocessing_needs_rerun": false,
-  "checking_solver_results": false
-}</code></pre>
-      <p><code>stages</code> has one entry per step (<code>scan-preparation</code>, <code>inference</code>, <code>preprocessing</code>, <code>numcalc</code>, <code>postprocessing</code>). <code>state</code> is <code>ready</code>, <code>done</code>, <code>failed</code>, <code>stopped</code> or <code>skipped</code>; <code>outdated</code> marks a simulation setup whose inputs or settings changed since it ran. <code>blocked_reason</code> is the message shown when the step can't run. <code>source_ear</code> is the ear mesh the pipeline uses for that side (the prepared or reviewed ear when scan preparation is on), and <code>preprocessing_mesh</code> the mesh simulation setup uses after Mesh2PPM or a manual PPM fit. <code>artifacts</code> lists the preview files in workflow order: head scan, input ears, prepared ears (for ear-mesh projects only once that ear has a current edit), parametric ear models (only with Mesh2PPM or manual PPM fitting), head model, simulation meshes, sound pressure and HRTFs, left before right. Each entry has a stable <code>id</code> such as <code>prepared-left</code>, a <code>group</code> for that step and a <code>side</code>. The <code>head-model</code> entry has no path; it exists once the ears the head is built from exist, and the apps show their live head preview for it. Artifact <code>kind</code> is <code>mesh</code>, <code>pressure</code>, <code>hrtf</code> (an HRTF SOFA file for the <code>hrtf</code> command), <code>image</code>, <code>file</code> or <code>head-model</code>. <code>summary</code> is <code>null</code> in a quick pass.</p>
-      <p><code>Pinna2HRTF project verify-outputs</code> takes the same request plus <code>"stage"</code> and checks that a step that just exited left complete outputs: prepared ears that pass validation, every NumCalc frequency step, and matching, readable SOFA files. It returns <code>{"valid": true, "message": null}</code> or <code>{"valid": false, "message": "…"}</code>.</p>
-      <p>Before resetting Simulation setup, send <code>Pinna2HRTF outputs</code> a JSON request with <code>action</code> set to <code>preflight</code>, the project <code>root</code> and <code>stage</code> set to <code>Preprocessing</code>. Recognized NumCalc results copied back from a server can be reset when the solver inputs match the recorded setup. Review any returned <code>conflicts</code>. Only after approval, repeat the request with <code>action</code> set to <code>reset</code> and the returned <code>recovery</code> token. This preserves the affected ear project and conflicting intermediate files under <code>Recovered files</code>. Check <code>errors</code> before continuing. A changed conflict list requires fresh approval.</p>
-      <p>A SOFA output folder may be outside the project. Inside the project it must be a separate subfolder that is not <code>Input</code>, <code>Projects</code>, <code>Intermediates</code>, <code>Prepared</code>, <code>Manual PPM</code>, <code>MeshEdits</code>, <code>Logs</code> or <code>.pinna2hrtf</code>, and it must not contain or sit inside a project input. <code>Pinna2HRTF outputs</code> and <code>output-worker</code> accept <code>config</code>, <code>resetting</code> and <code>other_projects</code> (each with its <code>config</code>) to protect every project's inputs and to refuse overlapping project folders; the worker's ready reply lists the protected <code>inputs</code>.</p>
-      <p><code>Pinna2HRTF project recycle-plan</code> accepts <code>{"path": "...", "protected": [...], "owned": false, "other_projects": [...]}</code>. The optional <code>settings_revision</code> requires <code>Project Settings.yaml</code> to match the supplied SHA-256 digest and identify the same folder as its output directory. The operation refuses system and home folders, folders that contain a <code>protected</code> path, folders that contain or sit inside another project, folders that hold another project's inputs or SOFA output folder (from that project's <code>config</code>), and, unless <code>owned</code> is set, folders without Pinna2HRTF project data. It returns <code>{"path": ..., "identity": ...}</code>; <code>project recycle</code> takes the same fields plus <code>identity</code> and moves the folder to the Trash or Recycle Bin.</p>
-      <p><code>Pinna2HRTF project publish-editor</code> accepts <code>{"root": "...", "files": [{"source": "...", "destination": "..."}], "protected": [...], "expected": {...}, "timestamps": {...}}</code> and installs edited meshes and fits under <code>MeshEdits</code> or <code>Manual PPM</code> together with their output records, restoring the previous files if any step fails. Like <code>outputs</code>, it also accepts <code>config</code>, <code>resetting</code> and <code>other_projects</code> to refuse destinations that are protected inputs of this or another project. <code>expected</code> maps input paths to the SHA-256 they must still have; <code>timestamps</code> sets each destination's modification time in .NET UTC ticks.</p>
-
-      <nav class="pager" aria-label="More documentation"><a class="prev" href="results.html"><small>Previous</small>Simulation &amp; results</a><a class="next" href="building.html"><small>Next</small>Build from source</a></nav>
-    </main>
-
-    <aside class="docs-toc">
-      <nav aria-label="On this page">
-        <p>On this page</p>
-        <a href="#install-the-python-environment">Install the Python environment</a>
-        <a href="#available-stages">Available stages</a>
-        <a href="#configure-a-run">Configure a run</a>
-        <a href="#scan-preparation-from-yaml">Scan preparation from YAML</a>
-        <a href="#run-individual-stages-without-yaml">Run individual stages without YAML</a>
-        <a href="#project-defaults">Project defaults</a>
-        <a href="#project-status">Project status</a>
-      </nav>
-    </aside>
-  </div>
-
+<section id="sofa-files">
+<div class="text"><h2>SOFA files</h2>
+<p><code>&lt;rate&gt;</code> is twice the highest simulated frequency, or the rate you resample to. Files with an acoustic torso have <code>_acTorso</code> in their names.</p>
+<p>The first receiver is the left ear (+y), the second the right (−y), each at its microphone position in metres. Source positions are spherical and in grid order.</p>
+<p>The HRTF is Mesh2HRTF’s complex pressure relative to the free field at the head centre. The HRIR is its inverse transform with a causal shift of 30 cm and <code>Data.Delay</code> set to zero.</p>
+<p>Runs from YAML apply a −30 dB level offset, resample HRIRs to 48 kHz and overwrite the output folder. Change that with <code>normalize</code>, <code>level_offset_db</code>, <code>resample_hrirs</code> and <code>overwrite</code> under <code>postprocessing</code>. <code>sofa-export</code> without YAML does none of it and never overwrites.</p></div>
+<div class="side"><div class="table"><table><thead><tr><th></th><th>Both ears</th><th>One ear</th></tr></thead><tbody><tr><td>File</td><td><code>HRTF_&lt;grid&gt;_merged.sofa</code><br><code>HRIR_&lt;grid&gt;_merged_&lt;rate&gt;Hz.sofa</code></td><td><code>HRTF_&lt;grid&gt;.sofa</code><br><code>HRIR_&lt;grid&gt;_&lt;rate&gt;Hz.sofa</code></td></tr><tr><td>Convention</td><td>SimpleFreeFieldHRTF 1.0<br>SimpleFreeFieldHRIR 1.0</td><td>GeneralTF 2.0<br>GeneralFIR 1.0</td></tr></tbody></table></div></div></section>
+  </main>
   <footer class="site-footer">
-    <div class="footer-row wrap">
-      <p>Open source under the EUPL 1.2.</p>
-      <nav aria-label="Footer"><a href="../">Home</a><a href="../#downloads">Download</a><a href="https://github.com/Any2HRTF/Pinna2HRTF">GitHub</a></nav>
-    </div>
-    <span class="wordmark" aria-hidden="true">Pinna2HRTF</span>
+    <p>Written for version 2.0. The current download is 1.1.0, so some things may differ.</p>
+    <a href="https://github.com/Any2HRTF/Pinna2HRTF/issues">Report a problem</a>
   </footer>
-  <script src="copy.js" defer></script>
+  <script src="copy.js"></script>
+  <script src="screenshot-theme.js"></script>
 </body>
 </html>
