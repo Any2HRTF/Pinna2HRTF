@@ -13,7 +13,7 @@
   <link rel="icon" href="favicon-macos.png" type="image/png" sizes="512x512">
   <link rel="apple-touch-icon" href="favicon-macos.png">
   <link rel="stylesheet" href="styles.css?v=10">
-  <link rel="stylesheet" href="home.css?v=11">
+  <link rel="stylesheet" href="home.css?v=12">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -39,10 +39,9 @@
       </div>
       <div class="hz" aria-hidden="true"><span style="left:20.44%">5 kHz</span><span style="left:41.28%">10</span><span style="left:62.11%">15</span><span style="left:82.94%">20</span></div>
       <svg class="curve" id="curve" viewBox="0 0 128 50" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
-      <div class="listen">
-        <button id="play" type="button" aria-pressed="false">Play noise</button>
+      <div class="aim">
         <label><span id="where">0°, straight ahead</span><input id="elevation" type="range" min="-30" max="210" step="5" value="0" aria-label="Elevation of the sound source"></label>
-        <p>A right ear, simulated in Pinna2HRTF. Play the noise and move over the plot to hear how the ear colours sound from each height. It’s one ear in mono, so the tone changes but the sound won’t move.</p>
+        <p>A right ear, simulated in Pinna2HRTF. Move over the plot to see its response at each elevation.</p>
       </div>
       <button class="sticker s-girl" type="button" aria-label="Scan it, SOFA it, slay sticker" aria-describedby="sticker-hint"><img src="assets/sticker-scan-it.webp" alt="" width="560" height="840"></button>
       <button class="sticker s-hrtf" type="button" aria-label="HRTF sticker" aria-describedby="sticker-hint"><img src="assets/sticker-hrtf.svg" alt="" width="180" height="160"></button>
@@ -106,6 +105,6 @@ uv run Pinna2HRTF --help</code></pre>
   </footer>
   <script src="docs/copy.js"></script>
   <script src="script.js?v=10"></script>
-  <script src="home.js?v=10"></script>
+  <script src="home.js?v=11"></script>
 </body>
 </html>

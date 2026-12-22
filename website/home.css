@@ -14,12 +14,10 @@
 .hz span::before { content: ""; position: absolute; top: -4px; left: 50%; height: 6px; border-left: 2px solid; }
 .curve { display: block; width: 100%; height: 130px; }
 .curve path { fill: var(--teal); }
-.listen { display: grid; grid-template-columns: auto minmax(160px, 24rem) minmax(0, 1fr); align-items: center; gap: 12px 28px; padding: 18px var(--gutter) 0; }
-.listen button { min-height: 48px; min-width: 9.5em; padding: 8px 18px; border: 0; color: #fff; background: var(--indigo); font: 800 18px var(--sans); cursor: pointer; }
-.listen button[aria-pressed=true] { color: #1b1636; background: var(--yellow); }
-.listen label { display: grid; font-weight: 700; }
-.listen input { width: 100%; height: 30px; margin: 0; accent-color: var(--blue); }
-.listen p { max-width: 40em; color: var(--soft); font-size: 16px; line-height: 1.4; }
+.aim { display: grid; grid-template-columns: minmax(160px, 24rem) minmax(0, 1fr); align-items: center; gap: 12px 28px; padding: 18px var(--gutter) 0; }
+.aim label { display: grid; font-weight: 700; }
+.aim input { width: 100%; height: 30px; margin: 0; accent-color: var(--blue); }
+.aim p { max-width: 40em; color: var(--soft); font-size: 16px; line-height: 1.4; }
 
 .steps { position: relative; padding: clamp(80px, 10vw, 150px) var(--gutter) clamp(60px, 7vw, 110px); }
 .steps h2, .ways h2, .downloads h2 { font-size: clamp(30px, 3.6vw, 52px); }
@@ -64,10 +62,9 @@
   .plot { height: 330px; }
   .s-girl { top: 0; left: min(var(--gutter) + 8 * var(--title), 100% - 100px); width: clamp(92px, 16vw, 120px); }
   .s-hrtf { bottom: 420px; left: 24%; width: 104px; }
-  .s-phones { right: 22px; bottom: 170px; width: 112px; }
-  .listen { grid-template-columns: minmax(0, 1fr); padding-right: var(--gutter); }
-  .listen button { justify-self: start; }
-  .curve { height: 90px; }
+  .s-phones { right: 22px; bottom: 96px; width: 104px; }
+  .aim { grid-template-columns: minmax(0, 1fr); padding-right: var(--gutter); }
+    .curve { height: 90px; }
   .steps ol { grid-template-columns: 1fr 1fr; }
   .steps h2 { max-width: 60%; }
   .ways, .downloads { grid-template-columns: minmax(0, 1fr); }

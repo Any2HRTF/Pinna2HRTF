@@ -54,13 +54,11 @@ const ROWS = [
 ];
 
 (() => {
-  const STEPS = 128, SPACING = 187.5;
   const plot = document.getElementById("plot");
   const slice = document.getElementById("slice");
   const slider = document.getElementById("elevation");
   const readout = document.getElementById("where");
   const curve = document.querySelector("#curve path");
-  const play = document.getElementById("play");
   if (!plot) return;
 
   const levels = (elevation) => [...ROWS[(210 - elevation) / 5]].map((c) => 40 - c.charCodeAt(0));
@@ -81,54 +79,7 @@ const ROWS = [
     slice.style.top = `${((210 - elevation) / 5 + 0.5) / 49 * 100}%`;
     const line = levels(elevation).map((db, i) => `H${i}V${-db}H${i + 1}`).join("");
     curve.setAttribute("d", `M0 50${line}V50Z`);
-    sound?.aim(elevation);
   };
-
-  // Noise through a linear-phase filter with the magnitudes of the selected row.
-  let sound = null;
-  const createSound = () => {
-    const context = new AudioContext({ sampleRate: 48000 });
-    const noise = context.createBuffer(1, 4 * 48000, 48000);
-    const samples = noise.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    const source = new AudioBufferSourceNode(context, { buffer: noise, loop: true });
-    const volume = new GainNode(context, { gain: 0.3 });
-    volume.connect(context.destination);
-    let current = null;
-    const aim = (elevation) => {
-      const gains = levels(elevation).map((db) => 10 ** (db / 20));
-      const size = 2 * STEPS;
-      const filter = context.createBuffer(1, size, 48000);
-      const taps = filter.getChannelData(0);
-      for (let n = 0; n < size; n++) {
-        let sum = gains[0];
-        for (let k = 1; k <= STEPS; k++) sum += (k < STEPS ? 2 : 1) * gains[k - 1] * Math.cos((2 * Math.PI * k * (n - STEPS)) / size);
-        taps[n] = (sum / size) * (0.5 - 0.5 * Math.cos((2 * Math.PI * n) / size));
-      }
-      const convolver = new ConvolverNode(context, { buffer: filter, disableNormalization: true });
-      const fade = new GainNode(context, { gain: 0 });
-      source.connect(convolver).connect(fade).connect(volume);
-      const now = context.currentTime;
-      fade.gain.setTargetAtTime(1, now, 0.015);
-      if (current) {
-        const old = current;
-        old.fade.gain.cancelScheduledValues(now);
-        old.fade.gain.setTargetAtTime(0, now, 0.015);
-        setTimeout(() => { source.disconnect(old.convolver); old.fade.disconnect(); }, 150);
-      }
-      current = { convolver, fade };
-    };
-    source.start();
-    return { context, aim };
-  };
-
-  play.addEventListener("click", async () => {
-    const on = play.getAttribute("aria-pressed") !== "true";
-    if (!sound) { sound = createSound(); sound.aim(+slider.value); }
-    play.setAttribute("aria-pressed", on);
-    play.textContent = on ? "Stop" : "Play noise";
-    await (on ? sound.context.resume() : sound.context.suspend());
-  });
 
   const follow = (event) => {
     const box = plot.getBoundingClientRect();
