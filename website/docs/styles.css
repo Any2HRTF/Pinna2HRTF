@@ -22,6 +22,7 @@ details p { font-size: 17px; }
 
 figure { margin: 0; }
 figure a { display: block; }
+figure img { border-radius: 1.8% / 2.8%; }
 figcaption { margin-top: 8px; color: var(--soft); font-size: 16px; }
 :not(pre) > code { font-size: .9em; font-weight: 500; overflow-wrap: anywhere; }
 pre { padding: 18px 20px; color: #fff; background: #1b1636; font-size: 15px; line-height: 1.65; }

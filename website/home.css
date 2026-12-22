@@ -31,7 +31,7 @@
 .ways a { color: var(--yellow); }
 .ways p { max-width: 32em; margin: 12px 0 14px; }
 .gui { padding: clamp(40px, 5vw, 80px) 0 clamp(40px, 5vw, 80px) var(--gutter); }
-.gui img { width: 100%; margin-top: 30px; border-radius: 1.6% / 2.5%; }
+.gui img { width: 100%; margin-top: 30px; border-radius: 1.8% / 2.8%; }
 .cli { padding: clamp(40px, 5vw, 80px) var(--gutter); }
 .cli pre { padding: 44px 0 0; font-size: 13.5px; line-height: 1.75; }
 .cli .code-block { border-top: 2px solid var(--teal); margin-top: 30px; }
