@@ -47,9 +47,11 @@ def serve_requests(module, function):
 
 
 def run_command(command):
-    if command in ("geometry-worker", "hrtf-worker"):
+    if command in ("status-worker", "geometry-worker", "hrtf-worker"):
         argparse.ArgumentParser(prog=f"Pinna2HRTF {command}").parse_args()
-        if command == "geometry-worker":
+        if command == "status-worker":
+            serve_requests("ProjectStatus", "worker_request")
+        elif command == "geometry-worker":
             serve_requests("Geometry", "execute_geometry")
         else:
             serve_requests("HRTFViewer", "execute")

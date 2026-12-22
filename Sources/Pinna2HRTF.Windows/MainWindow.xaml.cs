@@ -257,7 +257,12 @@ public partial class MainWindow : Window
         Root.ActualThemeChanged += (_, _) => UpdateViewerAppearance();
         statusTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         statusTimer.Interval = TimeSpan.FromSeconds(2);
-        statusTimer.Tick += (_, _) => RefreshPipelineStatus();
+        statusTimer.Tick += (_, _) => RefreshLocalProgress();
+        Activated += (_, args) =>
+        {
+            if (workspaceReady && args.WindowActivationState != WindowActivationState.Deactivated)
+                RefreshSelectedResults();
+        };
         ExtendsContentIntoTitleBar = true;
         Activated += (_, _) => { UpdateViewerAppearance(); refreshAppSettingsStatus?.Invoke(); };
         var hwnd = WindowNative.GetWindowHandle(this);
@@ -349,7 +354,6 @@ public partial class MainWindow : Window
         LoadSelectedProject();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RefreshArtifacts());
         UpdateViewerAppearance();
-        statusTimer.Start();
         RefreshPipelineStatus();
         if (initialProject != null) _ = ObserveUiTaskAsync(InitializeInitialProjectAsync(initialProject), "New project defaults", initialProject);
         workspaceReady = true;
@@ -1218,7 +1222,9 @@ public partial class MainWindow : Window
             ResetViewer();
             selectedProject = project;
             LoadSelectedProject();
+            RefreshSelectedResults();
             RefreshArtifacts();
+            RefreshPipelineStatus();
         }
     }
 
@@ -1234,7 +1240,7 @@ public partial class MainWindow : Window
     {
         if (scanAlignmentMode) return;
         if (!projects.Contains(project)) return;
-        if (!ReferenceEquals(selectedProject, project)) { SaveMeshCamera(); ResetViewer(); selectedProject = project; }
+        if (!ReferenceEquals(selectedProject, project)) { SaveMeshCamera(); ResetViewer(); selectedProject = project; RefreshSelectedResults(); }
         if (projectRows.TryGetValue(project.Id, out var row) && !ReferenceEquals(projectList.SelectedItem, row.Root)) projectList.SelectedItem = row.Root;
         LoadSelectedProject(); RefreshArtifacts(); RefreshPipelineStatus(); Persist();
     }
@@ -3017,6 +3023,7 @@ public partial class MainWindow : Window
             }
             catch (Exception error) { AppendLog("Could not create a log: " + error.Message, project.Id); }
             var owned = OwnedProcess.Start(info, project.Id);
+            if (stage == Stage.Numcalc) statusTimer.Start();
             runs[project.Id] = new PipelineRun(owned, stage, capture) { Outputs = outputStore, Reservation = reservation };
             FailedStages(project.Id).Remove(stage);
             _ = ObservePipelineAsync(owned, capture, project, stage);
@@ -3077,6 +3084,10 @@ public partial class MainWindow : Window
             catch { captured = false; AppendLog("Output tracking is pending; it will be retried before reset.", project.Id); }
         }
         runs.Remove(project.Id);
+        if (progressProject == project.Id) { progressProject = null; liveProgress = null; }
+        if (!runs.Values.Any(active => active.Stage == Stage.Numcalc)) statusTimer.Stop();
+        InvalidateStatus(project.Id);
+        lastOutputScan.Remove(project.Id);
         run.Reservation?.Dispose();
         outputOperations.Remove(project.Id);
         var technicalOutput = technicalLogPaths.TryGetValue(project.Id, out var logPath) ? $" Technical output: {Path.GetFileName(logPath)}." : "";
@@ -3359,7 +3370,7 @@ public partial class MainWindow : Window
             catch (Exception error) { result = new GeneratedOutputManifest.ResetResult { Failure = error.Message }; }
             finally { outputOperations.Remove(project.Id); }
         }
-        statusSnapshots.Remove(project.Id);
+        InvalidateStatus(project.Id);
         AppendLog(result.Summary(boundary), project.Id);
         if (!result.Success)
             await ShowDialogAsync(new ContentDialog { Title = result.Deleted > 0 ? "Some outputs were kept" : "Outputs weren't reset",
@@ -3561,7 +3572,9 @@ public partial class MainWindow : Window
     }
 
     void RefreshNumCalcStatus() =>
-        numCalcStatusText.Text = selectedProject == null ? "No project selected" : CurrentStatus(selectedProject)?.NumCalc ?? "NumCalc: Checking results\u2026";
+        numCalcStatusText.Text = selectedProject == null ? "No project selected" :
+            progressProject == selectedProject.Id && liveProgress != null ? liveProgress :
+            CurrentStatus(selectedProject)?.NumCalc ?? "NumCalc: Checking results\u2026";
     void RefreshPipelineStatus()
     {
         if (selectedProject != null) _ = ReconcileOutputsAsync(selectedProject);
@@ -3724,6 +3737,7 @@ public partial class MainWindow : Window
         windowChrome?.Dispose();
         meshNavigation?.Dispose();
         editorLifetime.Cancel();
+        statusWorker.Stop();
         geometryValueWorker.Stop();
         geometryPreviewWorker.Stop();
         hrtfWorker.Stop();

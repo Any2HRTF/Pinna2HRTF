@@ -110,7 +110,7 @@ public partial class MainWindow
         project.Settings.ScanPreparation.SetEarEdit(side, null);
         if (side == "left") project.Settings.Preprocessing.SourcePositionInputLeft = null;
         else project.Settings.Preprocessing.SourcePositionInputRight = null;
-        statusSnapshots.Remove(project.Id);
+        InvalidateStatus(project.Id);
         Persist();
         if (selectedProject == project) { LoadSelectedProject(); RefreshArtifacts(); }
         RefreshPipelineStatus();

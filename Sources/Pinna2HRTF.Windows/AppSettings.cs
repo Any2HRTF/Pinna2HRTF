@@ -228,7 +228,7 @@ public partial class MainWindow
         headPreviewPending = false;
         headPreviewCancellation?.Cancel();
         statusSnapshots.Clear();
-        if (statusTimer.IsRunning) { RefreshPipelineStatus(); RefreshGeometry(); }
+        if (workspaceReady) { RefreshPipelineStatus(); RefreshGeometry(); }
     }
 
     async Task ApplyNewProjectDefaultsAsync(ProjectRecord project, int? index = null)

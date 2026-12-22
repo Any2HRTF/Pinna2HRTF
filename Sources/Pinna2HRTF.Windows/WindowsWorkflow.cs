@@ -76,7 +76,10 @@ public partial class MainWindow
             Grid.SetColumn(workflowStates[i], 1);
             workflowStates[i].VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(workflowStates[i]);
-            workflowNavigation.Items.Add(new ListBoxItem { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 3, 8, 3) });
+            var item = new ListBoxItem { Content = row, HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 3, 8, 3) };
+            if (i == CalculationPage)
+                item.AddHandler(UIElement.TappedEvent, new Microsoft.UI.Xaml.Input.TappedEventHandler((_, _) => RefreshSelectedResults()), true);
+            workflowNavigation.Items.Add(item);
             workflowPages[i].Children.Add(new TextBlock { Text = WorkflowTitles[i], FontSize = 18, FontWeight = FontWeights.SemiBold });
         }
         AutomationProperties.SetName(workflowNavigation, "Workflow stages");
@@ -338,7 +341,9 @@ public partial class MainWindow
 
     void SelectWorkflowStep(int step)
     {
+        var previous = workflowStep;
         workflowStep = Math.Clamp(step, 0, WorkflowTitles.Length - 1);
+        if (previous != workflowStep && workflowStep == CalculationPage) RefreshSelectedResults();
         foreach (var (page, i) in workflowPages.Select((page, i) => (page, i))) page.Visibility = i == workflowStep ? Visibility.Visible : Visibility.Collapsed;
         if (workflowNavigation.SelectedIndex != workflowStep) workflowNavigation.SelectedIndex = workflowStep;
     }

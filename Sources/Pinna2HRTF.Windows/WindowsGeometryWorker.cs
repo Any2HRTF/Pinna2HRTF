@@ -20,13 +20,14 @@ public partial class MainWindow
 
     readonly ViewerWorkerLane geometryValueWorker = new(), geometryPreviewWorker = new();
 
-    readonly ViewerWorkerLane hrtfWorker = new();
+    readonly ViewerWorkerLane hrtfWorker = new(), statusWorker = new();
 
     async Task<JsonElement> RequestViewerWorkerAsync(ViewerWorkerLane lane, object request, CancellationToken token)
     {
         var tools = EffectiveTools();
         var environmentKey = JsonSerializer.Serialize(tools);
         var hrtf = lane == hrtfWorker;
+        var command = lane == statusWorker ? "status-worker" : hrtf ? "hrtf-worker" : "geometry-worker";
         await lane.Gate.WaitAsync(token);
         try
         {
@@ -37,7 +38,7 @@ public partial class MainWindow
                 {
                     lane.Stop();
                     using var snapshot = CaptureTools(tools);
-                    lane.Worker = new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", hrtf ? "hrtf-worker" : "geometry-worker"),
+                    lane.Worker = new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", command),
                         Guid.Empty, TimeSpan.FromSeconds(180), keepAliveOnCommandError: true, responseLimit: (hrtf ? 128 : 8) * 1024 * 1024);
                     lane.EnvironmentKey = environmentKey;
                 }

@@ -37,12 +37,53 @@ public partial class MainWindow
         public string InputsKey => (Member(reply, "artifacts") is { ValueKind: JsonValueKind.Array } items ? items.GetRawText() : "") + string.Join("|", new[] { "left", "right" }.Select(side => SourceEar(side) + ":" + PreprocessingMesh(side)));
     }
 
-    sealed record StatusSnapshot(string Revision, ProjectStatus? Status, string? Error, DateTime Checked);
+    sealed record StatusSnapshot(string Revision, ProjectStatus? Status, string? Error);
     readonly Dictionary<Guid, StatusSnapshot> statusSnapshots = [];
     readonly HashSet<Guid> pendingStatus = [];
+    readonly Dictionary<Guid, long> statusVersions = [];
+
+    long NextStatusVersion(Guid id) => statusVersions[id] = statusVersions.GetValueOrDefault(id) + 1;
+
+    void InvalidateStatus(Guid id)
+    {
+        NextStatusVersion(id);
+        statusSnapshots.Remove(id);
+    }
+
+    bool checkingLocalProgress;
+    Guid? progressProject;
+    string? liveProgress;
+
+    void RefreshSelectedResults()
+    {
+        if (shutdownCleanupDone || selectedProject is not { } project || ProjectBusy(project.Id)) return;
+        _ = RefreshStatusSnapshotAsync(project, false);
+    }
+
+    async void RefreshLocalProgress()
+    {
+        if (!runs.Values.Any(active => active.Stage == Stage.Numcalc)) { statusTimer.Stop(); return; }
+        if (shutdownCleanupDone || checkingLocalProgress || selectedProject is not { } project ||
+            !runs.TryGetValue(project.Id, out var run) || run.Stage != Stage.Numcalc) return;
+        checkingLocalProgress = true;
+        try
+        {
+            var request = new { action = "numcalc-progress", config = ProjectDocument.Build(project, environment) };
+            var reply = await Task.Run(() => RequestPythonAsync("project", request));
+            if (shutdownCleanupDone || selectedProject != project || !runs.TryGetValue(project.Id, out var active) ||
+                !ReferenceEquals(active, run)) return;
+            progressProject = project.Id;
+            liveProgress = reply.GetProperty("numcalc_status").GetString();
+            RefreshNumCalcStatus();
+        }
+        catch (Exception) when (shutdownCleanupDone || editorLifetime.IsCancellationRequested) { }
+        catch (Exception error) { System.Diagnostics.Debug.WriteLine(error); }
+        finally { checkingLocalProgress = false; }
+    }
 
     string StatusRevision(ProjectRecord p) => JsonSerializer.Serialize(new {
         p.LeftEar, p.RightEar, p.SaveLocation, p.Settings, p.PreservedConfigJSON,
+        OtherProjects = projects.Where(other => other.Id != p.Id).Select(other => new { other.Name, other.SaveLocation }),
         Failed = FailedStages(p.Id).Select(stage => stage.Value).Order().ToArray()
     });
 
@@ -50,7 +91,7 @@ public partial class MainWindow
     {
         var revision = StatusRevision(project);
         statusSnapshots.TryGetValue(project.Id, out var saved);
-        if ((saved == null || saved.Revision != revision || DateTime.UtcNow - saved.Checked > TimeSpan.FromSeconds(3)) && !pendingStatus.Contains(project.Id))
+        if ((saved == null || saved.Revision != revision) && !pendingStatus.Contains(project.Id))
             _ = RefreshStatusSnapshotAsync(project, false);
         return saved != null && saved.Revision == revision ? saved : null;
     }
@@ -81,6 +122,7 @@ public partial class MainWindow
         using var tools = CaptureTools();
         var toolRevision = toolEnvironmentRevision;
         if (!decisive && !pendingStatus.Add(project.Id)) return null;
+        var version = NextStatusVersion(project.Id);
         var revision = StatusRevision(project);
         ProjectStatus? status = null;
         string? error = null;
@@ -91,11 +133,11 @@ public partial class MainWindow
         }
         catch (Exception failure) { error = failure.Message; }
         finally { if (!decisive) pendingStatus.Remove(project.Id); }
-        if (!shutdownCleanupDone && toolEnvironmentRevision == toolRevision && projects.Contains(project) && StatusRevision(project) == revision)
+        if (!shutdownCleanupDone && statusVersions[project.Id] == version && toolEnvironmentRevision == toolRevision && projects.Contains(project) && StatusRevision(project) == revision)
         {
             var inputAvailabilityChanged = !statusSnapshots.TryGetValue(project.Id, out var previous) || previous.Revision != revision ||
                 previous.Status?.InputsKey != status?.InputsKey;
-            statusSnapshots[project.Id] = new(revision, status, error, DateTime.UtcNow);
+            statusSnapshots[project.Id] = new(revision, status, error);
             if (decisive && error != null) AppendLog("Could not check project status: " + error, project.Id);
             if (inputAvailabilityChanged && selectedProject == project) { RefreshArtifacts(); RefreshGeometry(); }
         }

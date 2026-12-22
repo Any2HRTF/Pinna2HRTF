@@ -581,6 +581,14 @@ def status(command):
     return ProjectStatus(command).report(command.get("include_solver_results", True))
 
 
+def worker_request(command):
+    if command["action"] == "status":
+        return status(command)
+    if command["action"] == "numcalc-progress":
+        return {"numcalc_status": ProjectStatus(command).numcalc(True)[1]}
+    raise ValueError("Unknown status request")
+
+
 def verify_outputs(command):
     message = ProjectStatus(command).verify(command["stage"])
     return {"valid": message is None, "message": message}

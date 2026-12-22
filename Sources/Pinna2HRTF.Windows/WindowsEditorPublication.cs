@@ -41,7 +41,7 @@ public partial class MainWindow
         finally
         {
             FileFingerprints.Invalidate(files.Keys);
-            statusSnapshots.Remove(project.Id);
+            InvalidateStatus(project.Id);
         }
     }
 
