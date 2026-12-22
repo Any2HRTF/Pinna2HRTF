@@ -4,7 +4,6 @@
 .pitch p { max-width: 31em; }
 .get { display: inline-block; margin-top: 14px; padding: 10px 18px; color: #1b1636; background: var(--yellow); font-weight: 800; }
 .get:hover { color: #1b1636; }
-.get + span { margin-left: 14px; color: var(--soft); }
 
 .plot { position: relative; height: clamp(300px, 52vh, 600px); background: url("assets/hrtf-median.png") 0 0 / 100% 100% no-repeat; image-rendering: pixelated; cursor: crosshair; }
 .plot > span { position: absolute; left: var(--gutter); translate: 0 -9px; color: #1b1636; font-size: 15px; font-weight: 700; line-height: 1; pointer-events: none; }
