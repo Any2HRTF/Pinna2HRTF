@@ -1,8 +1,8 @@
 .hero { --title: clamp(38px, 5.6vw, 84px); position: relative; }
-.pitch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(19rem, 29vw, 25rem); align-items: end; gap: 20px clamp(24px, 6vw, 100px); padding: clamp(14px, 3vw, 40px) var(--gutter) clamp(24px, 3vw, 40px); }
-.pitch h1 { max-width: 9.2em; font-size: var(--title); }
+.pitch { display: grid; grid-template-columns: minmax(0, 1fr) clamp(19rem, 29vw, 25rem); align-items: end; gap: 20px clamp(24px, 6vw, 100px); padding: clamp(14px, 3vw, 40px) var(--gutter) 0; }
+.pitch h1 { max-width: 9.2em; padding-bottom: clamp(24px, 3vw, 40px); font-size: var(--title); }
 .pitch p { max-width: 31em; }
-.get { display: inline-block; margin-top: 14px; padding: 10px 18px; color: #1b1636; background: var(--yellow); font-weight: 800; }
+.get { display: block; margin-top: 22px; padding: 12px 20px 14px; color: #1b1636; background: var(--yellow); font-size: clamp(28px, 2.7vw, 38px); font-weight: 800; letter-spacing: -.02em; line-height: 1.2; text-decoration-thickness: 3px; }
 .get:hover { color: #1b1636; }
 
 .plot { position: relative; height: clamp(300px, 52vh, 600px); background: url("assets/hrtf-median.png") 0 0 / 100% 100% no-repeat; image-rendering: pixelated; cursor: crosshair; }
@@ -57,6 +57,8 @@
 
 @media (max-width: 860px) {
   .pitch { grid-template-columns: minmax(0, 1fr); }
+  .pitch h1 { padding-bottom: 0; }
+  .get { margin-inline: calc(-1 * var(--gutter)); padding-inline: var(--gutter); }
   .plot { height: 330px; }
   .s-girl { top: 0; left: min(var(--gutter) + 8 * var(--title), 100% - 100px); width: clamp(92px, 16vw, 120px); }
   .s-hrtf { bottom: 420px; left: 24%; width: 104px; }

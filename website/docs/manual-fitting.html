@@ -9,7 +9,7 @@
   <meta name="description" content="Fit the parametric pinna model to an ear mesh by hand.">
   <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
   <link rel="apple-touch-icon" href="../favicon-macos.png">
-  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="../styles.css?v=11">
   <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
@@ -31,6 +31,13 @@
     <a href="cli-json.html">JSON commands</a>
     <a href="building.html">Building</a>
   </nav>
+  <script>
+    // On narrow screens the list scrolls sideways, so start at the current page.
+    (() => {
+      const pages = document.querySelector(".pages");
+      pages.scrollLeft = pages.querySelector("[aria-current]").offsetLeft - pages.firstElementChild.offsetLeft;
+    })();
+  </script>
   <main id="main">
     <div class="intro"><h1>Fitting the ear model by hand</h1><p>The parametric pinna model (PPM) is an adjustable ear. Mesh2PPM fits it for you. Here is how to do it yourself.</p></div>
 <section id="open-a-fit">

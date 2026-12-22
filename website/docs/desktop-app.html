@@ -9,7 +9,7 @@
   <meta name="description" content="Install the Pinna2HRTF app, set up a project and run the workflow.">
   <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
   <link rel="apple-touch-icon" href="../favicon-macos.png">
-  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="../styles.css?v=11">
   <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
@@ -31,6 +31,13 @@
     <a href="cli-json.html">JSON commands</a>
     <a href="building.html">Building</a>
   </nav>
+  <script>
+    // On narrow screens the list scrolls sideways, so start at the current page.
+    (() => {
+      const pages = document.querySelector(".pages");
+      pages.scrollLeft = pages.querySelector("[aria-current]").offsetLeft - pages.firstElementChild.offsetLeft;
+    })();
+  </script>
   <main id="main">
     <div class="intro"><h1>The app</h1><p>Everything the app needs comes with the installer, and it runs offline.</p></div>
 <section id="install">

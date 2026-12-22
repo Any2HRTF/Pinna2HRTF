@@ -9,7 +9,7 @@
   <meta name="description" content="JSON request and response reference for tools that build on the Pinna2HRTF CLI.">
   <link rel="icon" href="../favicon-macos.png" type="image/png" sizes="512x512">
   <link rel="apple-touch-icon" href="../favicon-macos.png">
-  <link rel="stylesheet" href="../styles.css?v=10">
+  <link rel="stylesheet" href="../styles.css?v=11">
   <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
@@ -31,6 +31,13 @@
     <a href="cli-json.html" aria-current=page>JSON commands</a>
     <a href="building.html">Building</a>
   </nav>
+  <script>
+    // On narrow screens the list scrolls sideways, so start at the current page.
+    (() => {
+      const pages = document.querySelector(".pages");
+      pages.scrollLeft = pages.querySelector("[aria-current]").offsetLeft - pages.firstElementChild.offsetLeft;
+    })();
+  </script>
   <main id="main">
     <div class="intro"><h1>JSON commands</h1><p>The Mac and Windows apps talk to the CLI through these commands. You only need them to build your own tool on top. Send JSON on stdin and read JSON from stdout. Diagnostics go to stderr, and a failure exits with a nonzero status.</p></div>
 <section id="project-settings" class="wide">

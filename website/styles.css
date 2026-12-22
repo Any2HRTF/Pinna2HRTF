@@ -59,4 +59,5 @@ pre { overflow-x: auto; margin: 0; }
 }
 @keyframes stick { 0% { scale: 1.1; } 35% { scale: .94; } 65% { scale: 1.03; } 100% { scale: 1; } }
 @media (max-width: 480px) { .site-header { column-gap: 14px; font-size: 16px; } }
+@media (max-width: 359px) { .brand { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
