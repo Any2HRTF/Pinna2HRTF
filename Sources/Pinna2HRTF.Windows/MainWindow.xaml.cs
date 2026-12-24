@@ -3776,19 +3776,26 @@ public partial class MainWindow : Window
         try { SaveUiState(); } catch { }
         try { SaveViewerStates(); } catch { }
         try { SaveProjectLogs(); } catch { }
+        try { InstallStagedUpdate(); } catch { }
     }
+
+    bool HasWorkToConfirm => runs.Count != 0 || editorWindows.Count != 0 || scanAlignmentMode;
 
     void AppWindowClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
     {
-        if (closingConfirmed || (runs.Count == 0 && editorWindows.Count == 0 && !scanAlignmentMode)) { ShutdownForAppClose(); return; }
+        if (closingConfirmed || !HasWorkToConfirm) { ShutdownForAppClose(); return; }
         args.Cancel = true;
-        _ = ConfirmQuitAsync(sender);
+        _ = ConfirmQuitAsync();
     }
 
-    async Task ConfirmQuitAsync(Microsoft.UI.Windowing.AppWindow appWindow)
+    async Task ConfirmQuitAsync()
     {
         var dialog = new ContentDialog { Title = "Quit Pinna2HRTF?", Content = "Quitting stops running tasks and discards unsaved changes in open editors. Save editor work before quitting.", PrimaryButtonText = "Quit", CloseButtonText = "Keep app open", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
-        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
+        if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) QuitConfirmed();
+    }
+
+    void QuitConfirmed()
+    {
         closingConfirmed = true;
         ShutdownForAppClose();
         Close();
