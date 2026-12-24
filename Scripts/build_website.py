@@ -79,15 +79,16 @@ def add_docs(source, destination):
 
 
 def add_switch(folder, page, current, versions):
-    options = []
-    for name, title, pages in versions:
+    links = []
+    for name, note, pages in versions:
         target = f"../{name}/{page if page in pages else 'index.html'}"
-        selected = " selected" if name == current else ""
-        options.append(f'<option value="{html.escape(target)}"{selected}>{html.escape(title)}</option>')
-    switch = f'<label class="docs-version">Version <select autocomplete="off">{"".join(options)}</select></label>'
+        selected = ' aria-current="true"' if name == current else ""
+        detail = f" <small>{html.escape(note)}</small>" if note else ""
+        links.append(f'<li><a href="{html.escape(target)}"{selected}><span>{html.escape(name)}</span>{detail}</a></li>')
+    switch = f'<details class="docs-version"><summary>Version {html.escape(current)}</summary><ul>{"".join(links)}</ul></details>'
     path = folder / page
     text = path.read_text(encoding="utf-8")
-    for marker, addition in (("</head>", '  <link rel="stylesheet" href="../versions.css">\n'), ("</header>", f"  {switch}\n  "), ("</body>", '  <script src="../versions.js"></script>\n')):
+    for marker, addition in (("</head>", '  <link rel="stylesheet" href="../versions.css?v=2">\n'), ("</header>", f"  {switch}\n  "), ("</body>", '  <script src="../versions.js?v=2"></script>\n')):
         if text.count(marker) != 1:
             raise SystemExit(f"{path} needs exactly one {marker}")
         text = text.replace(marker, addition + marker)
@@ -102,7 +103,7 @@ def build(output):
     docs.mkdir()
     for name in SHARED_FILES:
         shutil.copy2(website / "docs" / name, docs / name)
-    versions = [("main", "main (in development)", add_docs(website, docs / "main"))]
+    versions = [("main", "in development", add_docs(website, docs / "main"))]
     latest_name = None
     exports = output.parent / (output.name + "-tags")
     try:
@@ -110,8 +111,7 @@ def build(output):
             name = label(version, tag)
             exports.joinpath(tag).mkdir(parents=True)
             pages = add_docs(export_tag(tag, exports / tag), docs / name)
-            title = f"{name} (latest)" if version == latest else name
-            versions.append((name, title, pages))
+            versions.append((name, "latest" if version == latest else "", pages))
             if version == latest:
                 latest_name, latest_pages = name, pages
     finally:
@@ -122,7 +122,7 @@ def build(output):
     for page in latest_pages | versions[0][2]:
         target = f"{latest_name if page in latest_pages else 'main'}/{page}"
         (docs / page).write_text(REDIRECT.format(target=target), encoding="utf-8")
-    print("Documentation versions:", ", ".join(title for _, title, _ in versions))
+    print("Documentation versions:", ", ".join(f"{name} ({note})" if note else name for name, note, _ in versions))
 
 
 if __name__ == "__main__":
