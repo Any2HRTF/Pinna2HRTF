@@ -6,7 +6,8 @@ from . import __version__
 RELEASE_PAGE = "https://github.com/Any2HRTF/Pinna2HRTF/releases/tag/"
 DOWNLOADS = "https://github.com/Any2HRTF/Pinna2HRTF/releases/download/"
 DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
-CHANNELS = ("alpha", "beta", "main")
+CHANNELS = ("alpha", "beta", "stable")
+RENAMED_CHANNELS = {"main": "stable"}
 INSTALLERS = {"macos": ("macos", ".dmg"), "windows": ("windows", ".exe")}
 VERSION = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-.]?(alpha|beta|a|b)[-.]?(\d+)?)?", re.IGNORECASE)
 
@@ -41,6 +42,7 @@ def verified_download(asset):
 def check(command):
     current = parse_version(__version__)
     channel = command.get("channel") or CHANNELS[current[3]]
+    channel = RENAMED_CHANNELS.get(channel, channel)
     lowest = CHANNELS.index(channel)
     offers = []
     for release in command["releases"]:

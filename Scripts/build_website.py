@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from HRTFCalculation.Updates import CHANNELS, parse_version
 
-FIRST_VERSION = (2, 0, 0, CHANNELS.index("main"), 0)
+FIRST_VERSION = (2, 0, 0, CHANNELS.index("stable"), 0)
 SHARED_FILES = ("versions.css", "versions.js", "copy.js")
 REDIRECT = """<!doctype html>
 <html lang="en">
@@ -41,14 +41,14 @@ def documented_releases():
         if version and version >= FIRST_VERSION:
             releases.append((version, tag))
     releases.sort(reverse=True)
-    latest = next((version for version, _ in releases if CHANNELS[version[3]] == "main"), None)
+    latest = next((version for version, _ in releases if CHANNELS[version[3]] == "stable"), None)
     if latest is None:
         raise SystemExit("No release tag from v2.0.0 on was found. Fetch the tags first.")
-    return [(version, tag) for version, tag in releases if CHANNELS[version[3]] == "main" or version > latest], latest
+    return [(version, tag) for version, tag in releases if CHANNELS[version[3]] == "stable" or version > latest], latest
 
 
 def label(version, tag):
-    if CHANNELS[version[3]] == "main" and version[2] == 0:
+    if CHANNELS[version[3]] == "stable" and version[2] == 0:
         return f"{version[0]}.{version[1]}"
     return tag.lstrip("v")
 

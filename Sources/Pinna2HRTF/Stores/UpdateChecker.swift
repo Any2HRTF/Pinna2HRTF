@@ -3,14 +3,14 @@ import Foundation
 import SwiftUI
 
 enum UpdateChannel: String, CaseIterable, Identifiable {
-    case main, beta, alpha
+    case stable, beta, alpha
 
     var id: Self { self }
-    var title: String { self == .main ? "Stable" : rawValue.capitalized }
+    var title: String { rawValue.capitalized }
 
     static var installed: UpdateChannel {
         let version = AboutInfo(externalDirectory: "").version.lowercased()
-        return [.alpha, .beta].first { version.contains($0.rawValue) } ?? .main
+        return [.alpha, .beta].first { version.contains($0.rawValue) } ?? .stable
     }
 }
 
@@ -42,7 +42,13 @@ final class UpdateChecker: ObservableObject {
     private var reportsResult = false
     private var lastAttempt = Date.distantPast
 
-    init(feed: URL = UpdateChecker.feed) { self.feed = feed }
+    init(feed: URL = UpdateChecker.feed) {
+        self.feed = feed
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: AppPreferences.updateChannel) == "main" {
+            defaults.set(UpdateChannel.stable.rawValue, forKey: AppPreferences.updateChannel)
+        }
+    }
 
     func checkIfDue() {
         guard AppPreferences.enabled(AppPreferences.checkForUpdates), !isWorking,
@@ -230,7 +236,7 @@ final class UpdateChecker: ObservableObject {
     private func offer(_ update: Reply.Update, current: String) {
         let alert = NSAlert()
         alert.messageText = "Pinna2HRTF \(update.version) is available."
-        alert.informativeText = "You have \(current)." + (update.channel == "main" ? "" : " This is \(update.channel == "alpha" ? "an alpha" : "a beta") version for testing.")
+        alert.informativeText = "You have \(current)." + (update.channel == "stable" ? "" : " This is \(update.channel == "alpha" ? "an alpha" : "a beta") version for testing.")
         let package = UpdateInstaller.canReplaceApp ? update.installer : nil
         alert.addButton(withTitle: package == nil ? "Open Download Page" : "Install Update")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"

@@ -8,7 +8,7 @@ namespace Pinna2HRTF.Windows;
 public partial class MainWindow
 {
     const string UpdateFeed = "https://api.github.com/repos/Any2HRTF/Pinna2HRTF/releases?per_page=100";
-    static readonly string[] UpdateChannels = ["main", "beta", "alpha"];
+    static readonly string[] UpdateChannels = ["stable", "beta", "alpha"];
     static readonly HttpClient updateClient = CreateUpdateClient();
     bool checkingForUpdates, reportsUpdateResult;
     DateTime lastUpdateAttempt = DateTime.MinValue;
@@ -33,7 +33,7 @@ public partial class MainWindow
             if (UpdateChannels.Contains(appPreferences.UpdateChannel)) return appPreferences.UpdateChannel;
             var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
             return version.Contains("alpha", StringComparison.OrdinalIgnoreCase) ? "alpha" :
-                version.Contains("beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "main";
+                version.Contains("beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "stable";
         }
     }
 
