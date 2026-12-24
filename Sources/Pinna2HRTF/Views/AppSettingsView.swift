@@ -92,6 +92,7 @@ struct SettingsPaneView: View {
         .onChange(of: developerModelConfig) { store.environmentPreferencesDidChange() }
         .onChange(of: developerModelCheckpoint) { store.environmentPreferencesDidChange() }
         .onChange(of: developerMesh2HRTF) { store.environmentPreferencesDidChange() }
+        .onChange(of: updateChannel) { store.updates.channelDidChange() }
         .onChange(of: notifyAll) { _, enabled in
             if !enabled { UNUserNotificationCenter.current().removeAllPendingNotificationRequests() }
         }

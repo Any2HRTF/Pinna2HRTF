@@ -79,6 +79,14 @@ final class UpdateChecker: ObservableObject {
         }
     }
 
+    func channelDidChange() {
+        available = nil
+        request?.cancel()
+        request = nil
+        guard reportsResult || AppPreferences.enabled(AppPreferences.checkForUpdates) else { return }
+        check(reportingResult: false)
+    }
+
     private func cancel() {
         request?.cancel()
         request = nil
