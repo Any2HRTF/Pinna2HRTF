@@ -6,7 +6,7 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
     case main, beta, alpha
 
     var id: Self { self }
-    var title: String { rawValue.capitalized }
+    var title: String { self == .main ? "Stable" : rawValue.capitalized }
 
     static var installed: UpdateChannel {
         let version = AboutInfo(externalDirectory: "").version.lowercased()

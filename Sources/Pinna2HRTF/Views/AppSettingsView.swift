@@ -171,7 +171,7 @@ struct SettingsPaneView: View {
                     Text(channel.title).tag(channel.rawValue)
                 }
             }
-            .help("Main has finished versions only. Beta adds beta versions. Alpha adds all test versions.")
+            .help("Stable has finished versions only. Beta adds beta versions. Alpha adds all test versions.")
         }
         Section {
             LabeledContent("Pinna2HRTF \(AboutInfo(externalDirectory: "").version)") {

@@ -27,6 +27,7 @@ Change the version in every place that carries it: `pyproject.toml` and `uv.lock
 
 GitHub releases are the only distribution and update channel. Do not add anything that needs paid hosting.
 
+- The apps call the main release channel Stable. Its value in settings and JSON stays `main`.
 - Tag main releases `v2.0.2`, betas `v2.1.0-beta1` and alphas `v2.1.0-alpha1`. Mark betas and alphas as pre-releases on GitHub.
 - For a beta or alpha, put the full version including its ending, such as `2.1.0-beta1`, in `HRTFCalculation/__init__.py`, `APP_DISPLAY_VERSION` and `APP_ARTIFACT_VERSION` in `Scripts/build_release_app.sh`, and `InformationalVersion` in the Windows `.csproj`. Keep `APP_VERSION`, `MARKETING_VERSION`, `AssemblyVersion` and `FileVersion` numeric. The apps compare the full version, so without its ending a beta never gets offered the final version.
 - Attach a `.dmg` with `macOS` in its name and an `.exe` with `Windows` in its name, each with its `.sha256`. The apps only offer a release that has an installer for their platform.
