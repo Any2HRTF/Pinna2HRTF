@@ -20,11 +20,11 @@ cleanup() {
 trap cleanup EXIT
 
 WIN_W=660
-WIN_H=440
+WIN_H=468
 APP_X=180
-APP_Y=250
+APP_Y=222
 LINK_X=480
-LINK_Y=250
+LINK_Y=222
 
 swift "$HERE/render_background.swift" "$ROOT/website/assets" "$WORK/bg" "$VERSION_LABEL"
 tiffutil -cathidpicheck "$WORK/bg/background.png" "$WORK/bg/background@2x.png" -out "$WORK/background.tiff" >/dev/null

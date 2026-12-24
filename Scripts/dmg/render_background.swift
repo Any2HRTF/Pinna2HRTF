@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 
 let args = CommandLine.arguments
 guard args.count == 4 else {
@@ -9,174 +10,103 @@ let assets = URL(fileURLWithPath: args[1])
 let outDir = URL(fileURLWithPath: args[2])
 let version = args[3]
 
-let W: CGFloat = 660, H: CGFloat = 440
+let width: CGFloat = 660, height: CGFloat = 520
+let margin: CGFloat = 36
+let appCenter = CGPoint(x: 180, y: 222)
+let linkCenter = CGPoint(x: 480, y: 222)
+let stripTop: CGFloat = 352, stripHeight: CGFloat = 26
 
-let appCenter = CGPoint(x: 180, y: 250)
-let linkCenter = CGPoint(x: 480, y: 250)
-
-let page = NSColor(srgbRed: 0xf2/255, green: 0xf2/255, blue: 0xef/255, alpha: 1)
-let ink = NSColor(srgbRed: 0x17/255, green: 0x17/255, blue: 0x17/255, alpha: 1)
-let muted = NSColor(srgbRed: 0x5d/255, green: 0x5d/255, blue: 0x5a/255, alpha: 1)
-let quiet = NSColor(srgbRed: 0x85/255, green: 0x85/255, blue: 0x81/255, alpha: 1)
-let rule = NSColor(srgbRed: 0xdc/255, green: 0xdc/255, blue: 0xd8/255, alpha: 1)
-let accent = NSColor(srgbRed: 0xff/255, green: 0xc9/255, blue: 0x28/255, alpha: 1)
-let underline = NSColor(srgbRed: 0xe3/255, green: 0xb0/255, blue: 0x00/255, alpha: 1)
-
-func font(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont { .systemFont(ofSize: size, weight: weight) }
-func serifItalic(_ size: CGFloat) -> NSFont {
-    for name in ["IowanOldStyle-Italic", "Palatino-Italic", "Georgia-Italic"] {
-        if let f = NSFont(name: name, size: size) { return f }
-    }
-    return NSFontManager.shared.convert(.systemFont(ofSize: size), toHaveTrait: .italicFontMask)
+func color(_ hex: Int) -> NSColor {
+    NSColor(srgbRed: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
 }
-func mono(_ size: CGFloat, _ weight: NSFont.Weight) -> NSFont { .monospacedSystemFont(ofSize: size, weight: weight) }
+let ground = color(0xf1f1f1), ink = color(0x1b1636), soft = color(0x57536b), teal = color(0x57bbb8), yellow = color(0xf9fa56)
 
-func attr(_ s: String, _ f: NSFont, _ c: NSColor, kern: CGFloat = 0) -> NSAttributedString {
-    NSAttributedString(string: s, attributes: [.font: f, .foregroundColor: c, .kern: kern])
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write((message + "\n").data(using: .utf8)!)
+    exit(1)
+}
+
+func image(_ name: String) -> NSImage {
+    guard let image = NSImage(contentsOf: assets.appendingPathComponent(name)) else { fail("Missing image: \(name)") }
+    return image
+}
+
+let fontURL = assets.appendingPathComponent("fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2")
+guard let fontDescriptor = (CTFontManagerCreateFontDescriptorsFromURL(fontURL as CFURL) as? [CTFontDescriptor])?.first else { fail("Missing font: \(fontURL.path)") }
+
+func text(_ string: String, size: CGFloat, weight: Int, color: NSColor, kern: CGFloat = 0) -> NSAttributedString {
+    let weightAxis = 0x77676874
+    let descriptor = CTFontDescriptorCreateCopyWithAttributes(fontDescriptor, [kCTFontVariationAttribute: [weightAxis: weight]] as CFDictionary)
+    return NSAttributedString(string: string, attributes: [.font: CTFontCreateWithFontDescriptor(descriptor, size, nil) as NSFont, .foregroundColor: color, .kern: kern])
+}
+
+func draw(_ image: NSImage, in rect: NSRect, interpolation: NSImageInterpolation) {
+    image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSNumber(value: interpolation.rawValue)])
+}
+
+func drawArrow() {
+    let start = appCenter.x + 88, end = linkCenter.x - 88
+    let arrow = NSBezierPath()
+    arrow.move(to: NSPoint(x: start, y: appCenter.y))
+    arrow.line(to: NSPoint(x: end, y: appCenter.y))
+    arrow.move(to: NSPoint(x: end - 15, y: appCenter.y - 15))
+    arrow.line(to: NSPoint(x: end, y: appCenter.y))
+    arrow.line(to: NSPoint(x: end - 15, y: appCenter.y + 15))
+    arrow.lineWidth = 5
+    teal.setStroke()
+    arrow.stroke()
+}
+
+func drawSticker(_ name: String, center: CGPoint, width: CGFloat, degrees: CGFloat) {
+    let sticker = image(name)
+    let height = width * sticker.size.height / sticker.size.width
+    NSGraphicsContext.saveGraphicsState()
+    let transform = NSAffineTransform()
+    transform.translateX(by: center.x, yBy: center.y)
+    transform.rotate(byDegrees: degrees)
+    transform.concat()
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor(srgbRed: 20 / 255, green: 15 / 255, blue: 50 / 255, alpha: 0.45)
+    shadow.shadowOffset = NSSize(width: 0, height: -1)
+    shadow.shadowBlurRadius = 2
+    shadow.set()
+    draw(sticker, in: NSRect(x: -width / 2, y: -height / 2, width: width, height: height), interpolation: .high)
+    NSGraphicsContext.restoreGraphicsState()
+}
+
+func drawBackground() {
+    ground.setFill()
+    NSRect(x: 0, y: 0, width: width, height: height).fill()
+
+    text("Drag the app to Applications.", size: 38, weight: 800, color: ink, kern: -0.95).draw(at: NSPoint(x: margin, y: 26))
+    text(version, size: 16, weight: 400, color: soft).draw(at: NSPoint(x: margin + 1, y: 74))
+    drawArrow()
+
+    draw(image("hrtf-median.png"), in: NSRect(x: 0, y: stripTop, width: width, height: 600), interpolation: .none)
+    yellow.setFill()
+    NSRect(x: 0, y: stripTop + stripHeight, width: width, height: height - stripTop - stripHeight).fill()
+    text("If macOS blocks the app, choose Open Anyway in", size: 15, weight: 700, color: ink).draw(at: NSPoint(x: margin, y: stripTop + stripHeight + 10))
+    text("System Settings, Privacy & Security.", size: 15, weight: 700, color: ink).draw(at: NSPoint(x: margin, y: stripTop + stripHeight + 29))
+    drawSticker("sticker-headphones.webp", center: CGPoint(x: 588, y: 366), width: 92, degrees: 7)
 }
 
 func render(scale: CGFloat) -> NSBitmapImageRep {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(W * scale), pixelsHigh: Int(H * scale),
-                               bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
-                               colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    rep.size = NSSize(width: W, height: H)
-    let ctx = NSGraphicsContext(bitmapImageRep: rep)!
+    guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width * scale), pixelsHigh: Int(height * scale), bitsPerSample: 8,
+                                        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?
+        .retagging(with: .sRGB), let context = NSGraphicsContext(bitmapImageRep: bitmap) else { fail("Could not create the image.") }
+    bitmap.size = NSSize(width: width, height: height)
+    context.cgContext.scaleBy(x: scale, y: scale)
+    context.cgContext.translateBy(x: 0, y: height)
+    context.cgContext.scaleBy(x: 1, y: -1)
     NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = ctx
-    let cg = ctx.cgContext
-    cg.translateBy(x: 0, y: H)
-    cg.scaleBy(x: 1, y: -1)
-    let flipped = NSGraphicsContext(cgContext: cg, flipped: true)
-    NSGraphicsContext.current = flipped
-
-    page.setFill()
-    NSRect(x: 0, y: 0, width: W, height: H).fill()
-
-    for (i, r) in [70.0, 120.0, 175.0, 235.0, 300.0].enumerated() {
-        let ring = NSBezierPath(ovalIn: NSRect(x: appCenter.x - r, y: appCenter.y - r, width: r * 2, height: r * 2))
-        ring.lineWidth = 1.5
-        (i == 0 ? underline.withAlphaComponent(0.55) : rule).setStroke()
-        if i > 1 { ring.setLineDash([2, 7], count: 2, phase: 0) }
-        ring.stroke()
-    }
-
-    for k in 0..<24 {
-        let a = CGFloat(k) / 24 * 2 * .pi
-        let major = k % 6 == 0
-        let r0: CGFloat = 120, r1: CGFloat = major ? 132 : 127
-        let p = NSBezierPath()
-        p.move(to: NSPoint(x: appCenter.x + cos(a) * r0, y: appCenter.y + sin(a) * r0))
-        p.line(to: NSPoint(x: appCenter.x + cos(a) * r1, y: appCenter.y + sin(a) * r1))
-        p.lineWidth = major ? 2 : 1.2
-        (major ? ink.withAlphaComponent(0.55) : quiet.withAlphaComponent(0.6)).setStroke()
-        p.stroke()
-    }
-
-    let line1 = attr("Drag the ear", font(40, .heavy), ink, kern: -2.2)
-    let line2a = attr("to ", font(40, .heavy), ink, kern: -2.2)
-    let line2b = attr("Applications.", serifItalic(40), ink, kern: -0.6)
-    line1.draw(at: NSPoint(x: 38, y: 34))
-    line2a.draw(at: NSPoint(x: 38, y: 78))
-    let bx = 38 + line2a.size().width + 4
-    let bsz = line2b.size()
-    NSGraphicsContext.saveGraphicsState()
-    let t = NSAffineTransform()
-    t.translateX(by: bx + bsz.width / 2, yBy: 78 + bsz.height / 2)
-    t.rotate(byDegrees: -1.2)
-    t.concat()
-    accent.setFill()
-    NSBezierPath(roundedRect: NSRect(x: -bsz.width / 2 - 6, y: -bsz.height / 2 + 7, width: bsz.width + 12, height: bsz.height - 6),
-                 xRadius: 6, yRadius: 6).fill()
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: context.cgContext, flipped: true)
+    drawBackground()
     NSGraphicsContext.restoreGraphicsState()
-    line2b.draw(at: NSPoint(x: bx, y: 78))
-
-    let chipText = attr(version.uppercased(), mono(12, .bold), ink, kern: 0.6)
-    let cs = chipText.size()
-    let chip = NSRect(x: W - 38 - cs.width - 24, y: 40, width: cs.width + 24, height: 28)
-    NSColor(srgbRed: 0xd3/255, green: 0x9f/255, blue: 0, alpha: 1).setFill()
-    NSBezierPath(roundedRect: chip.offsetBy(dx: 0, dy: 3), xRadius: 14, yRadius: 14).fill()
-    accent.setFill()
-    NSBezierPath(roundedRect: chip, xRadius: 14, yRadius: 14).fill()
-    chipText.draw(at: NSPoint(x: chip.minX + 12, y: chip.minY + (28 - cs.height) / 2))
-
-    let ray = NSBezierPath()
-    let start = NSPoint(x: appCenter.x + 78, y: appCenter.y - 4)
-    let end = NSPoint(x: linkCenter.x - 82, y: linkCenter.y - 4)
-    ray.move(to: start)
-    ray.curve(to: end, controlPoint1: NSPoint(x: start.x + 50, y: start.y - 52), controlPoint2: NSPoint(x: end.x - 50, y: end.y - 52))
-    ray.lineWidth = 3
-    ray.lineCapStyle = .round
-    ray.setLineDash([2, 9], count: 2, phase: 0)
-    ink.setStroke()
-    ray.stroke()
-    let head = NSBezierPath()
-    head.move(to: NSPoint(x: end.x - 12, y: end.y - 13))
-    head.line(to: NSPoint(x: end.x + 1, y: end.y + 1))
-    head.line(to: NSPoint(x: end.x - 16, y: end.y + 5))
-    head.lineWidth = 3.5
-    head.lineCapStyle = .round
-    head.lineJoinStyle = .round
-    head.stroke()
-
-    let mid = NSPoint(x: (start.x + end.x) / 2, y: start.y - 39)
-    for (r, a) in [(22.0, 0.18), (14.0, 0.35)] {
-        underline.withAlphaComponent(a).setStroke()
-        let p = NSBezierPath(ovalIn: NSRect(x: mid.x - r, y: mid.y - r, width: r * 2, height: r * 2))
-        p.lineWidth = 2
-        p.stroke()
-    }
-    accent.setFill()
-    let dot = NSBezierPath(ovalIn: NSRect(x: mid.x - 8, y: mid.y - 8, width: 16, height: 16))
-    dot.fill()
-    ink.setStroke()
-    dot.lineWidth = 2.5
-    dot.stroke()
-
-    func sticker(_ name: String, center: CGPoint, width: CGFloat, degrees: CGFloat) {
-        guard let img = NSImage(contentsOf: assets.appendingPathComponent(name)) else {
-            FileHandle.standardError.write("missing sticker \(name)\n".data(using: .utf8)!)
-            return
-        }
-        let h = width * img.size.height / img.size.width
-        NSGraphicsContext.saveGraphicsState()
-        let tr = NSAffineTransform()
-        tr.translateX(by: center.x, yBy: center.y)
-        tr.rotate(byDegrees: degrees)
-        tr.concat()
-        let shadow = NSShadow()
-        shadow.shadowColor = ink.withAlphaComponent(0.22)
-        shadow.shadowOffset = NSSize(width: 0, height: -5)
-        shadow.shadowBlurRadius = 7
-        shadow.set()
-        img.draw(in: NSRect(x: -width / 2, y: -h / 2, width: width, height: h), from: .zero, operation: .sourceOver,
-                 fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high])
-        NSGraphicsContext.restoreGraphicsState()
-    }
-    sticker("sticker-hrtf.svg", center: CGPoint(x: 600, y: 150), width: 92, degrees: 8)
-    sticker("sticker-wave.svg", center: CGPoint(x: 606, y: 312), width: 80, degrees: -7)
-
-    NSGraphicsContext.saveGraphicsState()
-    let bt = NSAffineTransform()
-    bt.translateX(by: W / 2, yBy: H - 30)
-    bt.rotate(byDegrees: -1.4)
-    bt.concat()
-    accent.setFill()
-    NSRect(x: -W, y: -19, width: W * 2, height: 38).fill()
-    let tick = attr(String(repeating: "Scan it ✦ SOFA it ✦ Slay ✦ Mesh in ✦ HRTF out ✦ ", count: 4).uppercased(),
-                    font(17, .heavy), ink, kern: -0.3)
-    tick.draw(at: NSPoint(x: -W / 2 - 40, y: -tick.size().height / 2))
-    NSGraphicsContext.restoreGraphicsState()
-
-    let hint = attr("Beta, not notarized. If macOS blocks the first launch: System Settings › Privacy & Security › Open Anyway.",
-                    font(10.5, .medium), muted)
-    hint.draw(at: NSPoint(x: (W - hint.size().width) / 2, y: H - 80))
-
-    NSGraphicsContext.restoreGraphicsState()
-    return rep
+    return bitmap
 }
 
 try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
 for (scale, name) in [(1.0, "background.png"), (2.0, "background@2x.png")] {
-    let data = render(scale: scale).representation(using: .png, properties: [:])!
+    guard let data = render(scale: scale).representation(using: .png, properties: [:]) else { fail("Could not encode the image.") }
     try data.write(to: outDir.appendingPathComponent(name))
 }
