@@ -79,7 +79,7 @@ func drawBackground() {
     NSRect(x: 0, y: 0, width: width, height: height).fill()
 
     text("Drag the app to Applications.", size: 38, weight: 800, color: ink, kern: -0.95).draw(at: NSPoint(x: margin, y: 26))
-    text(version, size: 16, weight: 400, color: soft).draw(at: NSPoint(x: margin + 1, y: 74))
+    text("Pinna2HRTF \(version)", size: 16, weight: 400, color: soft).draw(at: NSPoint(x: margin + 1, y: 74))
     drawArrow()
 
     draw(image("hrtf-median.png"), in: NSRect(x: 0, y: stripTop, width: width, height: 600), interpolation: .none)
