@@ -40,7 +40,7 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 
 # Website and documentation versions
 
-- `Scripts/build_website.py` builds the published site: the home page from `main`, plus the documentation of `main` and of every release tag from `v2.0.0` on. Betas and alphas are included until the next stable release. `/docs/` opens the latest stable release.
+- `Scripts/build_website.py` builds the published site: the home page from `main`, plus the documentation of `main` and of every stable release tag from `v2.0.0` on. Betas and alphas are not shown. `/docs/` opens the latest stable release.
 - Publishing a GitHub release rebuilds the site. A push to `main` that touches the website does too.
 - Edit only the pages under `website/docs`. Released versions come from their tags, so a later correction appears under `main` and in the next release.
 - Preview with `python3 Scripts/build_website.py <new folder>` and serve that folder.

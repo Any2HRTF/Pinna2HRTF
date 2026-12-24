@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the website with the documentation of every release and of main."""
+"""Build the website with the documentation of every stable release and of main."""
 import argparse
 import html
 import io
@@ -38,17 +38,15 @@ def documented_releases():
     releases = []
     for tag in git("tag", "--list", "v*").decode().split():
         version = parse_version(tag)
-        if version and version >= FIRST_VERSION:
+        if version and version >= FIRST_VERSION and CHANNELS[version[3]] == "stable":
             releases.append((version, tag))
-    releases.sort(reverse=True)
-    latest = next((version for version, _ in releases if CHANNELS[version[3]] == "stable"), None)
-    if latest is None:
-        raise SystemExit("No release tag from v2.0.0 on was found. Fetch the tags first.")
-    return [(version, tag) for version, tag in releases if CHANNELS[version[3]] == "stable" or version > latest], latest
+    if not releases:
+        raise SystemExit("No stable release tag from v2.0.0 on was found. Fetch the tags first.")
+    return sorted(releases, reverse=True)
 
 
 def label(version, tag):
-    if CHANNELS[version[3]] == "stable" and version[2] == 0:
+    if version[2] == 0:
         return f"{version[0]}.{version[1]}"
     return tag.lstrip("v")
 
@@ -97,7 +95,8 @@ def add_switch(folder, page, current, versions):
 
 def build(output):
     website = ROOT / "website"
-    releases, latest = documented_releases()
+    releases = documented_releases()
+    latest = releases[0][0]
     shutil.copytree(website, output, ignore=lambda folder, names: ["docs"] if Path(folder) == website else [])
     docs = output / "docs"
     docs.mkdir()
