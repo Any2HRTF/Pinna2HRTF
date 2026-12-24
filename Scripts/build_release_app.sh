@@ -402,6 +402,13 @@ while IFS= read -r -d '' candidate; do
       echo "Embedded executable is not Apple Silicon compatible: $candidate" >&2
       exit 1
     fi
+    if [[ "$candidate" != */site-packages/pymeshlab/Frameworks/* ]]; then
+      MINIMUM_MACOS="$(otool -l -arch arm64 "$candidate" | awk '/minos/ && !found { print $2; found = 1 }')"
+      if [[ "${MINIMUM_MACOS%%.*}" -gt 14 ]]; then
+        echo "Embedded executable requires macOS $MINIMUM_MACOS: $candidate" >&2
+        exit 1
+      fi
+    fi
     if [[ "$MODE" == "distribution" ]]; then
       codesign --force --sign "$SIGNING_IDENTITY" --options runtime --timestamp "$candidate"
     else

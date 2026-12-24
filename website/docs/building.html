@@ -44,7 +44,8 @@
 <div class="text"><h2>macOS</h2>
 <p>You need Apple Silicon, Git, <code>uv</code> and the full Xcode. Open Xcode once before you build.</p>
 <p>The first command builds the app into <code>build/release/</code> and opens it. The second one makes a DMG in <code>dist/</code>.</p>
-<p>The build uses SDK 26.5. Set <code>PINNA2HRTF_MACOS_SDK</code> to use another one.</p></div>
+<p>The app runs on macOS 14 or later, whichever Xcode version builds it. The release build stops if a bundled program needs a newer macOS.</p>
+<p>The build uses the SDK of your Xcode. Without the full Xcode tools it uses SDK 26.5, or the one set in <code>PINNA2HRTF_MACOS_SDK</code>.</p></div>
 <div class="side"><pre><code>git clone https://github.com/Any2HRTF/Pinna2HRTF.git
 cd Pinna2HRTF
 bash Scripts/build_and_run.sh
