@@ -34,8 +34,9 @@ mkdir -p "$STAGE/.background"
 ditto --norsrc --noextattr --noqtn "$APP" "$STAGE/Pinna2HRTF.app"
 ln -s /Applications "$STAGE/Applications"
 cp "$WORK/background.tiff" "$STAGE/.background/background.tiff"
-APP_ICNS="$STAGE/Pinna2HRTF.app/Contents/Resources/Pinna2HRTF.icns"
-[[ -f "$APP_ICNS" ]] || APP_ICNS="$STAGE/Pinna2HRTF.app/Contents/Resources/app_icon.icns"
+EAR_IMAGES=("$ROOT"/Sources/Pinna2HRTF/Resources/Pinna2HRTF.icon/Assets/*.png)
+swift "$HERE/render_volume_icon.swift" "${EAR_IMAGES[0]}" "$WORK/volume.iconset"
+iconutil -c icns "$WORK/volume.iconset" -o "$WORK/volume.icns"
 
 SIZE_MB=$(( $(du -sm "$STAGE" | cut -f1) * 11 / 10 + 64 ))
 RW="$WORK/rw.dmg"
@@ -79,10 +80,8 @@ if [[ ! -f "$MOUNT/.DS_Store" ]]; then
   echo "Finder did not save the window layout." >&2
   exit 1
 fi
-if [[ -f "$APP_ICNS" ]]; then
-  cp "$APP_ICNS" "$MOUNT/.VolumeIcon.icns"
-  SetFile -a C "$MOUNT" 2>/dev/null || xcrun SetFile -a C "$MOUNT" 2>/dev/null || true
-fi
+cp "$WORK/volume.icns" "$MOUNT/.VolumeIcon.icns"
+SetFile -a C "$MOUNT" 2>/dev/null || xcrun SetFile -a C "$MOUNT"
 chmod -Rf go-w "$MOUNT" 2>/dev/null || true
 rm -rf "$MOUNT/.fseventsd" "$MOUNT/.Trashes"
 hdiutil detach "$MOUNT" >/dev/null

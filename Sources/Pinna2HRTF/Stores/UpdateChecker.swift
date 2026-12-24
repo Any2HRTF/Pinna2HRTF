@@ -15,7 +15,7 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
 }
 
 @MainActor
-final class UpdateChecker {
+final class UpdateChecker: ObservableObject {
     struct Reply: Decodable, Sendable {
         struct Update: Decodable, Sendable { let tag: String; let version: String; let channel: String; let url: URL; let installer: UpdatePackage? }
         let current: String
@@ -29,6 +29,7 @@ final class UpdateChecker {
     nonisolated private static let totalTimeout: TimeInterval = 20
     private static let progressDelay: Duration = .milliseconds(500)
 
+    @Published private(set) var available: Reply?
     weak var store: AppStore?
     private let feed: URL
     private var request: Task<Void, Never>?
@@ -79,6 +80,8 @@ final class UpdateChecker {
         installation?.cancel()
         installation = nil
         discardDownload()
+        if let staged { UpdateInstaller.discard(staged) }
+        staged = nil
         closeWindow()
     }
 
@@ -97,7 +100,7 @@ final class UpdateChecker {
             let content = UpdateProgressView(progress: progress, cancel: { [weak self] in self?.cancel() }, install: { [weak self] in self?.install(relaunching: $0) })
             let window = NSWindow(contentViewController: NSHostingController(rootView: content))
             window.title = "Software Update"
-            window.styleMask = [.titled]
+            window.styleMask = [.titled, .miniaturizable]
             window.isReleasedWhenClosed = false
             window.isRestorable = false
             window.center()
@@ -118,6 +121,7 @@ final class UpdateChecker {
 
     private func prepare(_ update: Reply.Update, _ package: UpdatePackage) {
         guard installation == nil, staged == nil else { return }
+        available = nil
         request?.cancel()
         request = nil
         reportsResult = false
@@ -201,12 +205,13 @@ final class UpdateChecker {
             NSLog("Pinna2HRTF: update check failed: %@", error.localizedDescription)
             if reports { show("Couldn’t check for updates.", "Check your internet connection and try again.") }
         case .success(let reply):
-            guard reports || (!isWorking && NSApp.mainWindow.map { $0.attachedSheet == nil } == true) else { lastAttempt = .distantPast; return }
             guard reports || AppPreferences.enabled(AppPreferences.checkForUpdates) else { return }
             UserDefaults.standard.set(Date(), forKey: AppPreferences.lastUpdateCheck)
             let skipped = UserDefaults.standard.string(forKey: AppPreferences.skippedUpdate)
-            if let update = reply.update, reports || update.tag != skipped { offer(update, current: reply.current) }
-            else if reports { show("You’re up to date.", "Pinna2HRTF \(reply.current) is the newest version.") }
+            available = reply.update.flatMap { $0.tag == skipped ? nil : reply }
+            guard reports else { return }
+            if let update = reply.update { offer(update, current: reply.current) }
+            else { show("You’re up to date.", "Pinna2HRTF \(reply.current) is the newest version.") }
         }
     }
 
@@ -217,12 +222,17 @@ final class UpdateChecker {
         store?.presentProjectAlert(alert) { _ in }
     }
 
+    func offerAvailable() {
+        guard let available, let update = available.update else { return }
+        offer(update, current: available.current)
+    }
+
     private func offer(_ update: Reply.Update, current: String) {
         let alert = NSAlert()
         alert.messageText = "Pinna2HRTF \(update.version) is available."
         alert.informativeText = "You have \(current)." + (update.channel == "main" ? "" : " This is \(update.channel == "alpha" ? "an alpha" : "a beta") version for testing.")
         let package = UpdateInstaller.canReplaceApp ? update.installer : nil
-        alert.addButton(withTitle: package == nil ? "Download" : "Install Update")
+        alert.addButton(withTitle: package == nil ? "Open Download Page" : "Install Update")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "Skip This Version")
         if AppPreferences.enabled(AppPreferences.checkForUpdates) {
@@ -234,7 +244,10 @@ final class UpdateChecker {
             if response == .alertFirstButtonReturn {
                 if let package { prepare(update, package) } else { NSWorkspace.shared.open(update.url) }
             }
-            if response == .alertThirdButtonReturn { UserDefaults.standard.set(update.tag, forKey: AppPreferences.skippedUpdate) }
+            if response == .alertThirdButtonReturn {
+                UserDefaults.standard.set(update.tag, forKey: AppPreferences.skippedUpdate)
+                available = nil
+            }
         }
     }
 
@@ -279,6 +292,21 @@ private final class UpdateProgress: ObservableObject {
     }
 }
 
+struct UpdateToolbar: ViewModifier {
+    @ObservedObject var updates: UpdateChecker
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            if let update = updates.available?.update {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { updates.offerAvailable() } label: { Label("Update Available", systemImage: "arrow.down.circle") }
+                        .help("Pinna2HRTF \(update.version) is available")
+                }
+            }
+        }
+    }
+}
+
 private struct UpdateProgressView: View {
     @ObservedObject var progress: UpdateProgress
     let cancel: () -> Void
@@ -287,25 +315,36 @@ private struct UpdateProgressView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(progress.message)
-            if let total = progress.total {
-                ProgressView(value: Double(min(progress.received, total)), total: Double(total))
-                Text("\(size(progress.received)) of \(size(total))").font(.callout).foregroundStyle(.secondary).monospacedDigit()
-            } else if !progress.isReady {
-                ProgressView().progressViewStyle(.linear)
-            }
-            HStack {
-                Spacer()
-                if progress.isReady {
-                    Button("Install on Quit") { install(false) }.keyboardShortcut(.cancelAction)
+            if progress.isReady {
+                HStack {
+                    cancelButton
+                    Spacer()
+                    Button("Install on Quit") { install(false) }
                     Button("Install and Relaunch") { install(true) }.keyboardShortcut(.defaultAction)
-                } else {
-                    Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                }
+            } else {
+                HStack(spacing: 12) {
+                    progressBar.progressViewStyle(.linear).accessibilityLabel(progress.message)
+                    cancelButton
+                }
+                if let total = progress.total {
+                    Text("\(size(progress.received)) of \(size(total))").font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
             }
         }
         .padding(20)
-        .frame(width: 360)
+        .frame(width: 420)
     }
+
+    @ViewBuilder private var progressBar: some View {
+        if let total = progress.total {
+            ProgressView(value: Double(min(progress.received, total)), total: Double(total))
+        } else {
+            ProgressView()
+        }
+    }
+
+    private var cancelButton: some View { Button("Cancel", action: cancel).keyboardShortcut(.cancelAction) }
 
     private func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 }

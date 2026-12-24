@@ -32,6 +32,7 @@ struct ContentView: View {
                 .help(inspectorPresented ? "Hide Inspector" : "Show Inspector")
             }
         }
+        .modifier(UpdateToolbar(updates: store.updates))
         .alert("Restore the project list?", isPresented: Binding(get: { store.library.registryRecoveryPresented }, set: { store.library.registryRecoveryPresented = $0 })) {
             Button("Restore") { store.library.recoverProjectRegistry() }
             Button("Keep Original", role: .cancel) {}
