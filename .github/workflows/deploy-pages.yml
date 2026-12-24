@@ -6,6 +6,8 @@ on:
     branches: [main, website/landing-page]
     paths:
       - "website/**"
+      - "Scripts/build_website.py"
+      - "HRTFCalculation/Updates.py"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -27,12 +29,16 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build the documentation of every version
+        run: python3 Scripts/build_website.py "$RUNNER_TEMP/website"
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
-          path: website
+          path: ${{ runner.temp }}/website
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@v4

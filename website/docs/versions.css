@@ -1,0 +1,3 @@
+.docs-version { display: flex; align-items: center; gap: 8px; }
+.docs-version select { max-width: 13em; padding: 6px 8px; border: 1px solid var(--line); border-radius: 0; color: var(--ink); background: var(--raised); font: inherit; }
+@media print { .docs-version { display: none; } }

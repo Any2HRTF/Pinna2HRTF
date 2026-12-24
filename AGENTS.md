@@ -34,6 +34,13 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 - `HRTFCalculation/Updates.py` owns version order, channels and installer matching for both apps. Swift and C# only fetch the release list, keep the user's choices and show the result.
 - The apps check at most once a day, never interrupt running work or an open editor, stay silent when an automatic check fails, and open the release page instead of installing. Keep Skip This Version and the option to turn automatic checks off.
 
+# Website and documentation versions
+
+- `Scripts/build_website.py` builds the published site: the home page from `main`, plus the documentation of `main` and of every release tag from `v2.0.0` on. Betas and alphas are included until the next main release. `/docs/` opens the latest main release.
+- Publishing a GitHub release rebuilds the site. A push to `main` that touches the website does too.
+- Edit only the pages under `website/docs`. Released versions come from their tags, so a later correction appears under `main` and in the next release.
+- Preview with `python3 Scripts/build_website.py <new folder>` and serve that folder.
+
 # Mac interface design
 
 - Follow Apple's Human Interface Guidelines (https://developer.apple.com/design/human-interface-guidelines) strictly for every Mac window, sheet, menu, toolbar, sidebar, inspector, control and settings pane. Prefer standard SwiftUI and AppKit components over custom drawing, and keep every toolbar command available in the menu bar with standard keyboard shortcuts.
