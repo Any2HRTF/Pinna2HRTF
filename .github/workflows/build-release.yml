@@ -1,0 +1,142 @@
+name: Build release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the version in every place
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' HRTFCalculation/__init__.py)"
+          mac="$(sed -n 's/^APP_DISPLAY_VERSION="\(.*\)"$/\1/p' Scripts/build_release_app.sh)"
+          artifact="$(sed -n 's/^APP_ARTIFACT_VERSION="\(.*\)"$/\1/p' Scripts/build_release_app.sh)"
+          windows="$(sed -n 's:.*<InformationalVersion>\(.*\)</InformationalVersion>.*:\1:p' Sources/Pinna2HRTF.Windows/Pinna2HRTF.Windows.csproj)"
+          echo "Backend $version, Mac $mac, Mac installer $artifact, Windows $windows"
+          if [[ -z "$version" || "$mac" != "$version" || "$artifact" != "$version" || "$windows" != "$version" ]]; then
+            echo "::error::The versions differ. See Versions in AGENTS.md."
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$version" --silent 2>/dev/null; then
+            echo "::error::v$version is already published. Change the version first."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: Mac installer
+    needs: version
+    runs-on: xcode-27
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - name: Build the app and the installer
+        run: bash Scripts/build_release_app.sh --installer
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: |
+            dist/Pinna2HRTF-${{ needs.version.outputs.version }}-macOS-arm64.dmg
+            dist/Pinna2HRTF-${{ needs.version.outputs.version }}-macOS-arm64.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-2025
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      INNO_SETUP_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_0/innosetup-7.1.0-x64.exe
+      INNO_SETUP_SHA256: 0362a383ed217d4c4239b5933866dd96d3eb2102737da92f80f6057a4b40df2f
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false
+      - name: Install Inno Setup 7
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+          Invoke-WebRequest $env:INNO_SETUP_URL -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne $env:INNO_SETUP_SHA256) { throw "The Inno Setup download does not match its checksum." }
+          $run = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER" -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "Inno Setup could not be installed: $($run.ExitCode)" }
+      - name: Select the .NET 8 SDK
+        run: dotnet new globaljson --sdk-version 8.0.400 --roll-forward latestFeature
+      - name: Build NumCalc and the mesh grading tool
+        run: ./Scripts/prepare_windows_external_tools.ps1
+      - name: Build the app
+        run: ./Scripts/build_windows_port.ps1
+      - name: Build the installer
+        run: ./Scripts/build_windows_installer.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            dist/Pinna2HRTF-${{ needs.version.outputs.version }}-Windows_x64.exe
+            dist/Pinna2HRTF-${{ needs.version.outputs.version }}-Windows_x64.exe.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  draft:
+    name: Draft release
+    needs: [version, macos, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Put the installers in a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd installers
+          sha256sum --check *.sha256
+          tag="v$VERSION"
+          if gh release view "$tag" --json isDraft --jq .isDraft > draft.txt 2>/dev/null; then
+            if [[ "$(cat draft.txt)" != "true" ]]; then
+              echo "::error::$tag was published while the installers were built."
+              exit 1
+            fi
+            gh release edit "$tag" --target "$GITHUB_SHA"
+            gh release upload "$tag" Pinna2HRTF-* --clobber
+          else
+            options=()
+            if [[ "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+            gh release create "$tag" Pinna2HRTF-* --draft --target "$GITHUB_SHA" --title "Pinna2HRTF $VERSION" --generate-notes "${options[@]}"
+          fi
+          gh release view "$tag" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"
