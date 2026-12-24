@@ -11,8 +11,8 @@ Calculate individualized HRTFs and HRIRs from pinna meshes and export them as SO
 If you find our work valuable, please cite:
 
 ```bibtex
-@inproceedings{fa2026-000324,
-  title     = {Pinna2HRTF: A Pipeline for Automatic Calculation of Head- Related Transfer Functions from Pinna Meshes},
+@inproceedings{Perfler2026,
+  title     = {Pinna2HRTF: A Pipeline for Automatic Calculation of Head-Related Transfer Functions from Pinna Meshes},
   author    = {Perfler, Felix and Thalhammer, Lukas and Majdak, Piotr},
   booktitle = {Forum Acusticum 2026 – Documenta},
   address   = {Graz, Austria},
