@@ -103,9 +103,8 @@ struct ProjectStatusSnapshot {
     }
 
     static func load(project: ProjectRecord, environment: EnvironmentConfig, projects: [ProjectRecord], includeSolverResults: Bool = true) throws -> Self {
-        var payload = request(project: project, environment: environment, projects: projects)
-        payload["include_solver_results"] = includeSolverResults
-        let data = try ProjectConfigDocument.request("status", payload, timeout: 600)
+        let payload = request(project: project, environment: environment, projects: projects)
+        let data = try StatusService.shared.status(payload, includeSolverResults: includeSolverResults)
         return Self(project: project, environment: environment, reply: try decoder.decode(Reply.self, from: data))
     }
 

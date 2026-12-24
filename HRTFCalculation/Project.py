@@ -631,6 +631,7 @@ ACTIONS = {
     "prepare-folder": prepare_folder,
     "recycle-plan": delegated(".ProjectTrash", "execute"),
     "recycle": delegated(".ProjectTrash", "execute"),
+    "update-check": delegated(".Updates", "check"),
 }
 
 

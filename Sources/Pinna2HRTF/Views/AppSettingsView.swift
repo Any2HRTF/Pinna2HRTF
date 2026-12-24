@@ -4,12 +4,13 @@ import UserNotifications
 
 struct AppSettingsView: View {
     enum Pane: Hashable, CaseIterable {
-        case projects, notifications, tools
+        case projects, notifications, updates, tools
 
         var title: String {
             switch self {
             case .projects: "Project Defaults"
             case .notifications: "Notifications"
+            case .updates: "Updates"
             case .tools: "Tools"
             }
         }
@@ -18,6 +19,7 @@ struct AppSettingsView: View {
             switch self {
             case .projects: "folder.badge.plus"
             case .notifications: "bell.badge"
+            case .updates: "arrow.triangle.2.circlepath"
             case .tools: "wrench.and.screwdriver"
             }
         }
@@ -52,6 +54,8 @@ struct SettingsPaneView: View {
     @AppStorage(AppPreferences.notifyAll) private var notifyAll = true
     @AppStorage(AppPreferences.notifyCompletion) private var notifyCompletion = true
     @AppStorage(AppPreferences.notifyFailure) private var notifyFailure = true
+    @AppStorage(AppPreferences.checkForUpdates) private var checkForUpdates = true
+    @AppStorage(AppPreferences.updateChannel) private var updateChannel = UpdateChannel.installed.rawValue
     @AppStorage(AppPreferences.developerMode) private var developerMode = false
     @AppStorage(AppPreferences.developerNumCalc) private var developerNumCalc = ""
     @AppStorage(AppPreferences.developerMeshGrading) private var developerMeshGrading = ""
@@ -69,6 +73,7 @@ struct SettingsPaneView: View {
             switch pane {
             case .projects: projects
             case .notifications: notifications
+            case .updates: updates
             case .tools: tools
             }
         }
@@ -156,6 +161,23 @@ struct SettingsPaneView: View {
             Toggle("When a workflow step fails", isOn: $notifyFailure)
         }
         .disabled(!notifyAll)
+    }
+
+    @ViewBuilder private var updates: some View {
+        Section {
+            Toggle("Check for updates automatically", isOn: $checkForUpdates)
+            Picker("Update channel", selection: $updateChannel) {
+                ForEach(UpdateChannel.allCases) { channel in
+                    Text(channel.title).tag(channel.rawValue)
+                }
+            }
+            .help("Main has finished versions only. Beta adds beta versions. Alpha adds all test versions.")
+        }
+        Section {
+            LabeledContent("Pinna2HRTF \(AboutInfo(externalDirectory: "").version)") {
+                Button("Check Now") { store.updates.check(reportingResult: true) }
+            }
+        }
     }
 
     @ViewBuilder private var tools: some View {

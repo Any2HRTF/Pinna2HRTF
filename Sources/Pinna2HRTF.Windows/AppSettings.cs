@@ -25,6 +25,10 @@ internal sealed class AppPreferences
     public bool NotifyAll { get; set; } = true;
     public bool NotifyCompletion { get; set; } = true;
     public bool NotifyFailure { get; set; } = true;
+    public bool CheckForUpdates { get; set; } = true;
+    public string UpdateChannel { get; set; } = "";
+    public string SkippedUpdate { get; set; } = "";
+    public DateTime LastUpdateCheck { get; set; }
     public bool ShowAxes { get; set; }
     public bool DeveloperMode { get; set; }
     public string NumCalc { get; set; } = "";
@@ -307,8 +311,8 @@ public partial class MainWindow
         Grid.SetRow(page, 1);
         Root.Children.Add(page);
         appSettingsPage = page;
-        var names = new[] { "Project Defaults", "Notifications", "Tools" };
-        var icons = new[] { "\uE8B7", "\uEA8F", "\uE90F" };
+        var names = new[] { "Project Defaults", "Notifications", "Updates", "Tools" };
+        var icons = new[] { "\uE8B7", "\uEA8F", "\uE895", "\uE90F" };
         for (var i = 0; i < names.Length; i++)
             navigation.MenuItems.Add(new NavigationViewItem { Content = names[i], Tag = names[i], Icon = new FontIcon { Glyph = icons[i] } });
         string? category = null;
@@ -520,6 +524,18 @@ public partial class MainWindow
                 };
                 windows.Click += async (_, _) => await Launcher.LaunchUriAsync(new Uri("ms-settings:notifications"));
                 panel.Children.Add(windows);
+            }
+            else if (name == "Updates")
+            {
+                var updates = SettingsSection(panel, "Updates");
+                SwitchRow(updates, "Check for updates automatically", appPreferences.CheckForUpdates, v => appPreferences.CheckForUpdates = v);
+                ChoiceRow(updates, "Update channel", ["Main", "Beta", "Alpha"], Array.IndexOf(UpdateChannels, UpdateChannel),
+                    i => appPreferences.UpdateChannel = UpdateChannels[i]);
+                updates.Children.Add(new TextBlock { Foreground = mutedTextBrush, TextWrapping = TextWrapping.Wrap,
+                    Text = "Main has finished versions only. Beta adds beta versions. Alpha adds all test versions." });
+                var checkNow = new Button { Content = "Check now", HorizontalAlignment = HorizontalAlignment.Left };
+                checkNow.Click += async (_, _) => await ObserveUiTaskAsync(CheckForUpdatesAsync(true), "Update check");
+                panel.Children.Add(checkNow);
             }
             else
             {

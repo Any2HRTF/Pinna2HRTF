@@ -27,4 +27,5 @@ External/bin/*
 .swiftpm/xcode/
 *.xcodeproj/xcuserdata/
 *.xcworkspace/xcuserdata/
-/AGENTS.md
+/AGENTS.local.md
+/CLAUDE.local.md

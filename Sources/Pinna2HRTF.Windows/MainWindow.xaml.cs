@@ -260,15 +260,16 @@ public partial class MainWindow : Window
         statusTimer.Tick += (_, _) => RefreshLocalProgress();
         Activated += (_, args) =>
         {
-            if (workspaceReady && args.WindowActivationState != WindowActivationState.Deactivated)
-                RefreshSelectedResults();
+            if (!workspaceReady || args.WindowActivationState == WindowActivationState.Deactivated) return;
+            RefreshSelectedResults();
+            CheckForUpdatesIfDue();
         };
         ExtendsContentIntoTitleBar = true;
         Activated += (_, _) => { UpdateViewerAppearance(); refreshAppSettingsStatus?.Invoke(); };
         var hwnd = WindowNative.GetWindowHandle(this);
         var id = Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(id);
-        appWindow.Title = "Pinna2HRTF 2.0";
+        appWindow.Title = "Pinna2HRTF 2.0.1";
         try
         {
             var icon = Path.Combine(AppContext.BaseDirectory, "app_icon.ico");
@@ -357,6 +358,7 @@ public partial class MainWindow : Window
         RefreshPipelineStatus();
         if (initialProject != null) _ = ObserveUiTaskAsync(InitializeInitialProjectAsync(initialProject), "New project defaults", initialProject);
         workspaceReady = true;
+        CheckForUpdatesIfDue();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => {
             if (appSettingsPage == null) projectList.Focus(FocusState.Programmatic);
         });
@@ -559,6 +561,7 @@ public partial class MainWindow : Window
         help.Items.Add(new MenuFlyoutSeparator());
         help.Items.Add(MenuItem("App settings…", (_, _) => ShowAppSettings(), "Ctrl+,"));
         help.Items.Add(new MenuFlyoutSeparator());
+        help.Items.Add(MenuItem("Check for updates…", async (_, _) => await ObserveUiTaskAsync(CheckForUpdatesAsync(true), "Update check")));
         help.Items.Add(MenuItem("About Pinna2HRTF", ShowAboutClicked));
         bar.Items.Add(project);
         bar.Items.Add(workflow);

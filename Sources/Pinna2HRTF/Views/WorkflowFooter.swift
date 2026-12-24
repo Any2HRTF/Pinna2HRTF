@@ -60,9 +60,7 @@ struct WorkflowFooter: View {
         .task(id: store.library.selectedProjectID) {
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
-                if runningNow && !store.status.isCheckingProjectFiles && store.selectedProjectStatus?.checkingSolverResults != true {
-                    store.refreshArtifacts()
-                }
+                if runningNow { store.status.refreshDuringRun() }
             }
         }
     }

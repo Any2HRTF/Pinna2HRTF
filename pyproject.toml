@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pinna2hrtf"
-version = "2.0.0"
+version = "2.0.1"
 description = "Calculate individualized HRTFs from pinna meshes."
 readme = "README.md"
 requires-python = "==3.11.*"

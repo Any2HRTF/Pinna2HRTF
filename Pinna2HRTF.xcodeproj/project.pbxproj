@@ -111,7 +111,7 @@
 				INFOPLIST_FILE = Sources/Pinna2HRTF/App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Pinna2HRTF;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = at.ac.vbc.cbe.Pinna2HRTF;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -131,7 +131,7 @@
 				INFOPLIST_FILE = Sources/Pinna2HRTF/App/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = Pinna2HRTF;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
-				MARKETING_VERSION = 2.0;
+				MARKETING_VERSION = 2.0.1;
 				PRODUCT_BUNDLE_IDENTIFIER = at.ac.vbc.cbe.Pinna2HRTF;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 			};

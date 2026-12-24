@@ -163,8 +163,10 @@ private struct SolverResultsRefresh: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .onAppear { store.updates.checkIfDue() }
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
                 store.refreshSolverResultsIfPending()
+                store.updates.checkIfDue()
             }
             .onChange(of: store.workflowStep) {
                 if store.workflowStep == .calculate { store.refreshSolverResultsIfPending() }

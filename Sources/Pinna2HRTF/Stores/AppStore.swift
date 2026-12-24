@@ -41,12 +41,14 @@ final class AppStore: ObservableObject {
     var geometryRequests = Set<String>()
     var geometryKey = ""
     var isRefreshingGeometry = false
+    let updates = UpdateChecker()
 
     init() {
         library.store = self
         runner.store = self
         status.store = self
         viewer.store = self
+        updates.store = self
         for publisher in [library.objectWillChange, runner.objectWillChange, status.objectWillChange,
                           viewer.objectWillChange, activity.objectWillChange] {
             publisher.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
@@ -112,6 +114,7 @@ final class AppStore: ObservableObject {
     func stopRunningProcess() { if let id = library.selectedProjectID { runner.stop(id) } }
     func stopAllRunningProcesses(completion: @escaping @MainActor () -> Void) {
         GeometryService.shared.stop()
+        StatusService.shared.stop()
         viewer.headPreviewTask?.cancel()
         runner.stopAll(completion: completion)
     }
@@ -123,6 +126,7 @@ final class AppStore: ObservableObject {
 
     func prepareForTermination() {
         GeometryService.shared.stop()
+        StatusService.shared.stop()
         library.flushPersistence()
         ProcessLauncher.shared.terminateAll()
     }
@@ -508,7 +512,7 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func presentProjectAlert(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+    func presentProjectAlert(_ alert: NSAlert, completion: @escaping (NSApplication.ModalResponse) -> Void) {
         guard !isShowingProjectAlert else { queuedProjectAlerts.append((alert, completion)); return }
         isShowingProjectAlert = true
         let finish: (NSApplication.ModalResponse) -> Void = { [self] response in

@@ -14,6 +14,7 @@ final class ProjectStatusController: ObservableObject {
     private let solverRefreshQueue = DispatchQueue(label: "Pinna2HRTF.SolverStatusRefresh", qos: .utility)
     private let summaryQueue = DispatchQueue(label: "Pinna2HRTF.ProjectSummaries", qos: .utility)
     private var summaryProgress: Progress?
+    private var isRefreshingDuringRun = false
     private var summarizedProjects: [UUID: ProjectRecord] = [:]
 
     weak var store: AppStore?
@@ -118,6 +119,28 @@ final class ProjectStatusController: ObservableObject {
         }
         refreshWorkItem = workItem
         refreshQueue.asyncAfter(deadline: .now() + .milliseconds(150), execute: workItem)
+    }
+
+    func refreshDuringRun() {
+        guard let store, !isCheckingProjectFiles, !isRefreshingDuringRun else { return }
+        let environment = store.environment
+        guard let project = store.library.selectedProject, let current = status(for: project, environment: environment) else {
+            refresh()
+            return
+        }
+        guard !current.checkingSolverResults else { return }
+        let refreshID = refreshID
+        let projects = store.library.projects
+        isRefreshingDuringRun = true
+        solverRefreshQueue.async { [weak self] in
+            let status = try? ProjectStatusSnapshot.load(project: project, environment: environment, projects: projects)
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isRefreshingDuringRun = false
+                guard let status, self.isCurrent(refreshID, project: project, environment: environment) else { return }
+                self.apply(status)
+            }
+        }
     }
 
     private func isCurrent(_ id: UUID, project: ProjectRecord, environment: EnvironmentConfig) -> Bool {

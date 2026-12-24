@@ -36,6 +36,11 @@ struct Pinna2HRTFApp: App {
             AppSettingsView(store: store)
         }
         .windowResizability(.contentSize)
+        .commands {
+            CommandGroup(after: .appSettings) {
+                Button("Check for Updates…") { store.updates.check(reportingResult: true) }
+            }
+        }
     }
 }
 
