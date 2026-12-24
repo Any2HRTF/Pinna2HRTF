@@ -85,10 +85,10 @@ def add_switch(folder, page, current, versions):
         selected = ' aria-current="true"' if name == current else ""
         detail = f" <small>{html.escape(note)}</small>" if note else ""
         links.append(f'<li><a href="{html.escape(target)}"{selected}><span>{html.escape(name)}</span>{detail}</a></li>')
-    switch = f'<details class="docs-version"><summary>Version {html.escape(current)}</summary><ul>{"".join(links)}</ul></details>'
+    switch = f'<details class="docs-version"><summary><span><span class="docs-version-word">Version </span>{html.escape(current)}</span></summary><ul>{"".join(links)}</ul></details>'
     path = folder / page
     text = path.read_text(encoding="utf-8")
-    for marker, addition in (("</head>", '  <link rel="stylesheet" href="../versions.css?v=2">\n'), ("</header>", f"  {switch}\n  "), ("</body>", '  <script src="../versions.js?v=2"></script>\n')):
+    for marker, addition in (("</head>", '  <link rel="stylesheet" href="../versions.css?v=3">\n'), ("</header>", f"  {switch}\n  "), ("</body>", '  <script src="../versions.js?v=2"></script>\n')):
         if text.count(marker) != 1:
             raise SystemExit(f"{path} needs exactly one {marker}")
         text = text.replace(marker, addition + marker)

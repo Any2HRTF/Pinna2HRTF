@@ -12,5 +12,12 @@
 .docs-version li [aria-current] { text-decoration: none; }
 .docs-version li [aria-current] span { font-weight: 800; text-decoration: underline; text-decoration-thickness: 4px; text-decoration-color: var(--teal); text-underline-offset: .18em; }
 .docs-version small { font-size: 15px; opacity: .75; }
-@media (max-width: 560px) { .docs-version ul { right: auto; left: 0; } }
+@media (max-width: 720px) {
+  .site-header { row-gap: 0; }
+  .site-header::before { content: ""; order: 1; flex-basis: 100%; }
+  .site-header > a:not(.brand) { order: 2; }
+  .site-header .brand { flex-basis: auto; }
+  .docs-version ul { max-width: calc(100vw - 2 * var(--gutter)); }
+}
+@media (max-width: 359px) { .docs-version-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media print { .docs-version { display: none; } }
