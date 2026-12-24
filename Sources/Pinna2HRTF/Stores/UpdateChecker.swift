@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 
 enum UpdateChannel: String, CaseIterable, Identifiable {
     case main, beta, alpha
@@ -24,10 +25,14 @@ final class UpdateChecker {
     nonisolated static let feed = URL(string: "https://api.github.com/repos/Any2HRTF/Pinna2HRTF/releases?per_page=100")!
     private static let interval: TimeInterval = 24 * 60 * 60
     private static let retryInterval: TimeInterval = 60 * 60
+    nonisolated private static let responseTimeout: TimeInterval = 15
+    nonisolated private static let totalTimeout: TimeInterval = 20
+    private static let progressDelay: Duration = .milliseconds(500)
 
     weak var store: AppStore?
     private let feed: URL
-    private var isChecking = false
+    private var request: Task<Void, Never>?
+    private var progress: NSWindow?
     private var reportsResult = false
     private var lastAttempt = Date.distantPast
 
@@ -42,17 +47,48 @@ final class UpdateChecker {
     }
 
     func check(reportingResult: Bool) {
-        if reportingResult { reportsResult = true }
-        guard !isChecking else { return }
-        isChecking = true
+        if reportingResult {
+            reportsResult = true
+            showProgressAfterDelay()
+        }
+        guard request == nil else { return }
         lastAttempt = Date()
         let feed = feed
-        Task {
+        request = Task {
             let result: Result<Reply, Error>
             do { result = .success(try await Self.fetch(feed)) }
             catch { result = .failure(error) }
+            guard !Task.isCancelled else { return }
             finish(result)
         }
+    }
+
+    private func cancel() {
+        request?.cancel()
+        request = nil
+        reportsResult = false
+        closeProgress()
+    }
+
+    private func showProgressAfterDelay() {
+        guard progress == nil else { progress?.makeKeyAndOrderFront(nil); return }
+        Task {
+            try? await Task.sleep(for: Self.progressDelay)
+            guard request != nil, reportsResult, progress == nil else { return }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: UpdateProgressView { [weak self] in self?.cancel() }))
+            window.title = "Software Update"
+            window.styleMask = [.titled]
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.center()
+            progress = window
+            window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func closeProgress() {
+        progress?.close()
+        progress = nil
     }
 
     private var isWorking: Bool {
@@ -62,7 +98,8 @@ final class UpdateChecker {
     }
 
     private func finish(_ result: Result<Reply, Error>) {
-        isChecking = false
+        request = nil
+        closeProgress()
         let reports = reportsResult
         reportsResult = false
         switch result {
@@ -105,10 +142,14 @@ final class UpdateChecker {
     }
 
     nonisolated static func fetch(_ feed: URL) async throws -> Reply {
-        var request = URLRequest(url: feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        var request = URLRequest(url: feed, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: responseTimeout)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue("Pinna2HRTF", forHTTPHeaderField: "User-Agent")
-        let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = totalTimeout
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        let (data, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
         var command: [String: Any] = ["releases": try JSONSerialization.jsonObject(with: data), "platform": "macos"]
         command["channel"] = UserDefaults.standard.string(forKey: AppPreferences.updateChannel).flatMap(UpdateChannel.init)?.rawValue
@@ -116,5 +157,21 @@ final class UpdateChecker {
         return try await Task.detached {
             try JSONDecoder().decode(Reply.self, from: ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", "update-check"], input: payload, operation: "update-check"))
         }.value
+    }
+}
+
+private struct UpdateProgressView: View {
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Checking for updates…")
+            ProgressView().progressViewStyle(.linear)
+            Button("Cancel", action: cancel)
+                .keyboardShortcut(.cancelAction)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(20)
+        .frame(width: 320)
     }
 }
