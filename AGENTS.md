@@ -31,8 +31,10 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 - For a beta or alpha, put the full version including its ending, such as `2.1.0-beta1`, in `HRTFCalculation/__init__.py`, `APP_DISPLAY_VERSION` and `APP_ARTIFACT_VERSION` in `Scripts/build_release_app.sh`, and `InformationalVersion` in the Windows `.csproj`. Keep `APP_VERSION`, `MARKETING_VERSION`, `AssemblyVersion` and `FileVersion` numeric. The apps compare the full version, so without its ending a beta never gets offered the final version.
 - Attach a `.dmg` with `macOS` in its name and an `.exe` with `Windows` in its name, each with its `.sha256`. The apps only offer a release that has an installer for their platform.
 - Update the website download links once the release is published, not before.
-- `HRTFCalculation/Updates.py` owns version order, channels and installer matching for both apps. Swift and C# only fetch the release list, keep the user's choices and show the result.
-- The apps check at most once a day, never interrupt running work or an open editor, stay silent when an automatic check fails, and open the release page instead of installing. Keep Skip This Version and the option to turn automatic checks off.
+- `HRTFCalculation/Updates.py` owns version order, channels and installer matching for both apps. Swift and C# only fetch the release list, keep the user's choices, show the result and, on a Mac, install the update it names.
+- The apps check at most once a day, never interrupt running work or an open editor, and stay silent when an automatic check fails. Nothing is downloaded or installed until the user chooses it. Keep Skip This Version and the option to turn automatic checks off.
+- The Mac app installs updates itself. It accepts only installers from this repository's releases whose size and GitHub SHA-256 digest match, and only an intact app with the same bundle identifier and, once releases are signed, the same signing team. Keep these checks. When the app can't replace itself or a release has no digest, it opens the release page. The Windows app always opens the release page.
+- The Mac app swaps the versions while it quits and then registers the new one with Launch Services. Without that, macOS refuses to open an ad-hoc signed replacement. Test updates from `/Applications`.
 
 # Website and documentation versions
 

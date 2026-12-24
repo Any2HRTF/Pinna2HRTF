@@ -17,7 +17,7 @@ enum UpdateChannel: String, CaseIterable, Identifiable {
 @MainActor
 final class UpdateChecker {
     struct Reply: Decodable, Sendable {
-        struct Update: Decodable, Sendable { let tag: String; let version: String; let channel: String; let url: URL }
+        struct Update: Decodable, Sendable { let tag: String; let version: String; let channel: String; let url: URL; let installer: UpdatePackage? }
         let current: String
         let update: Update?
     }
@@ -32,7 +32,12 @@ final class UpdateChecker {
     weak var store: AppStore?
     private let feed: URL
     private var request: Task<Void, Never>?
-    private var progress: NSWindow?
+    private var window: NSWindow?
+    private let progress = UpdateProgress()
+    private var installation: Task<Void, Never>?
+    private var download: UpdateDownload?
+    private var staged: StagedUpdate?
+    var relaunchesAfterInstall = false
     private var reportsResult = false
     private var lastAttempt = Date.distantPast
 
@@ -47,6 +52,10 @@ final class UpdateChecker {
     }
 
     func check(reportingResult: Bool) {
+        guard installation == nil, staged == nil else {
+            if reportingResult { showWindow() }
+            return
+        }
         if reportingResult {
             reportsResult = true
             showProgressAfterDelay()
@@ -67,28 +76,113 @@ final class UpdateChecker {
         request?.cancel()
         request = nil
         reportsResult = false
-        closeProgress()
+        installation?.cancel()
+        installation = nil
+        discardDownload()
+        closeWindow()
     }
 
     private func showProgressAfterDelay() {
-        guard progress == nil else { progress?.makeKeyAndOrderFront(nil); return }
+        guard window == nil else { showWindow(); return }
         Task {
             try? await Task.sleep(for: Self.progressDelay)
-            guard request != nil, reportsResult, progress == nil else { return }
-            let window = NSWindow(contentViewController: NSHostingController(rootView: UpdateProgressView { [weak self] in self?.cancel() }))
+            guard request != nil, reportsResult, window == nil else { return }
+            progress.show("Checking for updates…")
+            showWindow()
+        }
+    }
+
+    private func showWindow() {
+        if window == nil {
+            let content = UpdateProgressView(progress: progress, cancel: { [weak self] in self?.cancel() }, install: { [weak self] in self?.install(relaunching: $0) })
+            let window = NSWindow(contentViewController: NSHostingController(rootView: content))
             window.title = "Software Update"
             window.styleMask = [.titled]
             window.isReleasedWhenClosed = false
             window.isRestorable = false
             window.center()
-            progress = window
-            window.makeKeyAndOrderFront(nil)
+            self.window = window
+        }
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func closeWindow() {
+        window?.close()
+        window = nil
+    }
+
+    private func discardDownload() {
+        download?.removeFiles()
+        download = nil
+    }
+
+    private func prepare(_ update: Reply.Update, _ package: UpdatePackage) {
+        guard installation == nil, staged == nil else { return }
+        request?.cancel()
+        request = nil
+        reportsResult = false
+        progress.show("Downloading Pinna2HRTF \(update.version)…", total: package.size)
+        showWindow()
+        let progress = progress, app = Bundle.main.bundleURL
+        installation = Task {
+            var active: UpdateDownload?
+            do {
+                let download = try self.download ?? UpdateDownload(package: package) { bytes in Task { @MainActor in progress.receive(bytes) } }
+                self.download = download
+                active = download
+                let image = try await download.run()
+                try Task.checkCancellation()
+                progress.show("Preparing the update…")
+                let staged = try await Task.detached { try UpdateInstaller.stage(image, replacing: app) }.value
+                download.removeFiles()
+                guard !Task.isCancelled else { UpdateInstaller.discard(staged); return }
+                self.download = nil
+                self.staged = staged
+                installation = nil
+                progress.showReady("Pinna2HRTF \(update.version) is ready to install.")
+            } catch {
+                guard !Task.isCancelled else { active?.removeFiles(); return }
+                NSLog("Pinna2HRTF: update failed: %@", error.localizedDescription)
+                installation = nil
+                closeWindow()
+                offerRetry(update, package, after: error)
+            }
         }
     }
 
-    private func closeProgress() {
-        progress?.close()
-        progress = nil
+    private func offerRetry(_ update: Reply.Update, _ package: UpdatePackage, after error: Error) {
+        let alert = NSAlert()
+        alert.messageText = error is URLError ? "Couldn’t download the update." : "Couldn’t install the update."
+        alert.informativeText = error is URLError ? "Check your internet connection and try again." : error.localizedDescription
+        alert.addButton(withTitle: "Try Again")
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Open Download Page")
+        store?.presentProjectAlert(alert) { [self] response in
+            if response == .alertFirstButtonReturn { prepare(update, package); return }
+            discardDownload()
+            if response == .alertThirdButtonReturn { NSWorkspace.shared.open(update.url) }
+        }
+    }
+
+    private func install(relaunching: Bool) {
+        closeWindow()
+        relaunchesAfterInstall = relaunching
+        if relaunching { NSApp.terminate(nil) }
+    }
+
+    func finishBeforeQuitting() {
+        if installation != nil, let download { UpdateInstaller.abandonAfterExit(download.folder) }
+        installation?.cancel()
+        guard let staged else { return }
+        let app = Bundle.main.bundleURL
+        do { try UpdateInstaller.swap(staged, with: app) }
+        catch {
+            let alert = NSAlert()
+            alert.messageText = "Couldn’t install the update."
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+        UpdateInstaller.cleanUpAfterExit(staged, app: app, relaunch: relaunchesAfterInstall)
     }
 
     private var isWorking: Bool {
@@ -99,7 +193,7 @@ final class UpdateChecker {
 
     private func finish(_ result: Result<Reply, Error>) {
         request = nil
-        closeProgress()
+        closeWindow()
         let reports = reportsResult
         reportsResult = false
         switch result {
@@ -127,16 +221,19 @@ final class UpdateChecker {
         let alert = NSAlert()
         alert.messageText = "Pinna2HRTF \(update.version) is available."
         alert.informativeText = "You have \(current)." + (update.channel == "main" ? "" : " This is \(update.channel == "alpha" ? "an alpha" : "a beta") version for testing.")
-        alert.addButton(withTitle: "Download")
-        alert.addButton(withTitle: "Later").keyEquivalent = "\u{1b}"
+        let package = UpdateInstaller.canReplaceApp ? update.installer : nil
+        alert.addButton(withTitle: package == nil ? "Download" : "Install Update")
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "Skip This Version")
         if AppPreferences.enabled(AppPreferences.checkForUpdates) {
             alert.showsSuppressionButton = true
             alert.suppressionButton?.title = "Don’t check for updates automatically"
         }
-        store?.presentProjectAlert(alert) { response in
+        store?.presentProjectAlert(alert) { [self] response in
             if alert.suppressionButton?.state == .on { UserDefaults.standard.set(false, forKey: AppPreferences.checkForUpdates) }
-            if response == .alertFirstButtonReturn { NSWorkspace.shared.open(update.url) }
+            if response == .alertFirstButtonReturn {
+                if let package { prepare(update, package) } else { NSWorkspace.shared.open(update.url) }
+            }
             if response == .alertThirdButtonReturn { UserDefaults.standard.set(update.tag, forKey: AppPreferences.skippedUpdate) }
         }
     }
@@ -160,18 +257,55 @@ final class UpdateChecker {
     }
 }
 
+@MainActor
+private final class UpdateProgress: ObservableObject {
+    @Published private(set) var message = ""
+    @Published private(set) var received: Int64 = 0
+    @Published private(set) var total: Int64?
+    @Published private(set) var isReady = false
+
+    func show(_ message: String, total: Int64? = nil) {
+        self.message = message
+        self.total = total
+        received = 0
+        isReady = false
+    }
+
+    func receive(_ bytes: Int64) { if total != nil { received = bytes } }
+
+    func showReady(_ message: String) {
+        show(message)
+        isReady = true
+    }
+}
+
 private struct UpdateProgressView: View {
+    @ObservedObject var progress: UpdateProgress
     let cancel: () -> Void
+    let install: (Bool) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Checking for updates…")
-            ProgressView().progressViewStyle(.linear)
-            Button("Cancel", action: cancel)
-                .keyboardShortcut(.cancelAction)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            Text(progress.message)
+            if let total = progress.total {
+                ProgressView(value: Double(min(progress.received, total)), total: Double(total))
+                Text("\(size(progress.received)) of \(size(total))").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            } else if !progress.isReady {
+                ProgressView().progressViewStyle(.linear)
+            }
+            HStack {
+                Spacer()
+                if progress.isReady {
+                    Button("Install on Quit") { install(false) }.keyboardShortcut(.cancelAction)
+                    Button("Install and Relaunch") { install(true) }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                }
+            }
         }
         .padding(20)
-        .frame(width: 320)
+        .frame(width: 360)
     }
+
+    private func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
 }

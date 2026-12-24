@@ -49,6 +49,13 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
     var store: AppStore?
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let relaunches = store?.updates.relaunchesAfterInstall ?? false
+        let reply = terminationReply(sender, relaunchesAfterReview: relaunches)
+        if reply == .terminateCancel { store?.updates.relaunchesAfterInstall = false }
+        return reply
+    }
+
+    private func terminationReply(_ sender: NSApplication, relaunchesAfterReview: Bool) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
         if store.runner.hasOutputOperations || store.geometryEditing || store.projectDuplicationRequest != nil {
             let alert = NSAlert(); alert.messageText = "Project files are being updated."
@@ -70,7 +77,11 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
             switch alert.runModal() {
             case .alertFirstButtonReturn:
                 EditorWindowController.reviewAll { closed in
-                    if closed { DispatchQueue.main.async { NSApp.terminate(nil) } }
+                    guard closed else { return }
+                    DispatchQueue.main.async {
+                        store.updates.relaunchesAfterInstall = relaunchesAfterReview
+                        NSApp.terminate(nil)
+                    }
                 }
                 return .terminateCancel
             case .alertThirdButtonReturn:
@@ -93,7 +104,10 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if let store { store.prepareForTermination() } else { ProcessLauncher.shared.terminateAll() }
+        if let store {
+            store.prepareForTermination()
+            store.updates.finishBeforeQuitting()
+        } else { ProcessLauncher.shared.terminateAll() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
