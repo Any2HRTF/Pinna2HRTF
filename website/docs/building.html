@@ -58,9 +58,16 @@ bash Scripts/build_release_app.sh --installer</code></pre></div></section>
 
 <section id="windows">
 <div class="text"><h2>Windows</h2>
-<p>You need Git, <code>uv</code> and the .NET 8 SDK. The app ends up in <code>dist\windows\Pinna2HRTF</code>.</p></div>
+<p>You need Git, <code>uv</code> and the .NET 8 SDK. The app ends up in <code>dist\windows\Pinna2HRTF</code>.</p>
+<p>The last command makes an installer in <code>dist\</code>. It also needs <a href="https://jrsoftware.org/isdl.php">Inno Setup 7</a>. The installer isn’t signed, so Windows may show a warning.</p></div>
 <div class="side"><pre><code>.\Scripts\prepare_windows_external_tools.ps1
-.\Scripts\build_windows_port.ps1</code></pre></div></section>
+.\Scripts\build_windows_port.ps1
+.\Scripts\build_windows_installer.ps1</code></pre></div></section>
+
+<section id="github">
+<div class="text"><h2>Releases on GitHub</h2>
+<p>GitHub can build both installers. Open <a href="https://github.com/Any2HRTF/Pinna2HRTF/actions/workflows/build-release.yml">Build release</a> and choose <b>Run workflow</b>. You need write access to the repository.</p>
+<p>The installers and their checksums end up in a draft release. Test them, then publish the draft. Running the workflow again for the same version replaces the installers in the draft and keeps its text.</p></div></section>
 
 <section id="models">
 <div class="text"><h2>Core ML models and icon</h2>
