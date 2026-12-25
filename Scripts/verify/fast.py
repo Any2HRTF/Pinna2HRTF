@@ -180,6 +180,11 @@ def project_defaults_round_trip(workspace):
 def status_reports_the_next_step_without_writing(workspace):
     folder, config, _ = new_project(workspace)
     before = contents(folder)
+    tools = workspace.folder / "tools"
+    config["paths"].update(mesh_grading_executable=str(tools / "grading"), mesh2hrtf_path=str(tools))
+    without_tools = workspace.request("project", "status", config=config)["stages"]
+    require(without_tools["preprocessing"]["blocked_reason"], "a missing mesh grading tool is not reported")
+    write(tools / "grading", "").chmod(0o755)
     stages = workspace.request("project", "status", config=config)["stages"]
     require_equal((stages["preprocessing"]["state"], stages["preprocessing"]["blocked_reason"]), ("ready", None), "simulation setup")
     require(stages["numcalc"]["blocked_reason"], "the calculation is offered before the simulation setup")
@@ -499,10 +504,13 @@ def older_prepared_ears_stay_current(workspace):
 
 def add_arguments(parser):
     parser.add_argument("--only", nargs="+", metavar="WORD", default=[], help="Run only the checks whose name contains one of these words.")
+    parser.add_argument("--without-simulation-setup", action="store_true", help="Omit whole-head checks that need the full runtime for Simulation setup.")
 
 
 def run(command, folder, options):
     selected = {name: function for name, function in CHECKS.items() if not options.only or any(word in name.replace("_", " ") for word in options.only)}
+    if options.without_simulation_setup:
+        selected = {name: function for name, function in selected.items() if name not in {"whole_head_is_closed_and_set_up_as_it_is", "whole_head_refuses_unsuitable_meshes_and_settings"}}
     if not selected:
         sys.exit("No check has that name.")
     return run_checks(command, folder, folder / "home", selected, workers=min(6, os.cpu_count() or 1))

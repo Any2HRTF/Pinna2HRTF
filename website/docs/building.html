@@ -73,11 +73,12 @@ bash Scripts/build_release_app.sh --installer</code></pre></div></section>
 <section id="checks">
 <div class="text"><h2>Checking a change</h2>
 <p>Both scripts run the Pinna2HRTF command on copies of the test ears in a temporary folder. They exit with a nonzero status if a check fails, and then keep the folder.</p>
-<p><code>fast.py</code> takes seconds and runs no simulation. It checks saving, moving, duplicating and resetting projects, error replies, update selection and the preparation of a whole head. Name a word to run only matching checks.</p>
+<p><code>fast.py</code> checks saving, moving, duplicating and resetting projects, error replies, update selection and the preparation of a whole head. It runs no NumCalc calculation. Name a word to run only matching checks.</p>
 <p><code>pipeline.py</code> simulates both ears on a coarse mesh at 1 and 2 kHz. It checks the meshes and SOFA files, compares the result with a rigid sphere, cancels and kills a calculation and tries to export outdated results. It also simulates the left head again as a whole head with two holes and compares the levels. It takes one to two minutes. The results are too coarse to use as HRTFs.</p>
 <p>Both scripts limit the matrix library OpenBLAS to one thread, because it can stop forever when another check starts a command at the same time. The checked command keeps its normal setting.</p>
-<p>The levels must also stay within 0.1 dB of <code>reference_levels.json</code>. These were recorded on Apple Silicon, so other systems skip that check. Only replace them after a change that is meant to alter the results.</p>
-<p>Use <code>--command</code> to check an installed app instead of the source.</p></div>
+<p>The levels must also stay within 1 dB of <code>reference_levels.json</code>, and the script prints the largest difference. Other computers differ by about 0.5 dB, because their mesh is slightly different. On the same Mac a repeated run gives the same levels, so there compare the difference before and after your change. Only replace the reference after a change that is meant to alter the results.</p>
+<p>Use <code>--command</code> to check an installed app instead of the source.</p>
+<p>GitHub runs <code>fast.py --without-simulation-setup</code> on Linux when the backend changes. The release build runs both complete scripts on the finished Mac and Windows apps and stops if one fails.</p></div>
 <div class="side"><pre><code>uv run python Scripts/verify/fast.py
 uv run python Scripts/verify/fast.py --only reset
 uv run python Scripts/verify/pipeline.py

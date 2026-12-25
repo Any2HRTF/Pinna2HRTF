@@ -1,0 +1,37 @@
+name: Fast checks
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "HRTFCalculation/**"
+      - "Scripts/verify/**"
+      - "Test Data/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/checks.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast:
+    name: Command line
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install what the checks need
+        run: |
+          uv sync --locked --only-group checks
+          uv pip install --no-deps --editable .
+      - name: Run the fast checks
+        run: uv run --no-sync python Scripts/verify/fast.py --without-simulation-setup

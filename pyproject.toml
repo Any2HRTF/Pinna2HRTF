@@ -32,6 +32,20 @@ dependencies = [
     "mesh2hrtf@git+https://github.com/Any2HRTF/Mesh2HRTF@e45d0436a6fbeca3db13828cbae23ca109225be3",
 ]
 
+[dependency-groups]
+checks = [
+    "matplotlib",
+    "netCDF4",
+    "networkx",
+    "numpy",
+    "psutil",
+    "pydantic",
+    "pyyaml",
+    "scipy",
+    "sofar",
+    "trimesh",
+]
+
 [project.scripts]
 Pinna2HRTF = "HRTFCalculation.CLI:cli"
 

@@ -40,17 +40,18 @@ class Workspace:
         self.folder = folder
         self.home = home
         self.folder.mkdir(parents=True)
-        self.home.mkdir(exist_ok=True)
+        for name in ("Local", "Roaming"):
+            (self.home / "AppData" / name).mkdir(parents=True, exist_ok=True)
         self.environment = {name: value for name, value in os.environ.items() if not name.startswith(("PINNA2HRTF_", "PYTHON", "OPENBLAS_"))}
-        self.environment.update(HOME=str(self.home), USERPROFILE=str(self.home), LOCALAPPDATA=str(self.home / "AppData"),
-                                XDG_CACHE_HOME=str(self.home / ".cache"), PYTHONDONTWRITEBYTECODE="1")
+        self.environment.update(HOME=str(self.home), USERPROFILE=str(self.home), APPDATA=str(self.home / "AppData" / "Roaming"),
+                                LOCALAPPDATA=str(self.home / "AppData" / "Local"), XDG_CACHE_HOME=str(self.home / ".cache"), PYTHONDONTWRITEBYTECODE="1")
 
     def run(self, *arguments, stdin="", timeout_s=120):
         return subprocess.run([str(self.command), *map(str, arguments)], input=stdin, capture_output=True, text=True,
-                              encoding="utf-8", cwd=self.folder, env=self.environment, timeout=timeout_s)
+                              encoding="utf-8", errors="replace", cwd=self.folder, env=self.environment, timeout=timeout_s)
 
     def start(self, *arguments, **options):
-        return subprocess.Popen([str(self.command), *map(str, arguments)], text=True, encoding="utf-8",
+        return subprocess.Popen([str(self.command), *map(str, arguments)], text=True, encoding="utf-8", errors="replace",
                                 cwd=self.folder, env=self.environment, **options)
 
     def request(self, *arguments, **payload):

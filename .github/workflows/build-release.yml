@@ -55,6 +55,11 @@ jobs:
           enable-cache: false
       - name: Build the app and the installer
         run: bash Scripts/build_release_app.sh --installer
+      - name: Check the finished app
+        run: |
+          uv sync --locked --only-group checks
+          uv run --no-sync python Scripts/verify/fast.py --command build/release/Pinna2HRTF.app/Contents/Resources/bin/Pinna2HRTF
+          uv run --no-sync python Scripts/verify/pipeline.py --command build/release/Pinna2HRTF.app/Contents/Resources/bin/Pinna2HRTF
       - uses: actions/upload-artifact@v7
         with:
           name: macos
@@ -96,6 +101,13 @@ jobs:
         run: ./Scripts/build_windows_port.ps1
       - name: Build the installer
         run: ./Scripts/build_windows_installer.ps1
+      - name: Check the finished app
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          uv sync --locked --only-group checks
+          uv run --no-sync python Scripts/verify/fast.py --command dist/windows/Pinna2HRTF/Pinna2HRTF-CLI.cmd
+          uv run --no-sync python Scripts/verify/pipeline.py --command dist/windows/Pinna2HRTF/Pinna2HRTF-CLI.cmd
       - uses: actions/upload-artifact@v7
         with:
           name: windows
