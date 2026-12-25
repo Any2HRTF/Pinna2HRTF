@@ -47,10 +47,10 @@ class Workspace:
 
     def run(self, *arguments, stdin="", timeout_s=120):
         return subprocess.run([str(self.command), *map(str, arguments)], input=stdin, capture_output=True, text=True,
-                              encoding="utf-8", cwd=self.folder, env=self.environment, timeout=timeout_s)
+                              encoding="utf-8", errors="replace", cwd=self.folder, env=self.environment, timeout=timeout_s)
 
     def start(self, *arguments, **options):
-        return subprocess.Popen([str(self.command), *map(str, arguments)], text=True, encoding="utf-8",
+        return subprocess.Popen([str(self.command), *map(str, arguments)], text=True, encoding="utf-8", errors="replace",
                                 cwd=self.folder, env=self.environment, **options)
 
     def request(self, *arguments, **payload):

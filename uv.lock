@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = "==3.11.*"
 resolution-markers = [
     "sys_platform == 'darwin'",
@@ -762,6 +762,20 @@ dependencies = [
     { name = "trimesh" },
 ]
 
+[package.dev-dependencies]
+checks = [
+    { name = "matplotlib" },
+    { name = "netcdf4" },
+    { name = "networkx" },
+    { name = "numpy" },
+    { name = "psutil" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "scipy" },
+    { name = "sofar" },
+    { name = "trimesh" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "bpy", specifier = "==4.3" },
@@ -785,6 +799,20 @@ requires-dist = [
     { name = "torch", specifier = "==2.8.0" },
     { name = "triangle", specifier = "==20250106" },
     { name = "trimesh", specifier = ">=4.6.3" },
+]
+
+[package.metadata.requires-dev]
+checks = [
+    { name = "matplotlib" },
+    { name = "netcdf4" },
+    { name = "networkx" },
+    { name = "numpy" },
+    { name = "psutil" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+    { name = "scipy" },
+    { name = "sofar" },
+    { name = "trimesh" },
 ]
 
 [[package]]

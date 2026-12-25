@@ -101,6 +101,8 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 
 `Scripts/verify/fast.py` checks project operations in seconds. Run it for every change to the backend. `Scripts/verify/pipeline.py` runs a coarse simulation of both test ears through SOFA export in one to two minutes. `website/docs/building.html` describes both.
 
+GitHub runs `fast.py` on Mac and Windows for pushes to `main` and pull requests that change the backend, its dependencies or the checks (`.github/workflows/checks.yml`). `Build release` runs both scripts against the finished apps and creates no draft if one fails. The `checks` dependency group in `pyproject.toml` holds the packages the scripts and the project operations need, so a push needs neither Blender nor PyTorch.
+
 Verify the real artifact: run the operation, read the files it wrote and look at the screen. A successful build, an exit code or a dry run alone is not proof. If a check could not run, say so.
 
 - Automated checks are allowed when they run the public `Pinna2HRTF` command on copies of real inputs and check what a user could observe: replies, exit status, written files and scientific values. Do not mock Mesh2HRTF, NumCalc or the stages, and do not test private functions, call order or view code.

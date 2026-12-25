@@ -76,7 +76,8 @@ bash Scripts/build_release_app.sh --installer</code></pre></div></section>
 <p><code>fast.py</code> takes seconds and runs no simulation. It checks saving, moving, duplicating and resetting projects, error replies and update selection. Name a word to run only matching checks.</p>
 <p><code>pipeline.py</code> simulates both ears on a coarse mesh at 1 and 2 kHz. It checks the meshes and SOFA files, compares the result with a rigid sphere, cancels and kills a calculation and tries to export outdated results. It takes one to two minutes. The results are too coarse to use as HRTFs.</p>
 <p>The levels must also stay within 0.1 dB of <code>reference_levels.json</code>. These were recorded on Apple Silicon, so other systems skip that check. Only replace them after a change that is meant to alter the results.</p>
-<p>Use <code>--command</code> to check an installed app instead of the source.</p></div>
+<p>Use <code>--command</code> to check an installed app instead of the source.</p>
+<p>GitHub runs <code>fast.py</code> on Mac and Windows when the backend changes. The release build runs both scripts on the finished apps and stops if one fails.</p></div>
 <div class="side"><pre><code>uv run python Scripts/verify/fast.py
 uv run python Scripts/verify/fast.py --only reset
 uv run python Scripts/verify/pipeline.py
