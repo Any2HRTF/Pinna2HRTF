@@ -817,7 +817,7 @@ final class AppStore: ObservableObject {
             activity.append(reason)
             return
         }
-        if stage == .preprocessing { checkEarDistanceAndRun(project); return }
+        if stage == .preprocessing, !project.usesWholeHead { checkEarDistanceAndRun(project); return }
         runner.prepareAndRun(stage: stage, project: project)
     }
 

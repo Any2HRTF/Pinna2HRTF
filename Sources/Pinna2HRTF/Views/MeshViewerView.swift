@@ -114,9 +114,11 @@ struct MeshViewerView: View {
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
                 HStack(spacing: 10) {
-                    Button("Use Automatic Position") {
-                        store.viewer.useAutomaticMicrophonePosition(side)
-                    }.disabled(store.viewer.isCalculatingAutomaticMicrophone)
+                    if store.library.selectedProject?.usesWholeHead != true {
+                        Button("Use Automatic Position") {
+                            store.viewer.useAutomaticMicrophonePosition(side)
+                        }.disabled(store.viewer.isCalculatingAutomaticMicrophone)
+                    }
                     if store.viewer.isCalculatingAutomaticMicrophone {
                         HStack(spacing: 6) {
                             ProgressView()

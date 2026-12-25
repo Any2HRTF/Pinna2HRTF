@@ -304,6 +304,18 @@
     "publications": []
   },
   {
+    "id": "scan.whole_head",
+    "title": "Simulate whole head",
+    "description": "Simulates the scanned head as it is. No ears are cut out and no head is generated. Requires a microphone position for each simulated ear. Default: off.",
+    "publications": []
+  },
+  {
+    "id": "scan.close_holes",
+    "title": "Close holes",
+    "description": "Closes every hole in the head mesh, including an open neck. Large holes are filled almost flat. When off, Preparation stops if the mesh has holes. Default: on.",
+    "publications": []
+  },
+  {
     "id": "scan.target_edge",
     "title": "Target edge",
     "description": "Target remeshing edge length, in mm. Default: 0.75 mm. Holes are closed with Screened Poisson reconstruction.",

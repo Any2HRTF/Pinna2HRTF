@@ -72,6 +72,25 @@
 <p><b>Save Ear</b> is unavailable while faces are selected or the plane is active. The ear must be one connected surface with one open edge and at most one canal opening. Leave the cut open. The app closes the canal later.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/ear-face-selection.png" data-light-href="../assets/screenshots/ear-face-selection.png" data-dark-href="../assets/screenshots/ear-face-selection-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-face-selection-dark.png"><img src="../assets/screenshots/ear-face-selection.png" alt="Ear editor with faces selected in red" width="2360" height="1624" loading="lazy"></picture></a></figure><figure><a href="../assets/screenshots/ear-cutting-plane.png" data-light-href="../assets/screenshots/ear-cutting-plane.png" data-dark-href="../assets/screenshots/ear-cutting-plane-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-cutting-plane-dark.png"><img src="../assets/screenshots/ear-cutting-plane.png" alt="Ear editor with a cutting plane and the part to remove in red" width="2360" height="1624" loading="lazy"></picture></a></figure></div></section>
 
+<section id="simulate-the-whole-head">
+<div class="text"><h2>Simulate the whole head</h2>
+<p>Turn on <b>Simulate whole head</b> to use the scanned head as it is. The app then cuts out no ears, fits no parametric ear model and generates no head.</p>
+<p>Align the scan, tick the ears you want and choose <b>Run Preparation</b>. Then place a microphone for each ear on the prepared head. There is no automatic position for a whole head.</p>
+<p><b>Close holes</b> closes every hole in the mesh, including an open neck. The log gives the number of holes and the width of the widest one. Holes wider than 20 mm are filled almost flat, so look at the prepared head before you go on. If <b>Close holes</b> is off, Preparation stops when the mesh has holes.</p>
+<p>You can add the acoustic torso, but not the geometric one.</p>
+<details><summary>What the mesh needs</summary>
+<p>The mesh must be in millimetres, at least 50 mm wide and aligned with the left ear on +Y. It must be one connected surface. Loose pieces with at most 1% of the faces are removed. Larger ones stop Preparation.</p>
+<p>The head is not moved, and its ear canals stay as they were scanned. Simulation setup only grades the mesh. Each microphone must be within 5 mm of the surface and on its own side of the head.</p>
+<p><code>Prepared/Left.stl</code> and <code>Prepared/Right.stl</code> both hold the whole closed head. <code>closed_hole_widths_mm</code> in <code>Prepared/mesh_preparation.json</code> lists the closed holes.</p></details></div>
+<div class="side"><pre><code>scan_preparation:
+  enabled: true
+  whole_head: true
+  close_holes: true
+  scan_path: /path/to/aligned-head.stl
+preprocessing:
+  source_position_input_left: [0.1, 64.4, -6.0]
+  source_position_input_right: [0.3, -65.2, -5.8]</code></pre><pre><code>uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre></div></section>
+
 <section id="automate-scan-preparation">
 <div class="text"><h2>From the command line</h2>
 <p>Set unused ears to <code>null</code> under <code>paths</code>. The prepared ears are used as inputs automatically, and prepared again only if the scan or its settings change.</p></div>

@@ -56,6 +56,8 @@ internal static class ProjectDocument
         new("scan_preparation.scan_path", Kind.Path, p => p.Settings.ScanPreparation.ScanPath, (p, v) => p.Settings.ScanPreparation.ScanPath = v!),
         new("scan_preparation.prepare_left", Kind.Flag, p => Flag(p.Settings.ScanPreparation.PrepareLeft), (p, v) => p.Settings.ScanPreparation.PrepareLeft = IsTrue(v)),
         new("scan_preparation.prepare_right", Kind.Flag, p => Flag(p.Settings.ScanPreparation.PrepareRight), (p, v) => p.Settings.ScanPreparation.PrepareRight = IsTrue(v)),
+        new("scan_preparation.whole_head", Kind.Flag, p => Flag(p.Settings.ScanPreparation.WholeHead), (p, v) => p.Settings.ScanPreparation.WholeHead = IsTrue(v)),
+        new("scan_preparation.close_holes", Kind.Flag, p => Flag(p.Settings.ScanPreparation.CloseHoles), (p, v) => p.Settings.ScanPreparation.CloseHoles = IsTrue(v)),
         new("scan_preparation.rotation_degrees", Kind.Number, p => p.Settings.ScanPreparation.RotationDegrees, (p, v) => p.Settings.ScanPreparation.RotationDegrees = v!),
         new("scan_preparation.target_edge_mm", Kind.Number, p => p.Settings.ScanPreparation.TargetEdgeMM, (p, v) => p.Settings.ScanPreparation.TargetEdgeMM = v!),
         new("scan_preparation.left_margin_mm", Kind.Number, p => p.Settings.ScanPreparation.LeftMarginMM, (p, v) => p.Settings.ScanPreparation.LeftMarginMM = v!),

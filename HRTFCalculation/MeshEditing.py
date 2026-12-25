@@ -224,6 +224,9 @@ def reviewed_inputs(config, validate=True):
         if not selected:
             results.append(None)
             continue
+        if settings.enabled and settings.whole_head:
+            results.append(folder / f'{side.title()}.stl')
+            continue
         reviewed = getattr(settings, reviewed_attr) if settings.enabled else getattr(config.paths, f"edited_{side}_ear")
         base = folder / f'{side.title()}.stl' if settings.enabled else getattr(config.paths, side + '_ear')
         if reviewed is None:

@@ -7,6 +7,8 @@ import subprocess
 import time
 from pathlib import Path
 
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 import numpy as np
 import psutil
 import sofar
@@ -18,6 +20,7 @@ from support import EARS, Workspace, contents, main, require, require_equal, run
 
 REFERENCE = Path(__file__).with_name("reference_levels.json")
 REFERENCE_TOLERANCE_DB = 0.1
+WHOLE_HEAD_TOLERANCE_DB = 0.35
 SPEED_OF_SOUND_M_S = 346.18
 LEVEL_OFFSET_DB = -30.0
 FREQUENCIES_HZ = [1000.0, 2000.0]
@@ -185,6 +188,29 @@ def result_checks(project, cancelled, results_folder):
         for stage in ("preprocessing", "numcalc", "postprocessing"):
             require(workspace.request("project", "verify-outputs", config=config, stage=stage)["valid"], f"{stage} results are reported as incomplete")
         require_equal(contents(copied), before, "project files after asking for the status")
+
+    def whole_head_with_closed_holes_gives_the_same_levels(workspace):
+        whole = workspace.folder / "Whole head"
+        (whole / "Input").mkdir(parents=True)
+        head = trimesh.load(project / "Intermediates" / "Left" / "stitched_head.stl")
+        receiver_mm = json.loads((project / "Intermediates" / "Left" / "source_landmark.json").read_text(encoding="utf-8"))["position"]
+        forehead = head.vertices[np.argmax(head.vertices[:, 0])]
+        crown = head.vertices[np.argmax(head.vertices[:, 2])]
+        centers = head.triangles_center
+        head.update_faces((np.linalg.norm(centers - forehead, axis=1) > 12) & (np.linalg.norm(centers - crown, axis=1) > 20))
+        head.remove_unreferenced_vertices()
+        require(not head.is_watertight, "the whole head has no holes to close")
+        head.export(whole / "Input" / "Head.stl")
+        settings = {**SETTINGS, "paths": {},
+                    "scan_preparation": {"enabled": True, "whole_head": True, "scan_path": "Input/Head.stl", "prepare_right": False},
+                    "preprocessing": {**SETTINGS["preprocessing"], "source_position_input_left": receiver_mm}}
+        (whole / "project.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
+        for stage in ("simulation-setup", "calculation", "sofa-export"):
+            run_stage(workspace, stage, whole)
+        whole_levels = levels_db(read_sofa(whole / "HRTF", "HRTF"))
+        require_equal(whole_levels.shape[1], 1, "ears in the whole head results")
+        difference_db = np.percentile(np.abs(whole_levels[:, 0] - levels[:, 0]), 95)
+        require(difference_db < WHOLE_HEAD_TOLERANCE_DB, f"a whole head differs by {difference_db:.2f} dB from the same head built from its ear")
 
     def viewers_read_the_results(workspace):
         source = str(next((project / "HRTF").glob("HRTF_*.sofa")))

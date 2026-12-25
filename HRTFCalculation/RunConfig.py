@@ -44,8 +44,12 @@ def input_paths(config: PipelineConfig, validate: bool = False):
 
 def run_scan_preparation(config, dry_run, logger, force=False):
     settings = config.scan_preparation
-    if settings.scan_path is None or settings.rotation_degrees is None:
-        raise ValueError("Choose a full-head scan and an explicit crop rotation.")
+    if settings.scan_path is None:
+        raise ValueError("Choose a full-head scan.")
+    if settings.rotation_degrees is None and not settings.whole_head:
+        raise ValueError("Set an explicit crop rotation for the full-head scan.")
+    rotation_degrees = settings.rotation_degrees or 0.0
+    result = "head" if settings.whole_head else "ears"
     if not force:
         try:
             from .ScanPreparation import validate_prepared
@@ -53,11 +57,11 @@ def run_scan_preparation(config, dry_run, logger, force=False):
         except (OSError, ValueError, KeyError, TypeError):
             pass
         else:
-            emit_live_event("Prepared ears are current; reusing them")
-            logger(f"The prepared ears are current. Reusing them from {config.paths.output_dir / 'Prepared'}")
+            emit_live_event("Prepared head is current; reusing it" if settings.whole_head else "Prepared ears are current; reusing them")
+            logger(f"The prepared {result} {'is' if settings.whole_head else 'are'} current. Reusing the files in {config.paths.output_dir / 'Prepared'}")
             return False
-    emit_live_event(f"Preparing {Path(settings.scan_path).name} · crop rotation {settings.rotation_degrees:g}°")
-    logger(f"Preparing full-head scan {settings.scan_path} into {config.paths.output_dir / 'Prepared'}; crop rotation {settings.rotation_degrees} degrees")
+    emit_live_event(f"Preparing {Path(settings.scan_path).name} · {'whole head' if settings.whole_head else 'cropped ears'}, rotation {rotation_degrees:g}°")
+    logger(f"Preparing full-head scan {settings.scan_path} into {config.paths.output_dir / 'Prepared'}; {'whole head' if settings.whole_head else 'cropped ears'}, rotation {rotation_degrees} degrees")
     if dry_run:
         return False
     from .ScanPreparation import prepare_scan
@@ -93,6 +97,10 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
     if any(map(wanted, ("inference", "preprocessing", "numcalc", "postprocessing"))) and not config.scan_preparation.enabled \
             and config.paths.left_ear is None and config.paths.right_ear is None:
         raise ValueError("Set paths.left_ear and/or paths.right_ear, or enable scan_preparation.")
+    from .SettingsRules import whole_head_issues
+    for issue in whole_head_issues(config):
+        if any(map(wanted, issue["stages"])):
+            raise ValueError(issue["message"])
     warning = config.preprocessing.hrir_frequency_warning
     if warning and any(map(wanted, ("preprocessing", "numcalc", "postprocessing"))):
         logger("Warning: " + warning)
@@ -174,6 +182,9 @@ def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None
 PREPROCESSING_INPUT_RECEIPT = ".pinna2hrtf-preprocessing-inputs-v1.json"
 
 
+HEAD_MODEL_SETTINGS = ("head_", "ear_", "projected_cut_", "seam_smoothing_")
+
+
 def preprocessing_input_signature(config: PipelineConfig) -> dict:
     from .Config import DEFAULT_HEAD_RADIUS_FACTOR
     from .MicrophonePlacement import is_stale, placement_key, read_placements
@@ -187,6 +198,8 @@ def preprocessing_input_signature(config: PipelineConfig) -> dict:
         settings.pop("head_radius_factor")
     for key in ("enabled", "title", "pictures", "write_intermediates"):
         settings.pop(key, None)
+    if config.scan_preparation.enabled and config.scan_preparation.whole_head:
+        settings = {"whole_head": True, **{key: value for key, value in settings.items() if not key.startswith(HEAD_MODEL_SETTINGS)}}
     if settings.get("ear_lateral_offset_mm") is None:
         settings.pop("ear_lateral_offset_mm", None)
     if settings.get("torso_mode") == "off":
@@ -282,6 +295,7 @@ def run_preprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) -> 
         preprocessing=config.preprocessing,
         logger=logger,
         allow_previous_backups=receipt.is_file(),
+        whole_head=config.scan_preparation.enabled and config.scan_preparation.whole_head,
     )
     if signature != preprocessing_input_signature(config):
         raise ValueError("The inputs changed while the mesh was being built. Run Simulation setup again.")

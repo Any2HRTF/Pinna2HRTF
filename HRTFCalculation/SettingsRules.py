@@ -86,15 +86,15 @@ FIELDS = (
      "message": "Choose a full-head scan.", "stages": SCAN_STAGES},
     {"id": "scan.rotation", "config": "scan_preparation.rotation_degrees", "kind": "decimal", "optional": True, "when": "scan.enabled",
      "message": "Enter a finite rotation.", "stages": SCAN_STAGES},
-    {"id": "scan.target_edge", "config": "scan_preparation.target_edge_mm", "kind": "decimal", "exclusive_minimum": 0, "when": "scan.enabled",
+    {"id": "scan.target_edge", "config": "scan_preparation.target_edge_mm", "kind": "decimal", "exclusive_minimum": 0, "when": "scan.enabled", "unless": "scan.whole_head",
      "message": "Use a number greater than 0.", "stages": SCAN_STAGES},
-    {"id": "scan.left_margin", "config": "scan_preparation.left_margin_mm", "kind": "decimal", "minimum": 0, "when": "scan.enabled",
+    {"id": "scan.left_margin", "config": "scan_preparation.left_margin_mm", "kind": "decimal", "minimum": 0, "when": "scan.enabled", "unless": "scan.whole_head",
      "message": "Use 0 or more.", "stages": SCAN_STAGES},
-    {"id": "scan.right_margin", "config": "scan_preparation.right_margin_mm", "kind": "decimal", "minimum": 0, "when": "scan.enabled",
+    {"id": "scan.right_margin", "config": "scan_preparation.right_margin_mm", "kind": "decimal", "minimum": 0, "when": "scan.enabled", "unless": "scan.whole_head",
      "message": "Use 0 or more.", "stages": SCAN_STAGES},
-    {"id": "scan.side_min", "config": "scan_preparation.side_min_mm", "kind": "decimal", "minimum": 0, "when": "scan.enabled",
+    {"id": "scan.side_min", "config": "scan_preparation.side_min_mm", "kind": "decimal", "minimum": 0, "when": "scan.enabled", "unless": "scan.whole_head",
      "message": "Use 0 or more.", "stages": SCAN_STAGES},
-    {"id": "scan.side_max", "config": "scan_preparation.side_max_mm", "kind": "decimal", "exclusive_minimum": 0, "when": "scan.enabled",
+    {"id": "scan.side_max", "config": "scan_preparation.side_max_mm", "kind": "decimal", "exclusive_minimum": 0, "when": "scan.enabled", "unless": "scan.whole_head",
      "message": "Use a number greater than 0.", "stages": SCAN_STAGES},
     {"id": "ear_model.method", "config": "ui.ear_model_method", "kind": "text",
      "message": "Choose a parametric ear model method.", "stages": MODEL_STAGES},
@@ -105,6 +105,8 @@ SWITCHES = (
     {"id": "scan.enabled", "config": "scan_preparation.enabled"},
     {"id": "scan.prepare_left", "config": "scan_preparation.prepare_left"},
     {"id": "scan.prepare_right", "config": "scan_preparation.prepare_right"},
+    {"id": "scan.whole_head", "config": "scan_preparation.whole_head"},
+    {"id": "scan.close_holes", "config": "scan_preparation.close_holes"},
     {"id": "postprocessing.normalize", "config": "postprocessing.normalize"},
     {"id": "postprocessing.resample_hrirs", "config": "postprocessing.resample_hrirs"},
     {"id": "postprocessing.spatial_upsampling", "config": "postprocessing.spatial_upsampling"},
@@ -118,7 +120,7 @@ RELATIONS = (
      "message": "Max frequency must be greater than min frequency.", "stages": SIMULATION_STAGES},
     {"id": "mesh_grading.max_edge_length", "kind": "at_least", "other": "mesh_grading.min_edge_length",
      "message": "Max edge length must be at least the min edge length.", "stages": SIMULATION_STAGES},
-    {"id": "scan.side_max", "kind": "greater", "other": "scan.side_min", "when": "scan.enabled",
+    {"id": "scan.side_max", "kind": "greater", "other": "scan.side_min", "when": "scan.enabled", "unless": "scan.whole_head",
      "message": "Outer crop limit must exceed inner crop limit.", "stages": SCAN_STAGES},
     {"id": "scan.sides", "kind": "any", "fields": ("scan.prepare_left", "scan.prepare_right"), "when": "scan.enabled",
      "message": "Select at least one ear.", "stages": SCAN_STAGES},
@@ -298,3 +300,20 @@ def setting_reset(command: dict) -> dict:
                 if stage:
                     affected.append(stage)
     return {"stage": min(affected, key=STAGES.index) if affected else None}
+
+
+def whole_head_issues(config) -> list[dict]:
+    if not (config.scan_preparation.enabled and config.scan_preparation.whole_head):
+        return []
+    found = []
+    if config.manual_ppm.enabled or config.inference.use_predictions_for_preprocessing:
+        found.append({"id": "ear_model.method", "message": "Turn off the parametric ear model to simulate the whole head.",
+                      "stages": ["inference", "preprocessing"]})
+    if config.preprocessing.torso_mode == "geometric":
+        found.append({"id": "torso.mode", "message": "The geometric torso only fits the generated head. Choose Off or Acoustic to simulate the whole head.",
+                      "stages": ["preprocessing"]})
+    return found
+
+
+def missing_microphone(side: str) -> str:
+    return f"Place the {side} microphone. The whole head has no automatic position."

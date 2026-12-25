@@ -53,7 +53,7 @@ public partial class MainWindow
 
     void RequestHeadPreview(bool focus = false)
     {
-        if (selectedProject is not { } project || scanAlignmentMode || placementSide != null || shutdownCleanupDone) return;
+        if (selectedProject is not { } project || scanAlignmentMode || placementSide != null || shutdownCleanupDone || project.Settings.ScanPreparation.UsesWholeHead) return;
         var path = HeadPreviewPath(project);
         if (!focus && !SamePath(selectedArtifactPath, path)) return;
         if (focus)
@@ -272,7 +272,7 @@ public partial class MainWindow
         try
         {
             var project = selectedProject;
-            if (project == null) { ShowHeadDimensions(null); return; }
+            if (project == null || project.Settings.ScanPreparation.UsesWholeHead) { displayedGeometry = null; ShowHeadDimensions(null); return; }
             if (geometryEditing) return;
             var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
             var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
@@ -417,6 +417,7 @@ public partial class MainWindow
 
     async Task<bool> ConfirmEarDistanceAsync(ProjectRecord project)
     {
+        if (project.Settings.ScanPreparation.UsesWholeHead) return true;
         var stamp = EarDistanceInputStamp(project);
         var left = PreprocessingMesh(project, "left") ?? (File.Exists(project.LeftEar) ? project.LeftEar : null);
         var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);

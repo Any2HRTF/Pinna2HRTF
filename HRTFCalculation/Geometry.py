@@ -201,6 +201,8 @@ def main():
     if args.config:
         from .RunConfig import preprocessing_input_paths
         config = load_config(args.config)
+        if config.scan_preparation.enabled and config.scan_preparation.whole_head:
+            raise ValueError("The whole head is simulated as it is, so there are no head model dimensions to calculate.")
         left, right = preprocessing_input_paths(config, lambda _: None)
         settings = config.preprocessing
     else:

@@ -5,7 +5,7 @@ public partial class MainWindow
 {
     async Task<bool> RecoverStaleReviewAsync(ProjectRecord project)
     {
-        var side = project.Settings.ScanPreparation.Enabled && CurrentStatus(project) is { } status ? new[] { "left", "right" }.FirstOrDefault(candidate =>
+        var side = project.Settings.ScanPreparation.Enabled && !project.Settings.ScanPreparation.UsesWholeHead && CurrentStatus(project) is { } status ? new[] { "left", "right" }.FirstOrDefault(candidate =>
             !string.IsNullOrWhiteSpace(project.Settings.ScanPreparation.EarEdit(candidate)) && !status.EarEditCurrent(candidate)) : null;
         if (side == null) return true;
         queuedStages.Remove(project.Id);

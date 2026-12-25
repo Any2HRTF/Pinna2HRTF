@@ -41,7 +41,7 @@ class Workspace:
         self.home = home
         self.folder.mkdir(parents=True)
         self.home.mkdir(exist_ok=True)
-        self.environment = {name: value for name, value in os.environ.items() if not name.startswith(("PINNA2HRTF_", "PYTHON"))}
+        self.environment = {name: value for name, value in os.environ.items() if not name.startswith(("PINNA2HRTF_", "PYTHON", "OPENBLAS_"))}
         self.environment.update(HOME=str(self.home), USERPROFILE=str(self.home), LOCALAPPDATA=str(self.home / "AppData"),
                                 XDG_CACHE_HOME=str(self.home / ".cache"), PYTHONDONTWRITEBYTECODE="1")
 

@@ -16,12 +16,15 @@ public partial class MainWindow
     readonly StackPanel[] workflowPages = Enumerable.Range(0, 8).Select(_ => new StackPanel { Spacing = 10 }).ToArray();
     readonly ListBox workflowNavigation = new() { SelectionMode = SelectionMode.Single };
     readonly TextBlock[] workflowStates = Enumerable.Range(0, 8).Select(_ => new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap }).ToArray();
+    readonly TextBlock[] workflowStepLabels = Enumerable.Range(0, 8).Select(i => new TextBlock { Text = $"{i + 1}. {WorkflowTitles[i]}", VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }).ToArray();
     readonly TextBlock[] workflowReasons = Enumerable.Range(0, 5).Select(_ => new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap }).ToArray();
     readonly RadioButtons workflowSource = new() { Header = "Input source", MaxColumns = 1, ItemsSource = new[] { "Full-head scan", "Individual ear meshes" } };
     static readonly (string Value, string Title)[] EarModelChoices = [("none", "Off"), ("mesh2ppm", "Automatic with Mesh2PPM"), ("manual", "Manual PPM fitting")];
     readonly ComboBox workflowMethod = new();
-    readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 };
-    FrameworkElement? workflowLevelOffset, workflowSamplingRate;
+    readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 }, workflowEarCanal = new() { Spacing = 10 };
+    readonly TextBlock workflowMicrophoneNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+    FrameworkElement? workflowLevelOffset, workflowSamplingRate, workflowCloseHoles, workflowCropping, workflowEarsDivider, workflowEarsHeading;
+    readonly TextBlock workflowPrepareLabel = new() { Text = "Prepare", VerticalAlignment = VerticalAlignment.Center };
     TextBlock? workflowFrequencySpacing;
     readonly StackPanel workflowSpatial = new() { Spacing = 8 };
     readonly StackPanel workflowMeshGrading = new() { Spacing = 3 };
@@ -72,7 +75,8 @@ public partial class MainWindow
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
-            row.Children.Add(new TextBlock { Text = $"{i + 1}. {WorkflowTitles[i]}", VerticalAlignment = VerticalAlignment.Center, Foreground = primaryTextBrush, TextWrapping = TextWrapping.Wrap });
+            workflowStepLabels[i].Foreground = primaryTextBrush;
+            row.Children.Add(workflowStepLabels[i]);
             Grid.SetColumn(workflowStates[i], 1);
             workflowStates[i].VerticalAlignment = VerticalAlignment.Center;
             row.Children.Add(workflowStates[i]);
@@ -112,11 +116,14 @@ public partial class MainWindow
         };
         var prepare = preparation; prepare.Children.Add(workflowPreparation);
         workflowPreparation.Children.Add(WorkflowGroupHeading("Head scan"));
+        AddSetting(workflowPreparation, "Simulate whole head", "scan.whole_head", wholeHeadBox);
+        workflowCloseHoles = AddSettingPanel("Close holes", "scan.close_holes", closeHolesBox);
+        workflowPreparation.Children.Add(workflowCloseHoles);
         var scanActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         scanActions.Children.Add(alignScanButton);
         alignScanButton.Click += BeginScanAlignmentClicked;
         var ears = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        ears.Children.Add(new TextBlock { Text = "Prepare", VerticalAlignment = VerticalAlignment.Center });
+        ears.Children.Add(workflowPrepareLabel);
         foreach (var (box, side) in new[] { (prepareLeftEarBox, "Left"), (prepareRightEarBox, "Right") })
         {
             box.Content = side;
@@ -140,8 +147,11 @@ public partial class MainWindow
             AddSettingPanel("Right crop margin (mm)", "scan.right_margin", rightMarginBox),
             AddSettingPanel("Inner crop limit (mm)", "scan.side_min", sideMinBox),
             AddSettingPanel("Outer crop limit (mm)", "scan.side_max", sideMaxBox), WorkflowText("Use an aligned scan in mm. A saved, current ear edit is used automatically.")]);
-        prepare.Children.Add(WorkflowDivider());
-        prepare.Children.Add(WorkflowGroupHeading("Ears"));
+        workflowCropping = (FrameworkElement)workflowPreparation.Children[^1];
+        workflowEarsDivider = WorkflowDivider();
+        workflowEarsHeading = WorkflowGroupHeading("Ears");
+        prepare.Children.Add(workflowEarsDivider);
+        prepare.Children.Add(workflowEarsHeading);
         foreach (var side in new[] { "left", "right" }) {
             var row = new StackPanel { Spacing = 6 };
             var status = WorkflowText("");
@@ -175,9 +185,10 @@ public partial class MainWindow
             workflowManual.Children.Add(row); workflowFitRows.Add((side, row, status, fit));
         }
         workflowManual.Children.Add(WorkflowText("Save a current fit for every included ear to continue."));
-        model.Children.Add(WorkflowDivider());
-        model.Children.Add(WorkflowGroupHeading("Ear canal"));
-        model.Children.Add(CanalClosurePanel());
+        workflowEarCanal.Children.Add(WorkflowDivider());
+        workflowEarCanal.Children.Add(WorkflowGroupHeading("Ear canal"));
+        workflowEarCanal.Children.Add(CanalClosurePanel());
+        model.Children.Add(workflowEarCanal);
         var head = workflowPages[HeadPage];
         head.Children.Add(WorkflowGroupHeading("Head"));
         head.Children.Add(GeometryPanel());
@@ -187,11 +198,9 @@ public partial class MainWindow
         torsoPage.Children.Add(TorsoPanel());
         var simulation = workflowPages[SimulationPage];
         simulation.Children.Add(WorkflowGroupHeading("Microphones"));
-        simulation.Children.Add(WorkflowText("The position is found automatically. Adjust it only when needed."));
+        workflowMicrophoneNote.Foreground = mutedTextBrush;
+        simulation.Children.Add(workflowMicrophoneNote);
         var microphoneActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        placeLeftButton.Content = "Adjust left…"; placeRightButton.Content = "Adjust right…";
-        AutomationProperties.SetName(placeLeftButton, "Adjust left microphone");
-        AutomationProperties.SetName(placeRightButton, "Adjust right microphone");
         microphoneActions.Children.Add(placeLeftButtonHost!); microphoneActions.Children.Add(placeRightButtonHost!);
         simulation.Children.Add(microphoneActions);
         AddSetting(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", microphoneFacesBox);
@@ -347,12 +356,12 @@ public partial class MainWindow
         foreach (var (page, i) in workflowPages.Select((page, i) => (page, i))) page.Visibility = i == workflowStep ? Visibility.Visible : Visibility.Collapsed;
         if (workflowNavigation.SelectedIndex != workflowStep) workflowNavigation.SelectedIndex = workflowStep;
     }
-    sealed record WorkflowAction(string Title, int Step, Stage? Stage = null, string? Fit = null, bool Enabled = true, string? EditEar = null);
+    sealed record WorkflowAction(string Title, int Step, Stage? Stage = null, string? Fit = null, bool Enabled = true, string? EditEar = null, string? PlaceMicrophone = null);
     string? WorkflowInputIssue(ProjectRecord p)
     {
         if (string.IsNullOrWhiteSpace(p.SaveLocation)) return "Choose save location";
         if (p.Settings.ScanPreparation.Enabled && !File.Exists(p.Settings.ScanPreparation.ScanPath)) return "Choose full-head scan";
-        if (!WorkflowSides(p).Any()) return p.Settings.ScanPreparation.Enabled ? "Select ears to prepare" : "Choose an ear mesh";
+        if (!WorkflowSides(p).Any()) return p.Settings.ScanPreparation.UsesWholeHead ? "Select ears to simulate" : p.Settings.ScanPreparation.Enabled ? "Select ears to prepare" : "Choose an ear mesh";
         if (!p.Settings.ScanPreparation.Enabled && WorkflowSides(p).Any(side => !File.Exists(side == "left" ? p.LeftEar : p.RightEar))) return "Locate missing ear mesh";
         return null;
     }
@@ -365,10 +374,12 @@ public partial class MainWindow
         if (scanAlignmentMode) return new("Save alignment", PreparationPage, Enabled: applyScanAlignmentButton.IsEnabled);
         if (WorkflowInputIssue(p) is string input) return new(input, string.IsNullOrWhiteSpace(p.SaveLocation) ? SetupPage : PreparationPage);
         if (p.Settings.ScanPreparation.Enabled && status?.Done(Stage.ScanPreparation) != true) return new("Run " + WorkflowStageTitle(Stage.ScanPreparation), PreparationPage, Stage.ScanPreparation);
-        if (WorkflowSides(p).FirstOrDefault(side => p.Settings.ScanPreparation.EarEdit(side) != null && status?.EarEditCurrent(side) != true) is string outdatedSide)
+        if (!p.Settings.ScanPreparation.UsesWholeHead && WorkflowSides(p).FirstOrDefault(side => p.Settings.ScanPreparation.EarEdit(side) != null && status?.EarEditCurrent(side) != true) is string outdatedSide)
             return new($"Edit {outdatedSide} ear", PreparationPage, EditEar: outdatedSide);
         if (CurrentEarModel(p) == null) return new("Choose a parametric ear model method", EarModelPage);
         if (p.Settings.ManualPPM.Enabled && WorkflowSides(p).FirstOrDefault(side => status?.FitCurrent(side) != true) is string missing) return new($"Fit {missing} ear", EarModelPage, Fit: missing);
+        if (WorkflowSides(p).FirstOrDefault(side => status?.IssueIds.Contains("microphone." + side) == true) is string unplaced)
+            return new($"Place {unplaced} microphone", SimulationPage, PlaceMicrophone: unplaced);
         var next = AutomaticStages(p).FirstOrDefault(stage => status?.Done(stage) != true);
         if (next == null) return new("Open results", ResultsPage);
         return new("Run " + WorkflowStageTitle(next), StagePage(next), next);
@@ -396,6 +407,7 @@ public partial class MainWindow
             return;
         }
         if (action.Fit != null) _ = TryOpenPPMFittingAsync(action.Fit);
+        else if (action.PlaceMicrophone != null) BeginPlacement(action.PlaceMicrophone);
         else if (action.EditEar != null) _ = ObserveUiTaskAsync(EditPreparedEarAsync(action.EditEar), "Edit ear", selectedProject);
         else if (action.Stage is { } stage && selectedProject is { } target) StartWorkflowSequence(target, [stage]);
     }
@@ -417,6 +429,30 @@ public partial class MainWindow
         }
     }
 
+    void RefreshWholeHeadControls(bool wholeHead, string? earModel)
+    {
+        var croppedOnly = wholeHead ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var element in new[] { workflowCropping, workflowEarsDivider, workflowEarsHeading, workflowEarCanal })
+            if (element != null) element.Visibility = croppedOnly;
+        if (workflowCloseHoles != null) workflowCloseHoles.Visibility = wholeHead ? Visibility.Visible : Visibility.Collapsed;
+        workflowPrepareLabel.Text = wholeHead ? "Ears" : "Prepare";
+        workflowMicrophoneNote.Text = wholeHead ? "Place each microphone on the head." : "The position is found automatically. Adjust it only when needed.";
+        var action = wholeHead ? "Place" : "Adjust";
+        placeLeftButton.Content = action + " left…"; placeRightButton.Content = action + " right…";
+        AutomationProperties.SetName(placeLeftButton, action + " left microphone");
+        AutomationProperties.SetName(placeRightButton, action + " right microphone");
+        AutomationProperties.SetName(prepareLeftEarBox, wholeHead ? "Simulate left ear" : "Prepare left ear");
+        AutomationProperties.SetName(prepareRightEarBox, wholeHead ? "Simulate right ear" : "Prepare right ear");
+        ((ListBoxItem)workflowNavigation.Items[HeadPage]).Visibility = croppedOnly;
+        ((ListBoxItem)workflowNavigation.Items[EarModelPage]).Visibility = wholeHead && earModel == "none" ? Visibility.Collapsed : Visibility.Visible;
+        ((ComboBoxItem)torsoModePicker.Items[1]).Visibility = wholeHead && SelectedTorsoMode != "geometric" ? Visibility.Collapsed : Visibility.Visible;
+        var number = 0;
+        for (var index = 0; index < workflowStepLabels.Length; index++)
+            if (((ListBoxItem)workflowNavigation.Items[index]).Visibility == Visibility.Visible)
+                workflowStepLabels[index].Text = $"{++number}. {WorkflowTitles[index]}";
+        if (((ListBoxItem)workflowNavigation.Items[workflowStep]).Visibility == Visibility.Collapsed) SelectWorkflowStep(PreparationPage);
+    }
+
     void RefreshWorkflow()
     {
         updatingWorkflow = true;
@@ -436,9 +472,10 @@ public partial class MainWindow
             workflowManual.Visibility = earModel == "manual" ? Visibility.Visible : Visibility.Collapsed;
             workflowScroll.IsEnabled = !busy;
             workflowSource.IsEnabled = workflowMethod.IsEnabled = !busy;
+            RefreshWholeHeadControls(p?.Settings.ScanPreparation.UsesWholeHead == true, earModel);
             var sides = p == null ? [] : WorkflowSides(p).ToArray();
             foreach (var row in workflowEarRows) {
-                row.Row.Visibility = sides.Contains(row.Side) ? Visibility.Visible : Visibility.Collapsed;
+                row.Row.Visibility = sides.Contains(row.Side) && p?.Settings.ScanPreparation.UsesWholeHead != true ? Visibility.Visible : Visibility.Collapsed;
                 var ready = p != null && scanPrepared && status?.SourceEar(row.Side) != null;
                 var saved = p != null && p.Settings.ScanPreparation.EarEdit(row.Side) != null;
                 row.Original.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;

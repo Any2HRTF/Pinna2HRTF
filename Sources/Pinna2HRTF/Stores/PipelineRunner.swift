@@ -327,6 +327,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         if stage == .scanPreparation {
             let scan = URL(fileURLWithPath: project.scanPreparation.scanPath).lastPathComponent
             let sides = [project.scanPreparation.prepareLeft ? "Left" : nil, project.scanPreparation.prepareRight ? "Right" : nil].compactMap { $0 }.joined(separator: " + ")
+            if project.usesWholeHead { return "\(scan) · whole head · \(sides) ear\(sides.contains("+") ? "s" : "") · rotation \(project.scanPreparation.rotationDegrees)°" }
             return "\(scan) · \(sides) ear\(sides.contains("+") ? "s" : "") · rotation \(project.scanPreparation.rotationDegrees)°"
         }
         if stage == .numcalc || stage == .postprocessing { return "Project output: \(URL(fileURLWithPath: project.saveLocation).lastPathComponent)" }

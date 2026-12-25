@@ -22,7 +22,7 @@ extension AppStore {
         guard !isRefreshingGeometry else { return }
         isRefreshingGeometry = true
         defer { isRefreshingGeometry = false }
-        guard let project = library.selectedProject else { geometryValues = nil; geometryProjectID = nil; return }
+        guard let project = library.selectedProject, !project.usesWholeHead else { geometryValues = nil; geometryProjectID = nil; return }
         do {
             let paths = geometryPaths(project)
             let preprocessing = try HeadGeometrySettings.preprocessing(project.settings.preprocessing, earDistance: project.settings.preprocessing.earDistance)

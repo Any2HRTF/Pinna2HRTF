@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+
 import numpy as np
 import trimesh
 import yaml
@@ -361,6 +363,138 @@ def ear_distances_match_the_meshes(workspace):
     require(abs(state["head_depth_mm"] - 1.39 * 2 * state["head_radius_mm"]) < 1e-9, "the head depth ignores its factor")
     fixed = workspace.request("project", "geometry-state", preprocessing=dict(config, head_radius_mm=90), measurement=state["measurement"], **ears)
     require_equal(fixed["head_diameter_mm"], 180, "diameter for a chosen radius")
+
+
+HEAD_RADII_MM = (97.0, 72.0, 108.0)
+
+
+def whole_head_project(workspace, name, triangles_kept, extra=None, scale=1.0, **scan):
+    head = trimesh.creation.icosphere(subdivisions=5)
+    head.apply_scale(HEAD_RADII_MM)
+    head.update_faces(triangles_kept(head.triangles_center))
+    head.remove_unreferenced_vertices()
+    if extra is not None:
+        head = trimesh.util.concatenate([head, extra])
+    head.apply_scale(scale)
+    folder = workspace.folder / name
+    (folder / "Input").mkdir(parents=True)
+    head.export(folder / "Input" / "Head.stl")
+    settings = {"scan_preparation": {"enabled": True, "whole_head": True, "scan_path": "Input/Head.stl", **scan},
+                "preprocessing": {"mesh_min_edge_length": 5.0, "mesh_max_edge_length": 30.0, "mesh_max_error": 2.0,
+                                  "source_position_input_left": [0, 72, 0], "source_position_input_right": [0, -72, 0]}}
+    write(folder / "project.yaml", yaml.safe_dump(settings))
+    return folder
+
+
+def change_settings(folder, section, **values):
+    settings = yaml.safe_load((folder / "project.yaml").read_text(encoding="utf-8"))
+    settings.setdefault(section, {}).update(values)
+    write(folder / "project.yaml", yaml.safe_dump(settings))
+
+
+def placed_microphones(folder):
+    placed = {}
+    for side in ("Left", "Right"):
+        mesh = folder / "Prepared" / f"{side}.stl"
+        placed[side.lower()] = {"path": str(mesh), "identity": mesh_identity(mesh)}
+    return placed
+
+
+def mesh_identity(path):
+    information = path.stat()
+    return f"{path}|{information.st_size}|{information.st_mtime!r}"
+
+
+def forehead_hole_and_open_neck(centers):
+    return (np.linalg.norm(centers - [HEAD_RADII_MM[0], 0, 0], axis=1) > 15) & (centers[:, 2] > -80)
+
+
+def refused_step(workspace, folder, stage, reason):
+    before = contents(folder)
+    completed = workspace.run(stage, "--config", folder / "project.yaml")
+    require(completed.returncode != 0 and reason in completed.stderr, f"{stage} did not stop with {reason!r}: {completed.stderr[-400:]}")
+    require(not (folder / "Projects").exists(), f"{stage} wrote a simulation although it was refused")
+    require_equal({name: value for name, value in contents(folder).items() if name in before}, before, "files after a refused step")
+
+
+@check
+def whole_head_is_closed_and_set_up_as_it_is(workspace):
+    folder = whole_head_project(workspace, "Whole head", forehead_hole_and_open_neck)
+    source = digest(folder / "Input" / "Head.stl")
+    completed = workspace.run("simulation-setup", "--config", folder / "project.yaml")
+    require_equal(completed.returncode, 0, f"simulation setup: {completed.stderr[-600:]}")
+    require_equal(digest(folder / "Input" / "Head.stl"), source, "input head")
+    require("Closed 2 holes" in completed.stdout, "the closed holes were not reported")
+    neck_width_mm = 2 * HEAD_RADII_MM[0] * np.sqrt(1 - (80 / HEAD_RADII_MM[2]) ** 2)
+    x, y, z = HEAD_RADII_MM
+    capped_volume = np.pi * x * y * (2 * z / 3 + 80 - 80 ** 3 / (3 * z ** 2))
+    for side, direction in (("Left", 1), ("Right", -1)):
+        prepared = trimesh.load(folder / "Prepared" / f"{side}.stl")
+        simulated = trimesh.load(folder / "Intermediates" / side / "graded_head.ply")
+        for mesh in (prepared, simulated):
+            require(mesh.is_watertight and mesh.is_winding_consistent, f"the {side.lower()} head has holes or flipped faces")
+            require(abs(mesh.volume / capped_volume - 1) < 0.03, f"the {side.lower()} head holds {mesh.volume:.0f} mm³ instead of {capped_volume:.0f} mm³")
+            require(np.allclose(mesh.bounds[:, 1], (-y, y), atol=1), f"the {side.lower()} head was moved or resized: {mesh.bounds}")
+        receiver_m = json.loads((folder / "Projects" / side / "parameters.json").read_text())["sourceCenter"]
+        require(np.allclose(receiver_m, (0, direction * 0.072, 0)), f"the {side.lower()} receiver is at {receiver_m}")
+        report = json.loads((folder / "Prepared" / "mesh_preparation.json").read_text())["ears"][side.lower()]
+        require(abs(report["closed_hole_widths_mm"][0] - neck_width_mm) < 6, f"neck opening reported as {report['closed_hole_widths_mm']} mm")
+    config = workspace.request("project", "load", path=str(folder / "project.yaml"))["config"]
+    status = workspace.request("project", "status", config=config, microphone_meshes=placed_microphones(folder))
+    require_equal([status["stages"][stage]["state"] for stage in ("scan-preparation", "preprocessing")], ["done", "done"], "states after simulation setup")
+    require(not status["stages"]["preprocessing"]["outdated"], "a fresh simulation setup is reported as outdated")
+    require("head-model" not in [artifact["id"] for artifact in status["artifacts"]], "the generated head is offered for a whole head")
+    change_settings(folder, "scan_preparation", close_holes=False)
+    config = workspace.request("project", "load", path=str(folder / "project.yaml"))["config"]
+    require(not workspace.request("project", "status", config=config)["scan_preparation_current"], "the prepared head is still current after a changed setting")
+
+
+@check
+def whole_head_refuses_unsuitable_meshes_and_settings(workspace):
+    def everything(centers):
+        return np.ones(len(centers), dtype=bool)
+
+    refused_step(workspace, whole_head_project(workspace, "Holes", forehead_hole_and_open_neck, close_holes=False), "preparation", "2 holes")
+    refused_step(workspace, whole_head_project(workspace, "Metres", everything, scale=0.001), "preparation", "millimetres")
+    second = trimesh.creation.icosphere(subdivisions=4, radius=30)
+    second.apply_translation([0, 0, 200])
+    refused_step(workspace, whole_head_project(workspace, "Two pieces", everything, extra=second), "preparation", "separate pieces")
+    folder = whole_head_project(workspace, "Settings", everything)
+    for section, values, reason in (("preprocessing", {"torso_mode": "geometric"}, "geometric torso"),
+                                    ("preprocessing", {"torso_mode": "off", "source_position_input_left": None}, "Place the left microphone"),
+                                    ("preprocessing", {"source_position_input_left": [0, -72, 0]}, "wrong side"),
+                                    ("preprocessing", {"source_position_input_left": [0, 92, 0]}, "away from the head"),
+                                    ("ui", {"ear_model_method": "mesh2ppm"}, "parametric ear model")):
+        change_settings(folder, section, **values)
+        refused_step(workspace, folder, "simulation-setup", reason)
+
+
+@check
+def older_prepared_ears_stay_current(workspace):
+    folder, config, _ = new_project(workspace)
+    scan = write(folder / "Input" / "Scan.stl", "scan")
+    config["paths"]["right_ear"] = None
+    config["scan_preparation"].update(enabled=True, scan_path=str(scan), rotation_degrees=0, prepare_left=False)
+    prepared = folder / "Prepared" / "Right.stl"
+    prepared.parent.mkdir()
+    shutil.copy2(EARS["Right"], prepared)
+
+    def identity(path):
+        return {"size": path.stat().st_size, "mtime": path.stat().st_mtime}
+
+    newer_or_unrecorded = ("whole_head", "close_holes", "reviewed_left", "reviewed_right", "original_scan_path")
+    recorded = {key: value for key, value in config["scan_preparation"].items() if key not in newer_or_unrecorded}
+    recorded["crop_polygon_xz"] = [[-31, 48], [27, 48], [27, 8], [21, -25], [11, -38], [-15, -34], [-31, -12], [-37, 15]]
+    write(folder / "Prepared" / "mesh_preparation.json", json.dumps({
+        "status": "completed", "generation": "1", "source_identity": identity(scan), "signature": {"settings": recorded, "source_sha256": digest(scan)},
+        "ears": {"right": {"sha256": digest(prepared), "identity": identity(prepared)}}}))
+    require(workspace.request("project", "status", config=config)["scan_preparation_current"], "ears prepared by an earlier version are reported as outdated")
+    settings = folder / SETTINGS
+    write(settings, yaml.safe_dump(config, allow_unicode=True))
+    planned = workspace.run("simulation-setup", "--config", settings, "--dry-run")
+    require("Reusing the files" in planned.stdout, f"ears prepared by an earlier version would be prepared again: {(planned.stdout + planned.stderr)[-500:]}")
+    config["scan_preparation"]["whole_head"] = True
+    require(not workspace.request("project", "status", config=config)["scan_preparation_current"], "cropped ears are reported as a current whole head")
 
 
 def add_arguments(parser):

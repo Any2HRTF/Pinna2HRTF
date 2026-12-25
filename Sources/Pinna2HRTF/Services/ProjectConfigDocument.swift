@@ -174,6 +174,8 @@ struct ProjectSettingField {
         .init("scan_preparation.reviewed_right", .optionalText(\.scanPreparation.reviewedRightPath)),
         .init("scan_preparation.prepare_left", .flag(\.scanPreparation.prepareLeft)),
         .init("scan_preparation.prepare_right", .flag(\.scanPreparation.prepareRight)),
+        .init("scan_preparation.whole_head", .flag(\.scanPreparation.preparesWholeHead)),
+        .init("scan_preparation.close_holes", .flag(\.scanPreparation.closesHoles)),
         .init("scan_preparation.target_edge_mm", .number(\.scanPreparation.targetEdgeMM)),
         .init("scan_preparation.left_margin_mm", .number(\.scanPreparation.leftMarginMM)),
         .init("scan_preparation.right_margin_mm", .number(\.scanPreparation.rightMarginMM)),

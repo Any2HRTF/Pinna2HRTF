@@ -66,7 +66,7 @@ uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre></
 <div class="text"><h2>Run one step</h2>
 <p>Each step is also its own command and takes <code>--config</code>. All but <code>preparation</code> work without a YAML file too. Add <code>--help</code> to see their options.</p>
 <p>The simulation setup applies the head and torso settings.</p></div>
-<div class="side"><div class="table"><table><thead><tr><th>Command</th><th>Does</th><th>Writes</th></tr></thead><tbody><tr><td><code>preparation</code></td><td>Cuts the ears out of a head scan</td><td><code>Prepared/</code></td></tr><tr><td><code>ear-model</code></td><td>Predicts ears with Mesh2PPM</td><td><code>Intermediates/</code></td></tr><tr><td><code>simulation-setup</code></td><td>Builds the mesh and NumCalc project</td><td><code>Projects/</code></td></tr><tr><td><code>calculation</code></td><td>Runs NumCalc</td><td><code>Projects/</code></td></tr><tr><td><code>sofa-export</code></td><td>Exports and processes the results</td><td>SOFA files</td></tr></tbody></table></div></div></section>
+<div class="side"><div class="table"><table><thead><tr><th>Command</th><th>Does</th><th>Writes</th></tr></thead><tbody><tr><td><code>preparation</code></td><td>Cuts the ears out of a head scan, or closes a whole head</td><td><code>Prepared/</code></td></tr><tr><td><code>ear-model</code></td><td>Predicts ears with Mesh2PPM</td><td><code>Intermediates/</code></td></tr><tr><td><code>simulation-setup</code></td><td>Builds the mesh and NumCalc project</td><td><code>Projects/</code></td></tr><tr><td><code>calculation</code></td><td>Runs NumCalc</td><td><code>Projects/</code></td></tr><tr><td><code>sofa-export</code></td><td>Exports and processes the results</td><td>SOFA files</td></tr></tbody></table></div></div></section>
 
 <section id="stale">
 <div class="text"><h2>When earlier results are out of date</h2>
@@ -132,6 +132,17 @@ acoustic_torso:
 <p>Set <code>source_position_input_left</code> and <code>source_position_input_right</code> under <code>preprocessing</code>, in millimetres and in the coordinates of the ear mesh.</p>
 <p>Positions you write by hand are always used. Positions saved by the app are tied to the mesh and ignored if it changes.</p></div>
 </section>
+
+<section id="whole-head">
+<div class="text"><h2>Whole head without YAML</h2>
+<p><code>simulation-setup --head-path</code> sets up a simulation of a complete head mesh. Give a microphone position in millimetres for each ear you want. Holes are closed unless you add <code>--no-close-holes</code>.</p>
+<p>With YAML, use <a href="scan-preparation.html#simulate-the-whole-head"><code>scan_preparation.whole_head</code></a>.</p></div>
+<div class="side"><pre><code>uv run Pinna2HRTF simulation-setup \
+  --head-path head.stl \
+  --left-microphone 0.1 64.4 -6.0 \
+  --export-path simulation \
+  --mesh-grading-executable External/bin/hrtf_mesh_grading \
+  --Mesh2HRTF-path External/src/Mesh2HRTF/mesh2hrtf</code></pre></div></section>
 
 <section id="slurm">
 <div class="text"><h2>Slurm</h2>

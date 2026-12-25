@@ -238,7 +238,31 @@ def _publish_export_projects(staged, destinations, protected_paths, logger=print
         shutil.rmtree(holder)
 
 
-def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, mesh2hrtf_path, evaluation_grid, preprocessing=None, output_dir=None, export_path=None, logger=print, confirm_replace_previous=None, allow_previous_backups=True):
+def check_whole_head(heads, settings, paths, output_dir):
+    from ..SettingsRules import missing_microphone
+    placements = read_placements(output_dir) if output_dir is not None else {}
+    for side, head in heads.items():
+        if head is None:
+            continue
+        if not head.is_watertight:
+            raise ValueError("The head mesh must be one closed surface.")
+        placed = getattr(settings, f"source_position_input_{side}")
+        if is_stale(placements, side, placed, paths[side]):
+            placed = None
+        position = getattr(settings, f"source_position_{side}") or placed
+        if position is None:
+            raise ValueError(missing_microphone(side))
+        if (position[1] > 0) != (side == "left"):
+            raise ValueError(f"The {side} microphone is on the wrong side of the head. The left ear must be on +Y.")
+        distance_mm = trimesh.proximity.closest_point(head, [position])[1][0]
+        if distance_mm > MAXIMUM_MICROPHONE_DISTANCE_MM:
+            raise ValueError(f"The {side} microphone is {distance_mm:.1f} mm away from the head surface. Place it on the head.")
+
+
+MAXIMUM_MICROPHONE_DISTANCE_MM = 5.0
+
+
+def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, mesh2hrtf_path, evaluation_grid, preprocessing=None, output_dir=None, export_path=None, logger=print, confirm_replace_previous=None, allow_previous_backups=True, whole_head=False, input_paths=None):
     settings = preprocessing or PreprocessingConfig()
     if evaluation_grid == DEFAULT_EVALUATION_GRID:
         evaluation_grid = BUNDLED_EVALUATION_GRID_PATH
@@ -249,10 +273,12 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
     if left_path is None and right_path is None:
         raise ValueError("At least one ear mesh is required")
     ears = {side: trimesh.load(path, force="mesh") if path is not None else None for side, path in (("left", left_path), ("right", right_path))}
-    geometry = resolve_geometry(ears, settings)
-    if needs_distance_warning(geometry["ear_distance"]):
+    if whole_head:
+        check_whole_head(ears, settings, {"left": left_path, "right": right_path}, output_dir)
+    geometry = {"translations": {}} if whole_head else resolve_geometry(ears, settings)
+    if not whole_head and needs_distance_warning(geometry["ear_distance"]):
         logger(f"Warning: ear distance from head center is {geometry['ear_distance']:.3f} mm (50 mm or less). Check ear placement and head size.")
-    protected = [path.resolve() for path in (left_path, right_path) if path is not None]
+    protected = [Path(path).resolve() for path in (input_paths or (left_path, right_path)) if path is not None]
     if output_dir is not None:
         output_dir = Path(output_dir)
         left_project = output_dir / "Projects" / "Left"
@@ -366,15 +392,16 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
                 side_dirs[side].mkdir(parents=True, exist_ok=True)
     export_staging = None
     try:
-        emit_live_event("Loading selected ear meshes")
-        logger("Loading input ear meshes")
+        emit_live_event("Loading the head mesh" if whole_head else "Loading selected ear meshes")
+        logger("Loading the head mesh" if whole_head else "Loading input ear meshes")
         translations = {side: geometry["translations"].get(side, (0., 0., 0.)) for side in ears}
         for side, ear in ears.items():
             if ear is not None:
                 ear.apply_translation(translations[side])
-        logger(f"Ear distance from head center (mm): left={geometry['ear_distance_left']}, right={geometry['ear_distance_right']}")
+        if not whole_head:
+            logger(f"Ear distance from head center (mm): left={geometry['ear_distance_left']}, right={geometry['ear_distance_right']}")
         for side, ear in ears.items():
-            if ear is not None:
+            if ear is not None and not whole_head:
                 ear.export(side_dirs[side] / "input_ear.stl")
         closed = {side: side_dirs[side] / "closed_ear.stl" for side, ear in ears.items() if ear is not None}
         landmark_paths = {side: side_dirs[side] / "source_landmark.json" for side, ear in ears.items() if ear is not None}
@@ -400,49 +427,57 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             with open(landmark_paths[side], "w") as f:
                 json.dump(landmarks[side], f, indent=2)
             logger(f"{side.title()} source landmark: {landmarks[side]['method']} at {[round(v, 3) for v in landmarks[side]['position']]}, confidence {landmarks[side]['confidence']:.2f}")
-        logger("Closing ear canals")
-        for side, ear in ears.items():
-            if ear is not None:
-                emit_live_event(f"{side.title()} ear · Closing the ear canal")
-                ear_canal_closer(ear, mode=settings.ear_canal_closer_mode).export(closed[side])
-        emit_live_event("Building the dummy head")
-        logger("Creating dummy head mesh")
-        head(
-            geometry["head_ear_distances"],
-            dummy_head,
-            radius_mm=geometry["head_radius_mm"],
-            width_factor=settings.head_width_factor,
-            height_factor=settings.head_height_factor,
-            taper_percent=settings.head_taper_percent,
-            torso_mode="geometric" if settings.torso_mode == "geometric" else "off",
-            torso_width_mm=settings.torso_width_mm,
-            torso_depth_mm=settings.torso_depth_mm,
-            torso_height_mm=settings.torso_height_mm,
-        )
-        emit_live_event("Cutting ear areas from the head mesh")
-        logger("Cutting ear areas from dummy head")
-        dummy_head_mesh = trimesh.load(dummy_head, process=False, force="mesh")
-        closed_meshes = {
-            side: trimesh.load(closed[side], process=False, force="mesh")
-            for side, ear in ears.items()
-            if ear is not None
-        }
+        if whole_head:
+            for side, ear in ears.items():
+                if ear is not None:
+                    ear.export(stitched[side])
+        else:
+            logger("Closing ear canals")
+            for side, ear in ears.items():
+                if ear is not None:
+                    emit_live_event(f"{side.title()} ear · Closing the ear canal")
+                    ear_canal_closer(ear, mode=settings.ear_canal_closer_mode).export(closed[side])
+            emit_live_event("Building the dummy head")
+            logger("Creating dummy head mesh")
+            head(
+                geometry["head_ear_distances"],
+                dummy_head,
+                radius_mm=geometry["head_radius_mm"],
+                width_factor=settings.head_width_factor,
+                height_factor=settings.head_height_factor,
+                taper_percent=settings.head_taper_percent,
+                torso_mode="geometric" if settings.torso_mode == "geometric" else "off",
+                torso_width_mm=settings.torso_width_mm,
+                torso_depth_mm=settings.torso_depth_mm,
+                torso_height_mm=settings.torso_height_mm,
+            )
+            emit_live_event("Cutting ear areas from the head mesh")
+            logger("Cutting ear areas from dummy head")
+            dummy_head_mesh = trimesh.load(dummy_head, process=False, force="mesh")
+            closed_meshes = {
+                side: trimesh.load(closed[side], process=False, force="mesh")
+                for side, ear in ears.items()
+                if ear is not None
+            }
+            for side, ear in ears.items():
+                if ear is None:
+                    continue
+                head_mesh = dummy_head_mesh.copy()
+                ear_mesh = closed_meshes[side]
+                if settings.ear_cut_mode == "projected_footprint":
+                    result = cut_eararea_projected_footprint(head_mesh, ear_mesh, projected_cut_margin=settings.projected_cut_margin, side=side)
+                else:
+                    result = cut_eararea(head_mesh, ear_mesh, ear_cut_clearance_scale=settings.ear_cut_clearance_scale, side=side, mode=settings.ear_cut_mode)
+                result.export(cut[side])
+            for side, ear in ears.items():
+                if ear is None:
+                    continue
+                emit_live_event(f"{side.title()} ear · Joining ear to head")
+                logger(f"Stitching {side} ear to head")
+                head_stitcher(head_path=str(cut[side]), ear_path=str(closed[side]), export_path=str(stitched[side]), seam_smoothing_iterations=settings.seam_smoothing_iterations, seam_smoothing_factor=settings.seam_smoothing_factor)
         for side, ear in ears.items():
             if ear is None:
                 continue
-            head_mesh = dummy_head_mesh.copy()
-            ear_mesh = closed_meshes[side]
-            if settings.ear_cut_mode == "projected_footprint":
-                result = cut_eararea_projected_footprint(head_mesh, ear_mesh, projected_cut_margin=settings.projected_cut_margin, side=side)
-            else:
-                result = cut_eararea(head_mesh, ear_mesh, ear_cut_clearance_scale=settings.ear_cut_clearance_scale, side=side, mode=settings.ear_cut_mode)
-            result.export(cut[side])
-        for side, ear in ears.items():
-            if ear is None:
-                continue
-            emit_live_event(f"{side.title()} ear · Joining ear to head")
-            logger(f"Stitching {side} ear to head")
-            head_stitcher(head_path=str(cut[side]), ear_path=str(closed[side]), export_path=str(stitched[side]), seam_smoothing_iterations=settings.seam_smoothing_iterations, seam_smoothing_factor=settings.seam_smoothing_factor)
             if settings.skip_mesh_grading:
                 stitched_mesh = trimesh.load(stitched[side], force="mesh")
                 stitched_mesh.export(graded[side])
@@ -510,6 +545,10 @@ def preprocess():
     parser = argparse.ArgumentParser(description="Build Mesh2HRTF project folders from ear meshes.")
     parser.add_argument('--left-path', type=str, help='Path to left ear mesh.')
     parser.add_argument('--right-path', type=str, help='Path to right ear mesh.')
+    parser.add_argument('--head-path', type=str, help='Path to a whole head mesh that is simulated as it is. Use it instead of the ear paths, with a microphone position for each ear to simulate.')
+    parser.add_argument('--left-microphone', type=float, nargs=3, metavar=('X', 'Y', 'Z'), help='Left microphone position in mm, in the coordinates of the mesh.')
+    parser.add_argument('--right-microphone', type=float, nargs=3, metavar=('X', 'Y', 'Z'), help='Right microphone position in mm, in the coordinates of the mesh.')
+    parser.add_argument('--close-holes', action=argparse.BooleanOptionalAction, default=True, help='Close every hole in the whole head mesh. Without it, a mesh with holes is refused.')
     parser.add_argument('--export-path', type=str, required=True,  help='Path to exported Mesh2HRTF Project.')
     parser.add_argument('--mesh-grading-executable', type=str, help='Path to the mesh_grading executable. Required unless --skip-mesh-grading is given.')
     parser.add_argument('--skip-mesh-grading', action='store_true', help='Use the stitched head mesh without grading. Ungraded meshes make NumCalc much slower and need much more memory.')
@@ -532,8 +571,12 @@ def preprocess():
     parser.add_argument('--replace-previous-backup', action='store_true',
                         help='Allow deleting an older export backup that holds only unchanged generated files. Without it, the command asks first.')
     args = parser.parse_args()
-    if not args.left_path and not args.right_path:
-        parser.error('At least one ear mesh path is required.')
+    if args.head_path and (args.left_path or args.right_path):
+        parser.error('Use either --head-path or the ear paths.')
+    if args.head_path and not (args.left_microphone or args.right_microphone):
+        parser.error('--head-path needs --left-microphone, --right-microphone or both.')
+    if not args.head_path and not args.left_path and not args.right_path:
+        parser.error('Set --head-path or at least one ear mesh path.')
     if not args.mesh_grading_executable and not args.skip_mesh_grading:
         parser.error('--mesh-grading-executable is required unless --skip-mesh-grading is given.')
     settings = PreprocessingConfig(
@@ -550,12 +593,29 @@ def preprocess():
         frequency_step_count=args.frequency_step_count,
         source_assignment_face_count=args.source_face_count,
         skip_mesh_grading=args.skip_mesh_grading,
+        source_position_input_left=args.left_microphone,
+        source_position_input_right=args.right_microphone,
     )
     if settings.hrir_frequency_warning:
         print("Warning: " + settings.hrir_frequency_warning)
+    with tempfile.TemporaryDirectory(prefix="pinna-head-") as temporary:
+        left_path, right_path = args.left_path, args.right_path
+        if args.head_path:
+            from HRTFCalculation.Geometry import load_mesh
+            from HRTFCalculation.ScanPreparation import close_head
+            closed_head = Path(temporary) / "head.stl"
+            close_head(load_mesh(args.head_path), args.close_holes)[0].export(closed_head)
+            left_path = closed_head if args.left_microphone else None
+            right_path = closed_head if args.right_microphone else None
+        run_from_arguments(args, settings, left_path, right_path)
+
+
+def run_from_arguments(args, settings, left_path, right_path):
     run_preprocessing_pipeline(
-        left_path=args.left_path,
-        right_path=args.right_path,
+        left_path=left_path,
+        right_path=right_path,
+        whole_head=args.head_path is not None,
+        input_paths=[args.head_path] if args.head_path else None,
         export_path=args.export_path,
         mesh_grading_executable=args.mesh_grading_executable,
         mesh2hrtf_path=args.Mesh2HRTF_path,

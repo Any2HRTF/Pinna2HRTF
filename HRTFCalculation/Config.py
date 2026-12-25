@@ -75,6 +75,8 @@ class ScanPreparationConfig(BaseModel):
     reviewed_right: Path | None = None
     prepare_left: bool = True
     prepare_right: bool = True
+    whole_head: bool = False
+    close_holes: bool = True
     target_edge_mm: float = Field(default=0.75, gt=0)
     left_margin_mm: float = Field(default=20.0, ge=0)
     right_margin_mm: float = Field(default=20.0, ge=0)

@@ -30,12 +30,26 @@ struct ProjectInspectorView: View {
         }
         .onChange(of: store.workflowStep) { _, step in if step == .head || step == .torso { showHeadPreview() } }
         .onChange(of: store.library.selectedProjectID) { if store.workflowStep == .head || store.workflowStep == .torso { showHeadPreview() } }
+        .onChange(of: workflowSteps) { _, steps in if !steps.contains(store.workflowStep) { store.workflowStep = .prepare } }
         .onChange(of: store.earDistanceFocusRequest) { store.workflowStep = .head }
+    }
+
+    private var usesWholeHead: Bool { store.library.selectedProject?.usesWholeHead == true }
+
+    private var workflowSteps: [WorkflowStep] { store.library.selectedProject?.workflowSteps ?? WorkflowStep.allCases }
+
+    private var wholeHead: Binding<Bool> {
+        Binding(get: { usesWholeHead }, set: { value in
+            store.updateSelectedProject { project in
+                project.scanPreparation.preparesWholeHead = value
+                if value { project.settings.selectEarModel(.none) }
+            }
+        })
     }
 
     private var stepList: some View {
         List(selection: Binding<WorkflowStep?>(get: { store.workflowStep }, set: { if let step = $0 { store.workflowStep = step } })) {
-            ForEach(WorkflowStep.allCases) { step in
+            ForEach(workflowSteps) { step in
                 let status = store.workflowStatus(step)
                 HStack(spacing: 6) {
                     Label {
@@ -57,7 +71,7 @@ struct ProjectInspectorView: View {
         .listStyle(.inset)
         .scrollContentBackground(.hidden)
         .scrollDisabled(true)
-        .frame(height: CGFloat(WorkflowStep.allCases.count) * 26 + 12)
+        .frame(height: CGFloat(workflowSteps.count) * 26 + 12)
         .accessibilityLabel("Workflow")
     }
 
@@ -100,28 +114,34 @@ struct ProjectInspectorView: View {
         }
         if store.library.selectedProject?.scanPreparation.enabled == true {
             Section("Head Scan") {
+                SettingToggle(title: "Simulate whole head", helpID: "scan.whole_head", isOn: wholeHead)
+                if usesWholeHead {
+                    SettingToggle(title: "Close holes", helpID: "scan.close_holes", isOn: binding(\.scanPreparation.closesHoles, default: true))
+                }
                 LabeledContent("Alignment") {
                     Button("Align Head Scan…") { store.beginScanAlignment() }
                 }
-                LabeledContent("Prepare") {
+                LabeledContent(usesWholeHead ? "Ears" : "Prepare") {
                     HStack(spacing: 12) {
                         Toggle("Left", isOn: binding(\.scanPreparation.prepareLeft, default: false))
-                            .accessibilityLabel("Prepare left ear")
+                            .accessibilityLabel(usesWholeHead ? "Simulate left ear" : "Prepare left ear")
                         Toggle("Right", isOn: binding(\.scanPreparation.prepareRight, default: false))
-                            .accessibilityLabel("Prepare right ear")
+                            .accessibilityLabel(usesWholeHead ? "Simulate right ear" : "Prepare right ear")
                     }
                     .toggleStyle(.checkbox)
                 }
-                DisclosureGroup("Ear Cropping & Remeshing") {
-                    LabeledTextField("Target edge length (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
-                    LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
-                    LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
-                    LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: binding(\.scanPreparation.sideMinMM, default: ""))
-                    LabeledTextField("Outer crop limit (mm)", helpID: "scan.side_max", text: binding(\.scanPreparation.sideMaxMM, default: ""))
+                if !usesWholeHead {
+                    DisclosureGroup("Ear Cropping & Remeshing") {
+                        LabeledTextField("Target edge length (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
+                        LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
+                        LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
+                        LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: binding(\.scanPreparation.sideMinMM, default: ""))
+                        LabeledTextField("Outer crop limit (mm)", helpID: "scan.side_max", text: binding(\.scanPreparation.sideMaxMM, default: ""))
+                    }
                 }
             }
         }
-        if !store.workflowSides.isEmpty {
+        if !usesWholeHead, !store.workflowSides.isEmpty {
             Section("Ears") {
                 ForEach(store.workflowSides) { side in
                     earRow(side)
@@ -153,8 +173,10 @@ struct ProjectInspectorView: View {
             default: EmptyView()
             }
         }
-        Section("Ear Canal") {
-            choiceRow("Canal closure", id: "ear.canal_closure", options: [("legacy", "Direct"), ("interpolated", "Interpolated")])
+        if !usesWholeHead {
+            Section("Ear Canal") {
+                choiceRow("Canal closure", id: "ear.canal_closure", options: [("legacy", "Direct"), ("interpolated", "Interpolated")])
+            }
         }
     }
 
@@ -238,7 +260,7 @@ struct ProjectInspectorView: View {
             LabeledContent {
                 Picker("Torso modelling", selection: torsoMode) {
                     Text("Off").tag("off")
-                    Text("Geometric").tag("geometric")
+                    if !usesWholeHead || torsoMode.wrappedValue == "geometric" { Text("Geometric").tag("geometric") }
                     Text("Acoustic").tag("acoustic")
                 }
                 .labelsHidden()
@@ -275,8 +297,8 @@ struct ProjectInspectorView: View {
             LabeledContent("Position") {
                 HStack(spacing: 6) {
                     ForEach(store.workflowSides) { side in
-                        Button("Adjust \(side.title)…") { store.viewer.beginMicrophonePlacement(side) }
-                            .accessibilityLabel("Adjust \(side.title) Microphone")
+                        Button("\(usesWholeHead ? "Place" : "Adjust") \(side.title)…") { store.viewer.beginMicrophonePlacement(side) }
+                            .accessibilityLabel("\(usesWholeHead ? "Place" : "Adjust") \(side.title) Microphone")
                             .disabled(!(store.selectedProjectStatus?.pipelineSides.contains(side) ?? false))
                     }
                 }

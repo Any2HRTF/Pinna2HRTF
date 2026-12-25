@@ -11,7 +11,7 @@ from .Config import PipelineConfig
 from .FileIdentity import mesh_identity_matches
 from .NumCalc import frequency_step_complete
 from .Outputs import output_location_conflict, protected_inputs, sofa_folder_prefix
-from .SettingsRules import STAGES, form_values, issues as setting_issues
+from .SettingsRules import STAGES, form_values, issues as setting_issues, missing_microphone, whole_head_issues
 from .StageReceipt import CHECK_ERRORS, identity_matches, is_sofa_container, receipt_current
 
 SIDES = ("left", "right")
@@ -103,9 +103,11 @@ class ProjectStatus:
         self.output = Path(self.save_location) if self.save_location else None
         self.prepared = self.output / "Prepared" if self.output else None
         self.scan = self.config.scan_preparation
+        self.whole_head = self.scan.enabled and self.scan.whole_head
         self.receipts = {}
         self.documents = {}
         self.steps = {}
+        self.missing_microphones = [side for side in SIDES if self.microphone_missing(side)]
         for side in SIDES:
             if not self.microphone_position_current(side):
                 setattr(self.config.preprocessing, f"source_position_input_{side}", None)
@@ -123,6 +125,8 @@ class ProjectStatus:
         return getattr(self.scan, f"prepare_{side}") if self.scan.enabled else getattr(self.config.paths, f"{side}_ear") is not None
 
     def ear_edit(self, side):
+        if self.whole_head:
+            return None
         return getattr(self.scan, f"reviewed_{side}") if self.scan.enabled else getattr(self.config.paths, f"edited_{side}_ear")
 
     @cached_property
@@ -134,7 +138,12 @@ class ProjectStatus:
         ears = report.get("ears")
         if not isinstance(settings, dict) or not isinstance(ears, dict):
             return False
-        for key in ("rotation_degrees", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm"):
+        if bool(settings.get("whole_head", False)) != self.scan.whole_head:
+            return False
+        if self.scan.whole_head:
+            if settings.get("close_holes") != self.scan.close_holes or (settings.get("rotation_degrees") or 0) != (self.scan.rotation_degrees or 0):
+                return False
+        for key in () if self.scan.whole_head else ("rotation_degrees", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm"):
             recorded, current = settings.get(key), getattr(self.scan, key)
             if not is_number(recorded) or current is None or float(recorded) != float(current):
                 return False
@@ -207,6 +216,10 @@ class ProjectStatus:
         return bool(getattr(self.config.preprocessing, f"source_position_input_{side}") is not None and mesh is not None
                     and placement.get("path") == standardized(mesh) and placement.get("identity")
                     and mesh_identity_matches(placement["identity"], str(mesh)))
+
+    def microphone_missing(self, side):
+        position = getattr(self.config.preprocessing, f"source_position_{side}") or getattr(self.config.preprocessing, f"source_position_input_{side}")
+        return position is None or side in self.microphone_meshes and not self.microphone_position_current(side)
 
     def receipt_current(self, stage):
         if stage not in self.receipts:
@@ -307,6 +320,10 @@ class ProjectStatus:
         if self.config.postprocessing.spatial_upsampling and self.config.preprocessing.exports_hrirs and len(self.pipeline_sides) < 2:
             result.append({"id": "postprocessing.spatial_upsampling", "message": "Spatial upsampling requires both left and right ears.",
                            "stages": ["postprocessing"]})
+        result += whole_head_issues(self.config)
+        if self.whole_head and self.output is not None and self.scan_preparation_current:
+            result += [{"id": f"microphone.{side}", "message": missing_microphone(side), "stages": ["preprocessing"]}
+                       for side in self.pipeline_sides if side in self.missing_microphones]
         if self.config.manual_ppm.enabled:
             for side in SIDES:
                 if self.included(side) and not self.fit_current(side):
@@ -341,6 +358,8 @@ class ProjectStatus:
             if path is not None and not path.exists():
                 return f"Input not found: {path.name}. Choose the file again."
         issue = next((issue for issue in self.issues if stage in issue["stages"]), None)
+        if issue and (issue["id"].startswith("microphone.") or issue in whole_head_issues(self.config)):
+            return issue["message"]
         if issue:
             return f"Fix {issue['id'].split('.')[-1].replace('_', ' ')}: {issue['message']}"
         if self.conflict:
@@ -396,7 +415,7 @@ class ProjectStatus:
             found += [artifact(f"input-{side}", "input", f"{side.title()} input ear", getattr(self.config.paths, f"{side}_ear"), side)
                       for side in sides if getattr(self.config.paths, f"{side}_ear") is not None]
         if not self.scan.enabled or self.scan_preparation_current:
-            found += [artifact(f"prepared-{side}", "prepared", f"{side.title()} prepared ear", self.source_ear(side), side)
+            found += [artifact(f"prepared-{side}", "prepared", f"{side.title()} prepared {'head' if self.whole_head else 'ear'}", self.source_ear(side), side)
                       for side in sides if self.scan.enabled or self.ear_review_current(side)]
         for side in sides:
             if self.config.manual_ppm.enabled and getattr(self.config.manual_ppm, f"{side}_mesh") is not None:
@@ -405,9 +424,10 @@ class ProjectStatus:
                 folder = self.output / getattr(self.config.inference, f"prediction_{side}_folder")
                 meshes = sorted((path for path in listing(folder) if path.name.startswith("Prediction_") and path.suffix.lower() in MESH_SUFFIXES), key=str)
                 found += numbered(meshes, f"parametric-{side}", "parametric", f"{side.title()} parametric ear model", side)
-        head_ears = [self.preprocessing_mesh(side) for side in sides]
-        found.append({"id": "head-model", "group": "head", "side": None, "title": "Head model", "path": "", "kind": "head-model",
-                      "exists": bool(head_ears) and all(mesh is not None and file_has_data(mesh) for mesh in head_ears)})
+        if not self.whole_head:
+            head_ears = [self.preprocessing_mesh(side) for side in sides]
+            found.append({"id": "head-model", "group": "head", "side": None, "title": "Head model", "path": "", "kind": "head-model",
+                          "exists": bool(head_ears) and all(mesh is not None and file_has_data(mesh) for mesh in head_ears)})
         if self.output:
             found += [artifact(f"simulation-{side}", "simulation", f"{side.title()} simulation mesh",
                                self.output / "Intermediates" / side.title() / "graded_head.ply", side) for side in sides]
@@ -473,7 +493,7 @@ class ProjectStatus:
                 "source_ear": str(source) if source else None,
                 "preprocessing_mesh": str(mesh) if mesh else None,
                 "ear_edit_current": self.ear_review_current(side),
-                "fittable": bool((not self.scan.enabled or "scan-preparation" in completed) and source is not None
+                "fittable": bool(not self.whole_head and (not self.scan.enabled or "scan-preparation" in completed) and source is not None
                                  and source.suffix.lower() in MESH_SUFFIXES and source.exists()),
                 "fit_current": self.fit_current(side),
                 "microphone_position_current": self.microphone_position_current(side),

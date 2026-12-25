@@ -11,7 +11,7 @@ extension ViewerModel {
     }
 
     func requestHeadPreview(resetCamera: Bool = false) {
-        guard let store, let project = store.library.selectedProject, let identity = headPreviewURL, !isPlacingMicrophone else { return }
+        guard let store, let project = store.library.selectedProject, let identity = headPreviewURL, !isPlacingMicrophone, !project.usesWholeHead else { return }
         let previous = selectedMesh == identity
         let camera = resetCamera ? nil : previous ? selectedCameraState : headPreviewCache[project.id]?.camera
         selectedPressure = nil

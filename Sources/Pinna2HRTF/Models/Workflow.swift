@@ -40,6 +40,13 @@ extension ProjectRecord {
         }
     }
 
+    var usesWholeHead: Bool { scanPreparation.enabled && scanPreparation.preparesWholeHead }
+
+    var workflowSteps: [WorkflowStep] {
+        guard usesWholeHead else { return WorkflowStep.allCases }
+        return WorkflowStep.allCases.filter { $0 != .head && ($0 != .earModel || workflowMethod != EarModelMethod.none) }
+    }
+
     var workflowMethod: EarModelMethod? {
         let manual = settings.manualPPMFitting
         if let method = manual.selectedMethod { return method }
@@ -105,6 +112,7 @@ struct WorkflowAction {
     var step: WorkflowStep
     var stage: Stage? = nil
     var fit: EarSide? = nil
+    var placeMicrophone: EarSide? = nil
     var editEar: EarSide? = nil
     var enabled = true
 }
@@ -124,11 +132,15 @@ extension AppStore {
         guard let p = library.selectedProject else { return "Create or Select a Project" }
         if p.saveLocation.isEmpty { return "Choose Save Location" }
         if p.scanPreparation.enabled && !FileManager.default.fileExists(atPath: p.scanPreparation.scanPath) { return "Choose Full-Head Scan" }
-        if workflowSides.isEmpty { return p.scanPreparation.enabled ? "Select Ears to Prepare" : "Choose an Ear Mesh" }
+        if workflowSides.isEmpty { return p.usesWholeHead ? "Select Ears to Simulate" : p.scanPreparation.enabled ? "Select Ears to Prepare" : "Choose an Ear Mesh" }
         if !p.scanPreparation.enabled && workflowSides.contains(where: { !FileManager.default.fileExists(atPath: p[ear: $0]) }) {
             return "Locate Missing Ear Mesh"
         }
         return nil
+    }
+
+    var missingMicrophoneSide: EarSide? {
+        workflowSides.first { side in selectedValidationIssues.contains { $0.id == "microphone.\(side.rawValue)" } }
     }
 
     var activeWorkflowAlignment: MeshEditorRequest? {
@@ -155,6 +167,9 @@ extension AppStore {
            let side = workflowSides.first(where: { !(selectedProjectStatus?.validFitSides.contains($0) ?? false) }) {
             return .init(title: "Fit \(side.title) Ear", step: .earModel, fit: side)
         }
+        if let side = missingMicrophoneSide {
+            return .init(title: "Place \(side.title) Microphone", step: .simulation, placeMicrophone: side)
+        }
         if let stage = nextStage, let step = WorkflowStep.allCases.first(where: { $0.stage == stage }) {
             return .init(title: stage.workflowRunTitle, step: step, stage: stage, enabled: canRun(stage: stage))
         }
@@ -176,6 +191,7 @@ extension AppStore {
             NSWorkspace.shared.open(folder)
         } else if let side = action.fit { beginManualPPMFitting(side) }
         else if let side = action.editEar { beginEarEditing(side) }
+        else if let side = action.placeMicrophone { viewer.beginMicrophonePlacement(side) }
         else if let stage = action.stage, canRun(stage: stage) { run(stage: stage) }
     }
 

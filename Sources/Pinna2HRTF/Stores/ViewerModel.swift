@@ -65,7 +65,7 @@ final class ViewerModel: ObservableObject {
             return
         }
         let available = artifacts.filter { $0.url.path == path && $0.exists }
-        if path == headPreviewURL?.path { selectedArtifactKey = "head-model"; requestHeadPreview(); return }
+        if path == headPreviewURL?.path, !project.usesWholeHead { selectedArtifactKey = "head-model"; requestHeadPreview(); return }
         guard let artifact = available.first(where: { $0.id == state.selectedArtifactKey }) ?? available.first else { resetViewer(); return }
         openArtifact(artifact)
     }

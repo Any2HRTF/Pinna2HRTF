@@ -81,11 +81,11 @@ def boundary_loop_sizes(mesh):
     return sorted((len(component) for component in nx.connected_components(graph)), reverse=True)
 
 
-def cap_non_attachment_boundaries(mesh):
-    """Fan-cap residual small loops while preserving the largest outer loop."""
+def cap_boundaries(mesh, keep_largest=True):
+    """Fan-cap residual loops, optionally preserving the largest one."""
     _, graph = boundary_graph(mesh)
-    loops = sorted(nx.connected_components(graph), key=len, reverse=True)
-    if len(loops) <= 1:
+    loops = sorted(nx.connected_components(graph), key=len, reverse=True)[int(keep_largest):]
+    if not loops:
         return mesh
     vertices = np.asarray(mesh.vertices).tolist()
     faces = np.asarray(mesh.faces).tolist()
@@ -94,7 +94,7 @@ def cap_non_attachment_boundaries(mesh):
         for face in np.asarray(mesh.faces)
         for index in range(3)
     }
-    for component in loops[1:]:
+    for component in loops:
         subgraph = graph.subgraph(component)
         cycles = nx.cycle_basis(subgraph)
         cycle_edges = {
@@ -124,21 +124,21 @@ def cap_non_attachment_boundaries(mesh):
     return result
 
 
-def close_non_attachment_boundaries(mesh):
-    """Use MeshLab to close every boundary smaller than the outer cut."""
-    sizes = boundary_loop_sizes(mesh)
-    if len(sizes) <= 1:
+def close_boundaries(mesh, keep_largest=True):
+    """Use MeshLab to close every boundary, optionally preserving the largest one."""
+    sizes = boundary_loop_sizes(mesh)[int(keep_largest):]
+    if not sizes:
         return mesh
     _, ms = _meshset(mesh)
     ms.meshing_close_holes(
-        maxholesize=int(sizes[1]), selfintersection=False, refinehole=False
+        maxholesize=int(sizes[0]), selfintersection=False, refinehole=False
     )
     ms.meshing_repair_non_manifold_edges(method=0)
     ms.meshing_repair_non_manifold_vertices(vertdispratio=0.0)
     ms.meshing_remove_unreferenced_vertices()
     result = _largest(_current_mesh(ms), "Hole closing produced no connected surface")
     result.fill_holes()
-    result = cap_non_attachment_boundaries(result)
+    result = cap_boundaries(result, keep_largest)
     result.fix_normals()
     return result
 
@@ -350,7 +350,7 @@ def restore_attachment_boundary(poisson, planes, rotation_degrees, output, targe
     if trimmed is None:
         raise ValueError("Could not restore a simple Pinna2HRTF attachment boundary")
     trimmed.fix_normals()
-    trimmed = close_non_attachment_boundaries(trimmed)
+    trimmed = close_boundaries(trimmed)
     if crop_offset_mm > 0:
         trimmed = regularize_surface(trimmed, target_edge_mm)
     if trimmed.volume < 0:
@@ -384,6 +384,82 @@ def restore_attachment_boundary(poisson, planes, rotation_degrees, output, targe
     return verified, crop_offset_mm
 
 
+MINIMUM_HEAD_WIDTH_MM = 50.0
+STRAY_FACE_FRACTION = 0.01
+LARGE_HOLE_MM = 20.0
+CLOSED_HEAD_CHECKS = ("watertight", "winding_consistent", "finite", "positive_volume")
+
+
+def hole_widths_mm(mesh):
+    _, graph = boundary_graph(mesh)
+    vertices = np.asarray(mesh.vertices)
+    widths = []
+    for loop in nx.connected_components(graph):
+        points = vertices[sorted(loop)]
+        points = points[::max(1, len(points) // 500)]
+        widths.append(float(np.linalg.norm(points[:, None] - points[None], axis=2).max()))
+    return sorted(widths, reverse=True)
+
+
+def main_surface(mesh):
+    components = sorted(mesh.split(only_watertight=False, repair=False), key=lambda item: len(item.faces), reverse=True)
+    for piece in components[1:]:
+        if len(piece.faces) > STRAY_FACE_FRACTION * len(components[0].faces):
+            raise ValueError(f"The head mesh has {len(components)} separate pieces. Join or remove them in a mesh editor.")
+    return components[0], len(components) - 1
+
+
+def clean_surface(mesh):
+    _, ms = _meshset(mesh)
+    ms.meshing_remove_duplicate_faces()
+    ms.meshing_repair_non_manifold_edges(method=0)
+    ms.meshing_repair_non_manifold_vertices(vertdispratio=0.0)
+    ms.meshing_remove_unreferenced_vertices()
+    return _current_mesh(ms)
+
+
+def close_head(mesh, close_holes=True, logger=print):
+    """Return a whole head as one closed surface in its own coordinates, with the widths of the closed holes."""
+    if not len(mesh.faces) or not np.isfinite(mesh.vertices).all():
+        raise ValueError("The head mesh must contain finite, nonempty geometry.")
+    lower, upper = mesh.bounds[:, 1]
+    if upper - lower < MINIMUM_HEAD_WIDTH_MM:
+        raise ValueError(f"The head mesh is {upper - lower:.3g} mm wide. Export it in millimetres and align it so that the left ear points to +Y.")
+    if not lower < 0 < upper:
+        raise ValueError("The head mesh must be centred between the ears, with the left ear on +Y. Align the head scan first.")
+    if close_holes and not mesh.is_watertight:
+        mesh = clean_surface(mesh)
+    mesh, strays = main_surface(mesh)
+    if strays:
+        logger(f"Removed {strays} loose {'piece' if strays == 1 else 'pieces'} from the head mesh")
+    holes = hole_widths_mm(mesh)
+    if holes and not close_holes:
+        raise ValueError(f"The head mesh has {len(holes)} {'hole' if len(holes) == 1 else 'holes'}. Turn on Close holes or repair the mesh.")
+    if holes:
+        mesh = close_boundaries(mesh, keep_largest=False)
+        message = f"Closed {len(holes)} {'hole' if len(holes) == 1 else 'holes'}. The widest was {holes[0]:.0f} mm."
+        logger(message)
+        if holes[0] > LARGE_HOLE_MM:
+            message += " Large holes are filled almost flat, so check the prepared head."
+        emit_live_event(message, level="warning" if holes[0] > LARGE_HOLE_MM else "info")
+    mesh.fix_normals()
+    if mesh.volume < 0:
+        mesh.invert()
+    checks = mesh_metrics(mesh)
+    if not all(checks[key] for key in CLOSED_HEAD_CHECKS) or checks["components"] != 1:
+        raise ValueError("The head mesh could not be made into one closed surface. Repair it in a mesh editor.")
+    return mesh, holes
+
+
+def effective_scan_settings(recorded):
+    settings = {"whole_head": False, "close_holes": True, **recorded}
+    unused = CROP_SETTINGS if settings["whole_head"] else ("close_holes",)
+    return {key: value for key, value in settings.items() if key not in unused}
+
+
+CROP_SETTINGS = ("target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm", "side_max_mm", "crop_polygon_xz")
+
+
 def preparation_signature(settings, cached=True):
     source = Path(settings.scan_path)
     digest = cached_sha256(source) if cached else sha256(source)
@@ -393,31 +469,41 @@ def preparation_signature(settings, cached=True):
 _validated_prepared_ears = set()
 
 
+def selected_sides(settings):
+    return [side for side in ("left", "right") if getattr(settings, f"prepare_{side}")]
+
+
 def validate_prepared(config):
     """Check where the prepared ears came from and that their saved meshes are valid before using them."""
     folder = config.paths.output_dir / "Prepared"
     report = json.loads((folder / "mesh_preparation.json").read_text())
     signature = report.get("signature", {})
-    recorded = dict(signature.get("settings", {}))
+    recorded = effective_scan_settings(signature.get("settings", {}))
     current = preparation_signature(config.scan_preparation)
-    expected = dict(current["settings"])
+    expected = effective_scan_settings(current["settings"])
+    whole_head = config.scan_preparation.whole_head
     for key in ("scan_path", "prepare_left", "prepare_right"):
         recorded.pop(key, None)
         expected.pop(key, None)
     if (report.get("status") != "completed" or recorded != expected or signature.get("source_sha256") != current["source_sha256"]
-            or report.get("lateral_centring", "bounding_box") != lateral_centring(config)):
-        raise ValueError("The prepared ears are out of date. Run Preparation again.")
+            or not whole_head and report.get("lateral_centring", "bounding_box") != lateral_centring(config)):
+        raise ValueError(f"The prepared {'head is' if whole_head else 'ears are'} out of date. Run Preparation again.")
     for side, selected in (("left", config.scan_preparation.prepare_left), ("right", config.scan_preparation.prepare_right)):
         if not selected:
             continue
         path = folder / f"{side.title()}.stl"
         digest = cached_sha256(path)
         if report["ears"][side]["sha256"] != digest:
-            raise ValueError(f"The prepared {side} ear was changed. Run Preparation again.")
+            raise ValueError(f"The prepared {side} {'head' if whole_head else 'ear'} was changed. Run Preparation again.")
         if digest in _validated_prepared_ears:
             continue
         mesh = load_mesh(path, process=True)
         checks = mesh_metrics(mesh)
+        if whole_head:
+            if not all(checks[key] for key in CLOSED_HEAD_CHECKS) or checks["components"] != 1:
+                raise ValueError(f"The prepared {side} head is not one closed surface. Run Preparation again.")
+            _validated_prepared_ears.add(digest)
+            continue
         if not all(checks[k] for k in ("finite", "winding_consistent", "positive_volume")) or checks["components"] != 1 or checks["boundary_components"] != 1 or not attachment_boundary_is_simple(mesh):
             raise ValueError(f"Prepared {side} ear is unsuitable for stitching: {checks}")
         _validated_prepared_ears.add(digest)
@@ -426,7 +512,7 @@ def validate_prepared(config):
 
 def prepare_scan(config, logger=print):
     settings = config.scan_preparation
-    if settings.scan_path is None or settings.rotation_degrees is None:
+    if settings.scan_path is None or settings.rotation_degrees is None and not settings.whole_head:
         raise ValueError("Choose a full-head scan and a crop rotation before Preparation.")
     if not settings.prepare_left and not settings.prepare_right:
         raise ValueError("Select at least one ear to prepare.")
@@ -435,16 +521,23 @@ def prepare_scan(config, logger=print):
     if source.resolve() == output.resolve() or output.resolve() in source.resolve().parents:
         raise ValueError("The source scan must be outside the generated Prepared folder.")
     signature = preparation_signature(settings, cached=False)
-    centring = lateral_centring(config)
+    centring = "none" if settings.whole_head else lateral_centring(config)
     report = {"status": "completed", "generation": uuid.uuid4().hex, "source_identity": file_identity(source), "signature": signature, "poisson": POISSON,
               "lateral_centring": centring, "method_source": "EvaPPM/Scripts/_support/prepare_meshes.py", "ears": {}}
     with tempfile.TemporaryDirectory(prefix="pinna-scan-") as temporary:
         work = Path(temporary)
-        degrees = settings.rotation_degrees
+        degrees = settings.rotation_degrees or 0.0
         mesh = rotated_scan(source, degrees, centring)
         if not np.isfinite(mesh.vertices).all() or not len(mesh.faces):
             raise ValueError("The full-head scan must contain finite, nonempty geometry.")
-        for side, enabled in (("left", settings.prepare_left), ("right", settings.prepare_right)):
+        if settings.whole_head:
+            emit_live_event("Checking the head mesh and closing holes" if settings.close_holes else "Checking the head mesh")
+            head, holes = close_head(mesh, settings.close_holes, logger)
+            for side in selected_sides(settings):
+                ready_path = work / f"{side.title()}.stl"
+                head.export(ready_path)
+                report["ears"][side] = {"sha256": sha256(ready_path), "closed_hole_widths_mm": holes, "metrics": mesh_metrics(head)}
+        for side, enabled in () if settings.whole_head else (("left", settings.prepare_left), ("right", settings.prepare_right)):
             if not enabled:
                 continue
             emit_live_event(f"{side.title()} ear · Cropping and remeshing")
@@ -470,7 +563,7 @@ def prepare_scan(config, logger=print):
             report["ears"][side]["identity"] = file_identity(output / f"{side.title()}.stl")
         write_json(output / "mesh_preparation.json", report)
     validate_prepared(config)
-    emit_live_event("Prepared ears passed validation")
+    emit_live_event("Prepared head passed validation" if settings.whole_head else "Prepared ears passed validation")
     logger(f"Preparation completed: {output}")
 
 

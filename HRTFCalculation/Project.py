@@ -214,7 +214,7 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
 EDITABLE_SETTINGS = {
     "scan_preparation": (
         "enabled", "scan_path", "original_scan_path", "rotation_degrees", "prepare_left",
-        "prepare_right", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm",
+        "prepare_right", "whole_head", "close_holes", "target_edge_mm", "left_margin_mm", "right_margin_mm", "side_min_mm",
         "side_max_mm", "reviewed_left", "reviewed_right",
     ),
     "paths": (

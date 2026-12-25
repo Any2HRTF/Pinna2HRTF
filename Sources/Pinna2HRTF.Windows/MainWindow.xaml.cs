@@ -213,6 +213,8 @@ public partial class MainWindow : Window
     readonly CheckBox scanPreparationEnabledBox = new();
     readonly CheckBox prepareLeftEarBox = new() { IsChecked = true };
     readonly CheckBox prepareRightEarBox = new() { IsChecked = true };
+    readonly ToggleSwitch wholeHeadBox = new();
+    readonly ToggleSwitch closeHolesBox = new() { IsOn = true };
     readonly Button alignScanButton = new() { Content = "Align head scan…" };
     readonly Button applyScanAlignmentButton = new() { Content = "Save alignment", IsEnabled = false };
     readonly ToggleSwitch adaptiveFmmLengthBox = new();
@@ -1324,6 +1326,10 @@ public partial class MainWindow : Window
             (p, value) => p.Settings.ScanPreparation.PrepareLeft = value),
         ["scan.prepare_right"] = new(prepareRightEarBox, p => p.Settings.ScanPreparation.PrepareRight,
             (p, value) => p.Settings.ScanPreparation.PrepareRight = value),
+        ["scan.whole_head"] = new(wholeHeadBox, p => p.Settings.ScanPreparation.WholeHead,
+            (p, value) => { p.Settings.ScanPreparation.WholeHead = value; if (value) p.Settings.SelectEarModel("none"); }),
+        ["scan.close_holes"] = new(closeHolesBox, p => p.Settings.ScanPreparation.CloseHoles,
+            (p, value) => p.Settings.ScanPreparation.CloseHoles = value),
         ["mesh_grading.skip"] = new(meshGradingBox, p => !p.Settings.Preprocessing.SkipMeshGrading,
             (p, value) => p.Settings.Preprocessing.SkipMeshGrading = !value),
         ["numcalc.adaptive_fmm"] = new(adaptiveFmmLengthBox, p => p.Settings.NumCalc.AdaptiveFmmLength,
@@ -1464,7 +1470,8 @@ public partial class MainWindow : Window
             if (id is "head.radius_mm" or "head.ear_offset") RefreshGeometry();
             return;
         }
-        if (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal))
+        if (!project.Settings.ScanPreparation.UsesWholeHead &&
+            (id.StartsWith("head.", StringComparison.Ordinal) || id.StartsWith("torso.", StringComparison.Ordinal)))
         {
             var candidate = Clone(project);
             ApplySettingToProject(candidate, id, desired);
@@ -2671,12 +2678,13 @@ public partial class MainWindow : Window
         pendingMicrophonePosition = ValidManualPosition(project, side) ? ManualPosition(project, side) : null;
         donePositionButton.IsEnabled = false;
         automaticPositionButton.IsEnabled = false;
+        automaticPositionButton.Visibility = project.Settings.ScanPreparation.UsesWholeHead ? Visibility.Collapsed : Visibility.Visible;
         placementCoordinates.Text = "Opening microphone placement mesh…";
         placementBorder.Visibility = Visibility.Visible;
         artifactPicker.IsEnabled = false;
         RefreshPipelineStatus();
         var artifact = artifacts.FirstOrDefault(x => SamePath(x.Path, mesh)) ??
-            new Artifact(project.Settings.ManualPPM.Enabled ? $"{(side == "left" ? "Left" : "Right")} parametric ear model" : $"{(side == "left" ? "Left" : "Right")} prepared ear", mesh, side,
+            new Artifact(project.Settings.ManualPPM.Enabled ? $"{(side == "left" ? "Left" : "Right")} parametric ear model" : $"{(side == "left" ? "Left" : "Right")} prepared {(project.Settings.ScanPreparation.UsesWholeHead ? "head" : "ear")}", mesh, side,
                 Key: (project.Settings.ManualPPM.Enabled ? "parametric-" : "prepared-") + side, Group: project.Settings.ManualPPM.Enabled ? "parametric" : "prepared");
         artifactPicker.SelectedItem = artifact;
         RememberSelectedArtifact(mesh);
@@ -2692,8 +2700,8 @@ public partial class MainWindow : Window
         if (!PlacementIsCurrent()) { EndPlacement(); return; }
         automaticPositionButton.IsEnabled = true;
         donePositionButton.IsEnabled = pendingMicrophonePosition != null;
-        placementCoordinates.Text = pendingMicrophonePosition == null ? "Click the mesh or calculate the automatic microphone position." : "Saved microphone position loaded. Click Done to keep it.";
-        AppendLog($"{side} microphone placement uses {artifact.Title}. Click the mesh or calculate automatically, then press Done.", project.Id);
+        placementCoordinates.Text = pendingMicrophonePosition == null ? project.Settings.ScanPreparation.UsesWholeHead ? "Click the mesh to place the microphone." : "Click the mesh or calculate the automatic microphone position." : "Saved microphone position loaded. Click Done to keep it.";
+        AppendLog($"{side} microphone placement uses {artifact.Title}. Click the mesh{(project.Settings.ScanPreparation.UsesWholeHead ? "" : " or calculate automatically")}, then press Done.", project.Id);
     }
 
     void AutomaticPositionClicked(object sender, RoutedEventArgs e) => _ = ObserveUiTaskAsync(UseAutomaticPositionAsync(), "Automatic microphone", selectedProject);
@@ -3559,7 +3567,8 @@ public partial class MainWindow : Window
             var sides = new List<string>();
             if (project.Settings.ScanPreparation.PrepareLeft) sides.Add("Left");
             if (project.Settings.ScanPreparation.PrepareRight) sides.Add("Right");
-            return $"{scan} · {string.Join(" + ", sides)} ear{(sides.Count == 1 ? "" : "s")}";
+            var whole = project.Settings.ScanPreparation.UsesWholeHead ? "whole head · " : "";
+            return $"{scan} · {whole}{string.Join(" + ", sides)} ear{(sides.Count == 1 ? "" : "s")}";
         }
         if (stage == Stage.Numcalc || stage == Stage.Postprocessing)
             return $"Project output: {Path.GetFileName(project.SaveLocation)}";

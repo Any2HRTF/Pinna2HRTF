@@ -146,6 +146,16 @@ struct ScanPreparationSettings: Codable, Equatable {
     var rightMarginMM = SettingsCatalog.text("scan_preparation.right_margin_mm")
     var sideMinMM = SettingsCatalog.text("scan_preparation.side_min_mm")
     var sideMaxMM = SettingsCatalog.text("scan_preparation.side_max_mm")
+    var wholeHead: Bool?
+    var closeHoles: Bool?
+    var preparesWholeHead: Bool {
+        get { wholeHead ?? SettingsCatalog.flag("scan_preparation.whole_head") }
+        set { wholeHead = newValue }
+    }
+    var closesHoles: Bool {
+        get { closeHoles ?? SettingsCatalog.flag("scan_preparation.close_holes") }
+        set { closeHoles = newValue }
+    }
 }
 
 struct InferenceSettings: Codable, Equatable {
