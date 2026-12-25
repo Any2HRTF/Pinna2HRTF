@@ -17,8 +17,8 @@ fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_ROOT="$(cd "$ROOT/.." && pwd)"
 APP_VERSION="2.1.0"
-APP_DISPLAY_VERSION="2.1.0-beta1"
-APP_ARTIFACT_VERSION="2.1.0-beta1"
+APP_DISPLAY_VERSION="2.1.0-beta2"
+APP_ARTIFACT_VERSION="2.1.0-beta2"
 if git -C "$ROOT" rev-parse --verify HEAD >/dev/null 2>&1; then
   GIT_HEAD="$(git -C "$ROOT" rev-parse --short HEAD)"
   if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=normal)" ]]; then
