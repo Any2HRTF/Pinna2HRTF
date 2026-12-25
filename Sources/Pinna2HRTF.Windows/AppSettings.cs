@@ -529,10 +529,10 @@ public partial class MainWindow
             {
                 var updates = SettingsSection(panel, "Updates");
                 SwitchRow(updates, "Check for updates automatically", appPreferences.CheckForUpdates, v => appPreferences.CheckForUpdates = v);
-                ChoiceRow(updates, "Update channel", ["Stable", "Beta", "Alpha"], Array.IndexOf(UpdateChannels, UpdateChannel),
+                ChoiceRow(updates, "Update channel", ["Stable", "Beta"], Array.IndexOf(UpdateChannels, UpdateChannel),
                     i => appPreferences.UpdateChannel = UpdateChannels[i]);
                 updates.Children.Add(new TextBlock { Foreground = mutedTextBrush, TextWrapping = TextWrapping.Wrap,
-                    Text = "Stable has finished versions only. Beta adds beta versions. Alpha adds all test versions." });
+                    Text = "Stable has finished versions only. Beta adds beta versions." });
                 var checkNow = new Button { Content = "Check now", HorizontalAlignment = HorizontalAlignment.Left };
                 checkNow.Click += async (_, _) => await ObserveUiTaskAsync(CheckForUpdatesAsync(true), "Update check");
                 panel.Children.Add(checkNow);

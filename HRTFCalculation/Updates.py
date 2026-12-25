@@ -6,10 +6,10 @@ from . import __version__
 RELEASE_PAGE = "https://github.com/Any2HRTF/Pinna2HRTF/releases/tag/"
 DOWNLOADS = "https://github.com/Any2HRTF/Pinna2HRTF/releases/download/"
 DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
-CHANNELS = ("alpha", "beta", "stable")
-RENAMED_CHANNELS = {"main": "stable"}
+CHANNELS = ("beta", "stable")
+RENAMED_CHANNELS = {"main": "stable", "alpha": "beta"}
 INSTALLERS = {"macos": ("macos", ".dmg"), "windows": ("windows", ".exe")}
-VERSION = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-.]?(alpha|beta|a|b)[-.]?(\d+)?)?", re.IGNORECASE)
+VERSION = re.compile(r"v?(\d+)\.(\d+)(?:\.(\d+))?(?:[-.]?(beta|b)[-.]?(\d+)?)?", re.IGNORECASE)
 
 
 def parse_version(text):
@@ -17,8 +17,7 @@ def parse_version(text):
     if match is None:
         return None
     major, minor, patch, stage, number = match.groups()
-    channel = {"a": 0, "b": 1}[stage[0].lower()] if stage else 2
-    return int(major), int(minor), int(patch or 0), channel, int(number or 1) if stage else 0
+    return int(major), int(minor), int(patch or 0), 0 if stage else 1, int(number or 1) if stage else 0
 
 
 def find_installer(release, platform):
@@ -51,7 +50,7 @@ def check(command):
         installer = find_installer(release, command["platform"])
         if version is None or release.get("draft") or installer is None:
             continue
-        release_channel = min(version[3], 1) if release.get("prerelease") else version[3]
+        release_channel = 0 if release.get("prerelease") else version[3]
         if version > current and release_channel >= lowest:
             offers.append((version, release_channel, tag, installer))
     update = None

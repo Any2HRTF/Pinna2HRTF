@@ -3,14 +3,13 @@ import Foundation
 import SwiftUI
 
 enum UpdateChannel: String, CaseIterable, Identifiable {
-    case stable, beta, alpha
+    case stable, beta
 
     var id: Self { self }
     var title: String { rawValue.capitalized }
 
     static var installed: UpdateChannel {
-        let version = AboutInfo(externalDirectory: "").version.lowercased()
-        return [.alpha, .beta].first { version.contains($0.rawValue) } ?? .stable
+        AboutInfo(externalDirectory: "").version.lowercased().contains(beta.rawValue) ? .beta : .stable
     }
 }
 
@@ -45,8 +44,9 @@ final class UpdateChecker: ObservableObject {
     init(feed: URL = UpdateChecker.feed) {
         self.feed = feed
         let defaults = UserDefaults.standard
-        if defaults.string(forKey: AppPreferences.updateChannel) == "main" {
-            defaults.set(UpdateChannel.stable.rawValue, forKey: AppPreferences.updateChannel)
+        let renamed: [String: UpdateChannel] = ["main": .stable, "alpha": .beta]
+        if let channel = defaults.string(forKey: AppPreferences.updateChannel).flatMap({ renamed[$0] }) {
+            defaults.set(channel.rawValue, forKey: AppPreferences.updateChannel)
         }
     }
 
@@ -244,7 +244,7 @@ final class UpdateChecker: ObservableObject {
     private func offer(_ update: Reply.Update, current: String) {
         let alert = NSAlert()
         alert.messageText = "Pinna2HRTF \(update.version) is available."
-        alert.informativeText = "You have \(current)." + (update.channel == "stable" ? "" : " This is \(update.channel == "alpha" ? "an alpha" : "a beta") version for testing.")
+        alert.informativeText = "You have \(current)." + (update.channel == "stable" ? "" : " This is a beta version for testing.")
         let package = UpdateInstaller.canReplaceApp ? update.installer : nil
         alert.addButton(withTitle: package == nil ? "Open Download Page" : "Install Update")
         alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"

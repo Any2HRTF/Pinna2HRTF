@@ -71,9 +71,9 @@ Change the version in every place that carries it: `pyproject.toml` and `uv.lock
 
 GitHub releases are the only distribution and update channel. Do not add anything that needs paid hosting.
 
-- The update channels are `stable`, `beta` and `alpha`. The backend and the Mac app still accept `main`, the name `stable` had in 2.0.1-alpha1.
-- Tag stable releases `v2.0.2`, betas `v2.1.0-beta1` and alphas `v2.1.0-alpha1`. Mark betas and alphas as pre-releases on GitHub.
-- For a beta or alpha, put the full version including its ending, such as `2.1.0-beta1`, in `HRTFCalculation/__init__.py`, `APP_DISPLAY_VERSION` and `APP_ARTIFACT_VERSION` in `Scripts/build_release_app.sh`, and `InformationalVersion` in the Windows `.csproj`. Keep `APP_VERSION`, `MARKETING_VERSION`, `AssemblyVersion` and `FileVersion` numeric. The apps compare the full version, so without its ending a beta never gets offered the final version.
+- The update channels are `stable` and `beta`. Both apps treat a saved `alpha` channel as `beta`. The backend and the Mac app still accept `main`, the former name of `stable`.
+- Tag stable releases `v2.0.2` and betas `v2.1.0-beta1`. Mark betas as pre-releases on GitHub.
+- For a beta, put the full version including its ending, such as `2.1.0-beta1`, in `HRTFCalculation/__init__.py`, `APP_DISPLAY_VERSION` and `APP_ARTIFACT_VERSION` in `Scripts/build_release_app.sh`, and `InformationalVersion` in the Windows `.csproj`. Keep `APP_VERSION`, `MARKETING_VERSION`, `AssemblyVersion` and `FileVersion` numeric. The apps compare the full version, so without its ending a beta never gets offered the final version.
 - Attach a `.dmg` with `macOS` in its name and an `.exe` with `Windows` in its name, each with its `.sha256`. The apps only offer a release that has an installer for their platform.
 - Build releases with the `Build release` workflow (`.github/workflows/build-release.yml`). It builds both installers from the chosen branch and puts them in a draft release. It stops when the version differs between the places that carry it or is already published. Test the installers before publishing the draft.
 - The Mac app supports macOS 14. `Scripts/build_release_app.sh` stops when a bundled program needs a newer macOS. The libraries inside pymeshlab are exempt: they are marked for macOS 15 but used no newer system functions when checked in version 2025.7.post1. Check them again when updating pymeshlab.
@@ -86,7 +86,7 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 
 # Website and documentation versions
 
-- `Scripts/build_website.py` builds the published site: the home page from `main`, plus the documentation of `main` and of every stable release tag from `v2.0.0` on. Betas and alphas are not shown. `/docs/` opens the latest stable release.
+- `Scripts/build_website.py` builds the published site: the home page from `main`, plus the documentation of `main` and of every stable release tag from `v2.0.0` on. Betas are not shown. `/docs/` opens the latest stable release.
 - Publishing a GitHub release rebuilds the site. A push to `main` that touches the website does too.
 - Edit only the pages under `website/docs`. Released versions come from their tags, so a later correction appears under `main` and in the next release.
 - Preview with `python3 Scripts/build_website.py <new folder>` and serve that folder.

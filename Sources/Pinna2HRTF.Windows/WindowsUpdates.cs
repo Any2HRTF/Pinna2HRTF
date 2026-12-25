@@ -8,7 +8,7 @@ namespace Pinna2HRTF.Windows;
 public partial class MainWindow
 {
     const string UpdateFeed = "https://api.github.com/repos/Any2HRTF/Pinna2HRTF/releases?per_page=100";
-    static readonly string[] UpdateChannels = ["stable", "beta", "alpha"];
+    static readonly string[] UpdateChannels = ["stable", "beta"];
     static readonly HttpClient updateClient = CreateUpdateClient();
     bool checkingForUpdates, reportsUpdateResult;
     DateTime lastUpdateAttempt = DateTime.MinValue;
@@ -30,10 +30,10 @@ public partial class MainWindow
     {
         get
         {
+            if (appPreferences.UpdateChannel == "alpha") return "beta";
             if (UpdateChannels.Contains(appPreferences.UpdateChannel)) return appPreferences.UpdateChannel;
             var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "";
-            return version.Contains("alpha", StringComparison.OrdinalIgnoreCase) ? "alpha" :
-                version.Contains("beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "stable";
+            return version.Contains("beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "stable";
         }
     }
 
@@ -103,7 +103,7 @@ public partial class MainWindow
     async Task OfferUpdateAsync(JsonElement update, string? current)
     {
         var channel = update.GetProperty("channel").GetString();
-        var note = channel switch { "alpha" => " This is an alpha version for testing.", "beta" => " This is a beta version for testing.", _ => "" };
+        var note = channel == "beta" ? " This is a beta version for testing." : "";
         var package = UpdateInstaller.CanInstall ? ReadPackage(update) : null;
         var version = update.GetProperty("version").GetString()!;
         var stop = new CheckBox { Content = "Don't check for updates automatically" };
