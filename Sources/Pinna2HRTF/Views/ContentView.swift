@@ -23,6 +23,7 @@ struct ContentView: View {
             ToolbarItem(id: "run", placement: .primaryAction) {
                 RunToolbarButton(store: store, canRun: commandContext.canRunProject)
             }
+            .withOwnBackground()
             ToolbarItem(id: "inspector", placement: .primaryAction) {
                 Button {
                     withAnimation { inspectorPresented.toggle() }
@@ -208,6 +209,16 @@ private struct RunToolbarButton: View {
         .help(running ? "Stop" : store.workflowNextAction.title)
         .disabled(!running && !canRun)
         .modifier(ProminentToolbarButtonStyle())
+    }
+}
+
+private extension CustomizableToolbarContent {
+    @ToolbarContentBuilder func withOwnBackground() -> some CustomizableToolbarContent {
+        if #available(macOS 26.0, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
     }
 }
 
