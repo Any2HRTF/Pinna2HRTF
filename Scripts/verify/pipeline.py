@@ -97,7 +97,8 @@ def stop_calculation(workspace, prepared, method):
         else:
             calculation.kill()
             raise AssertionError("NumCalc never started")
-        getattr(calculation, method)()
+        runtime = process.children()[0] if process.name().lower() == "cmd.exe" else process
+        getattr(runtime, method)()
         calculation.wait(timeout=30)
     _, alive = psutil.wait_procs(descendants, timeout=5)
     for child in alive:

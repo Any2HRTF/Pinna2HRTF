@@ -178,6 +178,11 @@ def project_defaults_round_trip(workspace):
 def status_reports_the_next_step_without_writing(workspace):
     folder, config, _ = new_project(workspace)
     before = contents(folder)
+    tools = workspace.folder / "tools"
+    config["paths"].update(mesh_grading_executable=str(tools / "grading"), mesh2hrtf_path=str(tools))
+    without_tools = workspace.request("project", "status", config=config)["stages"]
+    require(without_tools["preprocessing"]["blocked_reason"], "a missing mesh grading tool is not reported")
+    write(tools / "grading", "").chmod(0o755)
     stages = workspace.request("project", "status", config=config)["stages"]
     require_equal((stages["preprocessing"]["state"], stages["preprocessing"]["blocked_reason"]), ("ready", None), "simulation setup")
     require(stages["numcalc"]["blocked_reason"], "the calculation is offered before the simulation setup")
