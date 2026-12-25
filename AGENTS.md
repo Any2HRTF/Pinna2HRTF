@@ -57,6 +57,7 @@ These rules apply to all text people read: the website, documentation, app text,
 
 # Code style
 
+- Make the smallest complete change that solves the underlying problem. Reuse existing code where possible. Avoid unrelated refactoring, formatting changes and new abstractions. If a broader change is necessary, explain why.
 - Use descriptive domain names, explicit units where relevant, and straightforward control flow. Remove dead branches, commented-out implementations, pass-through wrappers, and repeated conversions after checking their callers.
 - Write first-party implementation code without explanatory comments. Express intent through names and structure. Move durable scientific rationale, coordinate conventions, and format rules into the relevant documentation before deleting the original explanation. Preserve required license notices, shebangs, compiler and tool directives, and user-visible CLI help. Leave vendored and generated sources to their upstream owners.
 - Before adding a function, find the existing operation and inspect its callers. Consolidate equivalent behavior at its owner. Compare units, coordinate frames, platform path semantics, side effects, and failure behavior before merging similar functions. Extract an abstraction only when it removes real duplication or isolates a concrete dependency.
