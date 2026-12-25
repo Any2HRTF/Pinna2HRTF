@@ -12,6 +12,49 @@ Pinna2HRTF is a headless application with two native clients. A user with the in
 
 Never add anything to `README.md`. Put agent and contributor guidance in `AGENTS.md`, and document commands, payloads and user-facing behaviour in the website documentation under `website/docs`.
 
+# Writing
+
+These rules apply to all text people read: the website, documentation, app text, `ProjectSettingHelp.json`, CLI help, log and error messages, release notes, commit messages and this file. Before writing, read the text around the change and match it. When editing, keep the meaning and every fact.
+
+## Voice
+
+- Write for a researcher who knows acoustics but not this code. Explain an abbreviation or a special term where a page first uses it, as in "the evaluation grid (the source directions)".
+- In the documentation, address the reader as "you", give steps as commands and use contractions: "Leave the cut open. The app closes the canal later." Start with what the reader needs or does. Put background after it.
+- Setting help, CLI help and error messages use no contractions. Setting help says what the setting does, then its unit, limits and default: "Highest simulated frequency, in Hz."
+- An error message says what is wrong and, when the user can fix it, what to do: "Acoustic torso grid settings changed. Run Simulation setup again." Do not apologize, blame the user or write "please".
+- State limits and side effects plainly: "The installer isn't signed, so Windows may show a warning."
+- A commit subject is an imperative sentence without a final period that names the change: "Limit Mac update checks to 20 seconds and show their progress".
+
+## Names and spelling
+
+- Use one name per thing and repeat it. The steps that process data are Preparation, Parametric ear model, Simulation setup, Calculation and SOFA export. Users see "step". `stage`, `preprocessing` and other internal ids appear only as code or in the JSON documentation.
+- Left and right always mean the left and right of the scanned person.
+- Quote a button, menu or setting exactly as the app shows it, including capitals and the ellipsis.
+- The documentation uses British spelling with "-ize": "centre", "colour", "licence", "modelling", "normalize". The apps and `ProjectSettingHelp.json` use "center" and "color", but "modelling" and "millimetres". Follow the text you are editing, and never respell code, keys or file names.
+- Give numbers with their unit and a space: "187.5 Hz", "0.75 mm". Write "22,000", not "22000", in prose.
+
+## Sentences
+
+- Put one idea in a sentence and split any sentence the reader has to reread. Write whole sentences with their articles and verbs, except in labels, table cells and short help text. Spell out arrows and abbreviations such as "e.g.".
+- Use the active voice and name the actor, unless it is unknown or does not matter.
+- Use the plain word: "use", not "utilize" or "leverage", and "to", not "in order to". Say "is" or "has", not "serves as", "boasts" or "features".
+- Say what something does and give the mechanism or the number: "Without it you get about 335,000 faces instead of 22,000", not "greatly improves performance". Cut any sentence that could appear unchanged in another project's documentation.
+- Cut filler such as "it is important to note that", and cut adverbs that add nothing. Hedge once at most, with "may".
+- Name the source of a claim or delete the claim. Cite papers as "Palm et al., 2021".
+- Write literally. Avoid metaphors, aphorisms and code that "talks", "refuses" or "wants". Avoid abstract nouns such as "landscape", "paradigm", "scaffolding", "harness" and "north star". Words like "surface", "vector" and "primitive" are fine in their geometric or technical sense.
+- Avoid "additionally", "crucial", "delve", "enhance", "foster", "pivotal", "showcase", "testament", "underscore" and "vibrant".
+- Do not end a sentence with an "-ing" phrase that adds no fact, such as "ensuring reliable results".
+- Do not write "not just X, but Y". Do not stretch a list to three items. Use "from X to Y" only for a real range.
+- Leave out greetings, praise, offers of help and closing summaries. End on the last fact.
+
+## Punctuation and formatting
+
+- Do not use em dashes, en dashes or hyphens as sentence dashes, or parentheses in their place. Use a period or a comma. Hyphens in compound words, en dashes in number ranges and names such as "energy–time curve", and parentheses around units, examples and definitions are fine.
+- Use a colon before a list, an example or a value, not to join two clauses. Do not join clauses with a semicolon either.
+- Use straight quotes and apostrophes. Use no decorative emojis.
+- Write headings in sentence case. Mac buttons, menu items and window titles follow the title case rule under Mac interface design.
+- Use bold sparingly, not for every name or abbreviation. Do not start an item with a bold label that the rest of the item repeats.
+
 # Code style
 
 - Use descriptive domain names, explicit units where relevant, and straightforward control flow. Remove dead branches, commented-out implementations, pass-through wrappers, and repeated conversions after checking their callers.
