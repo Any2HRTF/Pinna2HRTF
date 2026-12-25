@@ -185,8 +185,8 @@ def main():
     parser.add_argument("--config")
     parser.add_argument("--left")
     parser.add_argument("--right")
-    parser.add_argument("--ear-distance", type=float, help="Average ear distance from the head centre in mm; preserves the left/right difference.")
-    parser.add_argument("--ear-lateral-offset", type=float, default=defaults.ear_lateral_offset_mm, help="Resulting lateral ear offset in mm, positive toward the person's left (+Y). Omit to measure from both ear meshes; 0 centres the ears.")
+    parser.add_argument("--ear-distance", type=float, help="Average ear distance from the head centre in mm. The left/right difference is kept.")
+    parser.add_argument("--ear-lateral-offset", type=float, default=defaults.ear_lateral_offset_mm, help="Resulting lateral ear offset in mm, positive toward the person's left (+Y). Omit to measure from both ear meshes. 0 centres the ears.")
     parser.add_argument("--head-radius", type=float, help="Head radius in mm. Omit to use 1.01 times the ear distance.")
     parser.add_argument("--head-radius-factor", type=float, help=argparse.SUPPRESS)
     parser.add_argument("--head-width-factor", type=float, default=defaults.head_width_factor,

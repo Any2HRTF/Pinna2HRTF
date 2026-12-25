@@ -152,7 +152,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
             let header = [
                 "Pinna2HRTF technical output",
                 "Project: \(project.name)",
-                "Stage: \(stage.title)",
+                "Step: \(stage.title)",
                 "Started: \(startedAt.formatted(date: .complete, time: .standard))",
                 "Command: \(process.executableURL?.path ?? "") \((process.arguments ?? []).joined(separator: " "))",
                 "",
@@ -232,7 +232,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         if outcome == .done {
             activity?.liveStatusByProject[project.id] = "Completed · \(stage.title)"
             if AppPreferences.notificationEnabled(AppPreferences.notifyCompletion) {
-                sendNotification(title: "\(stage.title) complete", body: "\(project.name): \(stage.title) finished successfully.")
+                sendNotification(title: "\(stage.title) complete", body: "\(project.name): \(stage.title) finished.")
             }
             log("\(stage.title) finished in \(elapsed) · outputs verified", for: project.id)
         } else if outcome == .stopped {

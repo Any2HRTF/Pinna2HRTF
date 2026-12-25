@@ -124,7 +124,7 @@ extension AppStore {
             do {
                 let values = try await geometry(project, earDistance: project.settings.preprocessing.earDistance)
                 guard library.selectedProjectID == project.id, library.selectedProject == project else {
-                    activity.append("Project changed while measuring ear distance; start preprocessing again.", for: project.id)
+                    activity.append("The project changed while measuring ear distance. Run Simulation setup again.", for: project.id)
                     return
                 }
                 if HeadGeometrySettings.needsWarning(values.distance) {

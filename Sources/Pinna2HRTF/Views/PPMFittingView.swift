@@ -12,7 +12,7 @@ struct PPMFittingView: View {
         EditorWindowController.present(
             requestID: request.id,
             title: "Manual PPM Fit",
-            subtitle: "\(request.side.title) Ear – \(request.targetMesh.lastPathComponent)",
+            subtitle: "\(request.side.title) Ear, \(request.targetMesh.lastPathComponent)",
             autosaveName: "PPMFittingWindow",
             document: PPMFittingModel(request: request) { request, templateBlendPath in
                 store.finishManualPPMFitting(request, templateBlendPath: templateBlendPath)

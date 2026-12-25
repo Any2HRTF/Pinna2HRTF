@@ -231,7 +231,7 @@ try {
     $script:resolvedPackages = @(Invoke-Msys2 'pacman -Q')
     $buildIdentityText = "$mesh2hrtfCommit|$gradingPinnedCommit|$pmpCommit|$scriptIdentity|" + ($script:resolvedPackages -join "`n")
     $script:buildKey = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($buildIdentityText))).Replace("-", "")
-    if (-not (Test-Path (Join-Path $script:msysRoot "ucrt64\bin\gcc.exe"))) { Fail "MSYS2 UCRT64 GCC was not installed successfully." }
+    if (-not (Test-Path (Join-Path $script:msysRoot "ucrt64\bin\gcc.exe"))) { Fail "MSYS2 UCRT64 GCC was not installed." }
     Ensure-Checkout $mesh2hrtf "https://github.com/Any2HRTF/Mesh2HRTF.git" $mesh2hrtfCommit
     Ensure-Checkout $grading "https://github.com/cg-tub/hrtf_mesh_grading.git" $gradingPinnedCommit
     Ensure-Checkout $pmp "https://github.com/cg-tub/pmp-library.git" $pmpCommit -Submodules @('external/eigen','external/glfw')

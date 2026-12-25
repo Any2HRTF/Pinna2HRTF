@@ -187,7 +187,7 @@ public partial class MainWindow
         torsoPage.Children.Add(TorsoPanel());
         var simulation = workflowPages[SimulationPage];
         simulation.Children.Add(WorkflowGroupHeading("Microphones"));
-        simulation.Children.Add(WorkflowText("Automatic positioning remains the default; adjust only when needed."));
+        simulation.Children.Add(WorkflowText("The position is found automatically. Adjust it only when needed."));
         var microphoneActions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         placeLeftButton.Content = "Adjust left…"; placeRightButton.Content = "Adjust right…";
         AutomationProperties.SetName(placeLeftButton, "Adjust left microphone");
@@ -442,7 +442,7 @@ public partial class MainWindow
                 var ready = p != null && scanPrepared && status?.SourceEar(row.Side) != null;
                 var saved = p != null && p.Settings.ScanPreparation.EarEdit(row.Side) != null;
                 row.Original.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
-                row.Status.Text = saved ? status?.EarEditCurrent(row.Side) == true ? "Saved edit in use" : "Saved edit outdated" : ready ? "Ready - editing optional" : "Prepare or choose an ear first";
+                row.Status.Text = saved ? status?.EarEditCurrent(row.Side) == true ? "Saved edit in use" : "Saved edit outdated" : ready ? "Ready, editing optional" : "Prepare or choose an ear first";
                 row.Edit.IsEnabled = !busy && p != null && scanPrepared;
             }
             foreach (var row in workflowFitRows) {

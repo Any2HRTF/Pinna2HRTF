@@ -92,7 +92,7 @@ public partial class MainWindow
 
     async Task<bool> ConfirmOutputChangeAsync(ProjectRecord p, IDisposable? parent = null)
     {
-        var dialog = new ContentDialog { Title = "Reset pipeline outputs?", Content = "This change resets preprocessing and later results. Inputs and saved editor work are preserved.",
+        var dialog = new ContentDialog { Title = "Reset workflow outputs?", Content = "This change resets Simulation setup and later results. Inputs and saved editor work are kept.",
             PrimaryButtonText = "Reset and apply", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary && await ResetProjectOutputsAsync(p, Stage.Preprocessing, parent);
     }

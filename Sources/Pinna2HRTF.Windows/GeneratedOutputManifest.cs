@@ -22,7 +22,7 @@ internal sealed class GeneratedOutputManifest
         public string Summary(OutputStage? stage)
         {
             if (Failure != null) return "Could not reset outputs: " + Failure;
-            var lines = new List<string> { $"Outputs reset ({(stage == null ? "all" : stage == OutputStage.Numcalc ? "NumCalc onward" : stage + " onward")}): deleted {Deleted}, kept modified {Modified}, kept input files {ProtectedInputs}, kept non-empty folders {NonEmpty}, errors {Errors}." };
+            var lines = new List<string> { $"Outputs reset ({(stage == null ? "all" : Stage.GetValues()[(int)stage + 1].Title + " onward")}): deleted {Deleted}, kept modified {Modified}, kept input files {ProtectedInputs}, kept non-empty folders {NonEmpty}, errors {Errors}." };
             if (Kept.Length > 0) lines.Add("Kept modified files: " + string.Join(", ", Kept.Select(path => Path.GetFileName(path))));
             lines.AddRange(Messages);
             return string.Join(Environment.NewLine, lines);

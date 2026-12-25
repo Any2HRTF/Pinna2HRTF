@@ -39,7 +39,7 @@
     })();
   </script>
   <main id="main">
-    <div class="intro"><h1>Simulation and results</h1><p>Check the mesh and microphones before you start. A mistake here costs you the whole calculation.</p></div>
+    <div class="intro"><h1>Simulation and results</h1><p>Check the mesh and microphones before you start. If they are wrong, you have to run the whole calculation again.</p></div>
 <section id="check-simulation-settings">
 <div class="text"><h2>Set the frequencies and mesh</h2>
 <p>The number of frequency steps includes 0 Hz, which NumCalc skips. So 129 steps up to 24 kHz give 128 frequencies, 187.5 Hz apart. You need at least three.</p>
@@ -61,21 +61,21 @@
 <section id="explore-pressure-fields">
 <div class="text"><h2>Look at the pressure</h2>
 <p>Choose <b>Sound pressure</b> in the preview to see level, magnitude, phase, or the real and imaginary parts on the head or the grid. New frequencies appear when you refresh.</p>
-<p>Turn on <b>Lock color scale</b> to compare frequencies. These are NumCalc’s raw pressures, before any normalization.</p></div>
+<p>Turn on <b>Lock color scale</b> to compare frequencies. These are NumCalc's raw pressures, before any normalization.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/pressure-field.jpg" data-light-href="../assets/screenshots/pressure-field.jpg" data-dark-href="../assets/screenshots/pressure-field-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/pressure-field-dark.png"><img src="../assets/screenshots/pressure-field.jpg" alt="Sound pressure level on the head at one frequency" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
 <section id="view-hrtf-plots">
 <div class="text"><h2>Look at the HRTF</h2>
 <p>Choose <b>SOFA plot</b> in the preview. It shows directions within 2° of the median or horizontal plane, like MagMedian and MagHorizontal in the SOFA Toolbox. In the median plane, 0° is in front, 90° above and 180° behind.</p>
 <p>Switch to the energy–time curve to see the HRIRs. Click a direction to see its spectrum. On the sphere you can pick up to six directions to compare.</p>
-<p>The options have smoothing, a log frequency axis and the dynamic range. <b>Export PNG…</b> saves the plot.</p></div>
+<p>The options set the smoothing, the log frequency axis and the dynamic range. <b>Export PNG…</b> saves the plot.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/hrtf-viewer.jpg" data-light-href="../assets/screenshots/hrtf-viewer.jpg" data-dark-href="../assets/screenshots/hrtf-viewer-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/hrtf-viewer-dark.png"><img src="../assets/screenshots/hrtf-viewer.jpg" alt="Median-plane plot of a right ear with the directions on a sphere" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
 <section id="export-and-process-sofa">
 <div class="text"><h2>Export</h2>
 <p>You get one HRTF and one HRIR file per grid, with the left ear first. The HRIR file name ends in its sample rate.</p>
 <p><b>Level offset</b> lowers the level of every file, by 30 dB unless you change it.</p>
-<p><b>Resample HRIRs</b> sets their sample rate, 48 kHz by default. The HRTF doesn’t change.</p>
+<p><b>Resample HRIRs</b> sets their sample rate, 48 kHz by default. The HRTF doesn't change.</p>
 <p><b>Spatially upsample HRTFs</b> adds directions by interpolating. The result goes into <code>Upsampled/</code>, next to the originals. It keeps their level unless you turn on frontal normalization, which sets the front to −40 dB.</p>
 <p>The conventions are listed under <a href="cli.html#sofa-files">SOFA files</a>.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/postprocessing.jpg" data-light-href="../assets/screenshots/postprocessing.jpg" data-dark-href="../assets/screenshots/postprocessing-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/postprocessing-dark.png"><img src="../assets/screenshots/postprocessing.jpg" alt="SOFA export settings" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>

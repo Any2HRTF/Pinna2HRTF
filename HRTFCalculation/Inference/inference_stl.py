@@ -449,7 +449,7 @@ def cli():
     defaults = InferenceConfig()
     parser = argparse.ArgumentParser()
     parser.add_argument('--configuration', default=str(defaults.model_config_file), help='Path to configuration file.')
-    parser.add_argument('--data_dir', required=True, help='Path to directory containg the stl files.')
+    parser.add_argument('--data_dir', required=True, help='Path to directory containing the STL files.')
     parser.add_argument('--model_checkpoint', default=str(defaults.model_checkpoint), help='Path to model checkpoint file.')
     for name in ('target_left_folder', 'target_right_folder', 'prediction_left_folder', 'prediction_right_folder',
                  'prediction_parameters_left_folder', 'prediction_parameters_right_folder'):

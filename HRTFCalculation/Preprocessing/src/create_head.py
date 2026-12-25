@@ -10,8 +10,8 @@ def head(ear_distances, export_path, radius_factor=None, width_factor=1.39, heig
     if not radii:
         raise ValueError("At least one ear mesh is required")
     if len(radii) == 2 and np.abs(radii["left"] - radii["right"]) > 4:
-        emit_live_event("Left and right ear sizes differ substantially", level="warning")
-        print("Warning: left and right ear radius are quite asymmetrical.")
+        emit_live_event("Left and right ear distances from the head center differ by more than 4 mm", level="warning")
+        print("Warning: left and right ear distances from the head center differ by more than 4 mm.")
     radius = resolve_head_radius(float(np.mean(list(radii.values()))), radius_mm, radius_factor)
     print(f"radius: {radius:.2f}")
     print(f"head factors x/y/z: {width_factor:.3f}/1.000/{height_factor:.3f}")

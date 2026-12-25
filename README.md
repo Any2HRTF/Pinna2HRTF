@@ -8,7 +8,7 @@ Calculate individualized HRTFs and HRIRs from pinna meshes and export them as SO
 
 ## Citation
 
-If you find our work valuable, please cite:
+If you use Pinna2HRTF, please cite:
 
 ```bibtex
 @inproceedings{Perfler2026,

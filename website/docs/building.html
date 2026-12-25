@@ -53,14 +53,14 @@ bash Scripts/build_release_app.sh --installer</code></pre></div></section>
 
 <section id="signing">
 <div class="text"><h2>Signed and notarized</h2>
-<p>The DMG above isn’t notarized, so macOS will block its first launch. For a notarized one you need a Developer ID Application certificate and notarization credentials in the Keychain as <code>Pinna2HRTF-notary</code>.</p>
+<p>The DMG above isn't notarized, so macOS will block its first launch. For a notarized one you need a Developer ID Application certificate and notarization credentials in the Keychain as <code>Pinna2HRTF-notary</code>.</p>
 <p><code>PINNA2HRTF_SIGNING_IDENTITY</code> and <code>PINNA2HRTF_NOTARY_PROFILE</code> choose others.</p></div>
 <div class="side"><pre><code>bash Scripts/build_release_app.sh --distribution</code></pre></div></section>
 
 <section id="windows">
 <div class="text"><h2>Windows</h2>
 <p>You need Git, <code>uv</code> and the .NET 8 SDK. The app ends up in <code>dist\windows\Pinna2HRTF</code>.</p>
-<p>The last command makes an installer in <code>dist\</code>. It also needs <a href="https://jrsoftware.org/isdl.php">Inno Setup 7</a>. The installer isn’t signed, so Windows may show a warning.</p></div>
+<p>The last command makes an installer in <code>dist\</code>. It also needs <a href="https://jrsoftware.org/isdl.php">Inno Setup 7</a>. The installer isn't signed, so Windows may show a warning.</p></div>
 <div class="side"><pre><code>.\Scripts\prepare_windows_external_tools.ps1
 .\Scripts\build_windows_port.ps1
 .\Scripts\build_windows_installer.ps1</code></pre></div></section>
@@ -72,8 +72,8 @@ bash Scripts/build_release_app.sh --installer</code></pre></div></section>
 
 <section id="models">
 <div class="text"><h2>Core ML models and icon</h2>
-<p>The Mac build converts the Mesh2PPM models to Core ML and leaves PyTorch out of the app. It caches them in <code>build/coreml/</code> and checks their predictions. Tiny differences can still change the graded mesh, so that check doesn’t prove identical HRTFs.</p>
-<p>If Icon Studio’s exporter is missing, point <code>PINNA2HRTF_ICON_ASSETS</code> to a folder with <code>Assets.car</code>, <code>Pinna2HRTF.icns</code> and a <code>provenance.json</code> whose <code>source_sha256</code> matches the icon source.</p></div>
+<p>The Mac build converts the Mesh2PPM models to Core ML and leaves PyTorch out of the app. It caches them in <code>build/coreml/</code> and checks their predictions. Tiny differences can still change the graded mesh, so that check doesn't prove identical HRTFs.</p>
+<p>If Icon Studio's exporter is missing, point <code>PINNA2HRTF_ICON_ASSETS</code> to a folder with <code>Assets.car</code>, <code>Pinna2HRTF.icns</code> and a <code>provenance.json</code> whose <code>source_sha256</code> matches the icon source.</p></div>
 </section>
 
 <section id="license">

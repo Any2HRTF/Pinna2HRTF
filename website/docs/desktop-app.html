@@ -43,7 +43,7 @@
 <section id="install">
 <div class="text"><h2>Install</h2>
 <p><b>macOS 14 or later, Apple Silicon.</b> Drag the app from the DMG to Applications. If macOS blocks it, choose <b>Open Anyway</b> in System Settings, Privacy &amp; Security.</p>
-<p><b>Windows 10 (2004) or 11, x64.</b> Run the installer. It isn’t signed, so Windows may warn you. ARM is untested.</p></div>
+<p><b>Windows 10 (2004) or 11, x64.</b> Run the installer. It isn't signed, so Windows may warn you. ARM is untested.</p></div>
 </section>
 
 <section id="steps">
@@ -55,14 +55,14 @@
 <section id="head-model">
 <div class="text"><h2>Head</h2>
 <p>The app builds an egg-shaped head around your ears, sized from the distance between them. Clear a field to go back to the measured value.</p>
-<p><b>Ear distance</b> is the mean distance of the ears from the head centre. <b>Ear offset</b> shifts both ears towards the person’s left. With ears at 75 mm (left) and 70 mm (right), the distance is 72.5 mm and the offset +2.5 mm.</p></div>
+<p><b>Ear distance</b> is the mean distance of the ears from the head centre. <b>Ear offset</b> shifts both ears towards the person's left. With ears at 75 mm (left) and 70 mm (right), the distance is 72.5 mm and the offset +2.5 mm.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/simulation-mesh.jpg" data-light-href="../assets/screenshots/simulation-mesh.jpg" data-dark-href="../assets/screenshots/simulation-mesh-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/simulation-mesh-dark.png"><img src="../assets/screenshots/simulation-mesh.jpg" alt="Head model settings with ear distance, ear offset and head shape" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 
 <section id="torso">
 <div class="text"><h2>Torso</h2>
 <p><b>Geometric</b> adds a neck and upper torso to the mesh. Their size comes from average proportions, not from your scan.</p>
 <p><b>Acoustic</b> keeps the torso out of the simulation and adds its reflection and shadow during export. It is an experimental model. You can change its gain, shadow and mix without simulating again. A new delay model or angular gap needs Simulation setup.</p>
-<p>Switching to or from Geometric always needs a new simulation. Switching between Off and Acoustic only does if the grid has to change.</p></div>
+<p>Switching to or from Geometric always needs a new simulation. Switching between Off and Acoustic needs one only if the grid has to change.</p></div>
 </section>
 
 <section id="viewers">
@@ -78,7 +78,7 @@
 
 <section id="project-defaults">
 <div class="text"><h2>Defaults for new projects</h2>
-<p>Set them in <b>Settings, Project Defaults</b> on a Mac, or <b>Help, App settings, Project Defaults</b> on Windows. Existing projects don’t change.</p>
+<p>Set them in <b>Settings, Project Defaults</b> on a Mac, or <b>Help, App settings, Project Defaults</b> on Windows. Existing projects don't change.</p>
 <p>You can save the defaults to a file and load them on another computer. The file includes the project location and grid path, so check that both exist there.</p></div>
 </section>
 

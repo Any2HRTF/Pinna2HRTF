@@ -69,7 +69,7 @@
   {
     "id": "head.ear_offset",
     "title": "Ear offset",
-    "description": "Lateral offset of the ear attachment midpoint from the head center, in mm; positive values are toward the person's left. Measured automatically from both ear meshes, or zero with a single ear. Enter zero to center the attachment positions; clearing restores the measured offset.",
+    "description": "Lateral offset of the ear attachment midpoint from the head center, in mm. Positive values are toward the person's left. Measured from both ear meshes, or zero with a single ear. Enter zero to center the attachment positions. Clear the field to restore the measured offset.",
     "publications": []
   },
   {
@@ -93,7 +93,7 @@
   {
     "id": "head.taper_percent",
     "title": "Head taper (%)",
-    "description": "Changes the head width with height. Positive values widen the head above the ear axis and narrow it below; negative values do the opposite. At ±100 %, the width factor changes by 0.01 per millimetre. Default: 20 %.",
+    "description": "Changes the head width with height. Positive values widen the head above the ear axis and narrow it below. Negative values do the opposite. At ±100 %, the width factor changes by 0.01 per millimetre. Default: 20 %.",
     "publications": []
   },
   {
@@ -151,7 +151,7 @@
   {
     "id": "mesh_grading.skip",
     "title": "Mesh grading",
-    "description": "Uses distance from the active ear and surface curvature to adapt the mesh resolution before simulation. Turn grading off to simulate the stitched mesh at its original resolution, which can substantially increase runtime and memory use. On by default.",
+    "description": "Uses distance from the active ear and surface curvature to adapt the mesh resolution before simulation. Turn grading off to simulate the stitched mesh at its original resolution. That mesh may have ten or more times as many faces, so NumCalc needs more time and memory. On by default.",
     "publications": [
       {
         "title": "Palm et al. (2021)",
@@ -276,13 +276,13 @@
   {
     "id": "scan.enabled",
     "title": "Prepare ears from a head scan",
-    "description": "Crop and prepare selected ears from an aligned head scan. You can edit the prepared meshes before preprocessing.",
+    "description": "Crop and prepare selected ears from an aligned head scan. You can edit the prepared meshes before Simulation setup.",
     "publications": []
   },
   {
     "id": "scan.path",
     "title": "Full-head scan",
-    "description": "Select an aligned head scan in millimetres. Prepared ears are saved in the project’s Prepared folder.",
+    "description": "Select an aligned head scan in millimetres. Prepared ears are saved in the project's Prepared folder.",
     "publications": []
   },
   {
@@ -336,7 +336,7 @@
   {
     "id": "postprocessing.spatial_upsampling",
     "title": "Spatial HRTF upsampling",
-    "description": "Adds source directions by interpolating the HRIRs, with the arrival times modelled separately. Results are saved in Upsampled; the original files are kept.",
+    "description": "Adds source directions by interpolating the HRIRs, with the arrival times modelled separately. Results are saved in Upsampled. The original files are kept.",
     "publications": [
       {
         "title": "Ziegelwanger and Majdak (2014)",
@@ -396,7 +396,7 @@
   {
     "id": "defaults.project_location",
     "title": "Default project location",
-    "description": "New projects receive a unique subfolder here. Leave this unset to use Projects inside the active app profile; existing projects keep their save locations.",
+    "description": "New projects receive a unique subfolder here. Leave this unset to use Projects inside the active app profile. Existing projects keep their save locations.",
     "publications": []
   },
   {
@@ -408,13 +408,13 @@
   {
     "id": "defaults.input_source",
     "title": "Default input source",
-    "description": "Choose separate ear meshes or a full-head scan for new projects. Full-head scans must be aligned and cropped into ear meshes before simulation preparation.",
+    "description": "Choose separate ear meshes or a full-head scan for new projects. Full-head scans must be aligned and cropped into ear meshes before Simulation setup.",
     "publications": []
   },
   {
     "id": "defaults.ear_model_method",
     "title": "Default parametric ear model method",
-    "description": "Automatic with Mesh2PPM predicts the parametric ear model from each ear mesh; Manual PPM fitting lets you fit and save it yourself. Each project can change this choice later.",
+    "description": "Automatic with Mesh2PPM predicts the parametric ear model from each ear mesh. Manual PPM fitting lets you fit and save it yourself. Each project can change this choice later.",
     "publications": []
   },
   {
@@ -492,13 +492,13 @@
   {
     "id": "acoustic_torso.max_angular_gap_deg",
     "title": "Maximum angular gap",
-    "description": "Largest permitted angular gap between a reflection query and a simulated direction. Simulation setup adds helper directions when needed; the exported SOFA retains only the requested grid.",
+    "description": "Largest permitted angular gap between a reflection query and a simulated direction. Simulation setup adds helper directions when needed. The exported SOFA file contains only the requested grid.",
     "publications": []
   },
   {
     "id": "acoustic_torso.delay_model",
     "title": "Delay model",
-    "description": "Select how the extra arrival time of the torso reflection is calculated. Algazi is the default; Reijniers replaces the delay calculation while retaining Algazi’s apparent reflection direction.",
+    "description": "Select how the extra arrival time of the torso reflection is calculated. Algazi is the default. Reijniers replaces the delay calculation but keeps Algazi's apparent reflection direction.",
     "publications": [
       {
         "title": "Algazi et al. (2002)",
@@ -519,7 +519,7 @@
   {
     "id": "acoustic_torso.apply_shadow",
     "title": "Apply torso shadow",
-    "description": "Apply the acoustic model’s direction-dependent shadow filter together with the reflection. This affects SOFA export only.",
+    "description": "Apply the acoustic model's direction-dependent shadow filter together with the reflection. This affects SOFA export only.",
     "publications": [
       {
         "title": "Algazi et al. (2002)",

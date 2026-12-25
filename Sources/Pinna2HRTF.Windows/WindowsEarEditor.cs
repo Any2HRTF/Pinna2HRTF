@@ -40,7 +40,7 @@ public partial class MainWindow
         if (status == null || selectedProject != project) return;
         if (project.Settings.ScanPreparation.Enabled && !status.ScanPreparationCurrent)
         {
-            AppendLog("Run Ear preparation & modelling before editing a prepared ear.", project.Id);
+            AppendLog("Run Preparation before editing a prepared ear.", project.Id);
             return;
         }
         var settings = project.Settings.ScanPreparation;
@@ -751,7 +751,7 @@ public partial class MainWindow
             var opened = await SessionBackendAsync(new Dictionary<string, object> { ["action"] = "open", ["source"] = source, ["original_source"] = preparedSource, ["output"] = first, ["frame"] = Path.Combine(workspace, "frame") });
             if (session.IsCancellationRequested) return null;
             originalSha = opened.GetProperty("source_sha256").GetString() ?? "";
-            versions.Add(first); currentIndex = 0; isBusy = false; UpdateMesh(first); message.Text = $"{faceCount:N0} faces · Original mesh is preserved."; UpdateControls();
+            versions.Add(first); currentIndex = 0; isBusy = false; UpdateMesh(first); message.Text = $"{faceCount:N0} faces · Original mesh is kept."; UpdateControls();
             Root.IsHitTestVisible = false;
             editorWindow.Activate();
             await closed.Task;

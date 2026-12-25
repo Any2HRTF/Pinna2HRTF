@@ -422,7 +422,7 @@ public partial class MainWindow
         var right = PreprocessingMesh(project, "right") ?? (File.Exists(project.RightEar) ? project.RightEar : null);
         var values = await InspectGeometry(left, right, HeadGeometry.Arguments(project.Settings.Preprocessing, project.Settings.Preprocessing.EarDistance));
         if (stamp != EarDistanceInputStamp(project))
-            throw new InvalidOperationException("Project inputs changed while measuring ear distance. Start preprocessing again.");
+            throw new InvalidOperationException("Project inputs changed while measuring ear distance. Run Simulation setup again.");
         if (!HeadGeometry.NeedsWarning(values.Distance)) return true;
         var dialog = new ContentDialog {
             Title = "Ear meshes are close to the head center",
@@ -433,7 +433,7 @@ public partial class MainWindow
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary)
         {
             if (stamp != EarDistanceInputStamp(project))
-                throw new InvalidOperationException("Project inputs changed while the warning was open. Start preprocessing again.");
+                throw new InvalidOperationException("Project inputs changed while the warning was open. Run Simulation setup again.");
             return true;
         }
         queuedStages.Remove(project.Id);

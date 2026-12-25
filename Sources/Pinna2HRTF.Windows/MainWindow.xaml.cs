@@ -2572,7 +2572,7 @@ public partial class MainWindow : Window
                 donePositionButton.IsEnabled = true;
             }
             else
-                AppendLog("Could not hit the active mesh at the selected position. Try clicking directly on the mesh surface.", selectedProject?.Id);
+                AppendLog("The click missed the mesh. Click on its surface.", selectedProject?.Id);
         }
         else if (primaryClick && scanAlignmentMode && !alignmentPreviewing && !alignmentLoadingRing.IsActive
             && !alignmentDiscardPromptOpen && pendingAlignment == null && mode == MeshPointerMode.Rotate && wasClick
@@ -2593,7 +2593,7 @@ public partial class MainWindow : Window
                 if (scanAlignmentLandmarks.Count == AlignmentLandmarks.Length) _ = PreviewOrSaveAlignmentAsync(previewOnly: true);
             }
             else
-                AppendLog("Click directly on the scan surface to place each landmark.", selectedProject?.Id);
+                AppendLog("Click the scan surface to place each landmark.", selectedProject?.Id);
         }
     }
 
@@ -2639,7 +2639,7 @@ public partial class MainWindow : Window
         {
             var available = selectedProject != null && File.Exists(PreprocessingMesh(selectedProject, side));
             button.IsEnabled = placementSide == null && available && selectedProject != null && !runs.ContainsKey(selectedProject.Id);
-            var tooltipText = available ? $"Place the {side} microphone on the mesh used for preprocessing." :
+            var tooltipText = available ? $"Place the {side} microphone on the mesh used for Simulation setup." :
                 selectedProject != null && InferenceIsAutomatic(selectedProject) ? $"Run Mesh2PPM to create the predicted {side} ear first." : $"Select an input {side} ear first.";
             if (ToolTipService.GetToolTip(host) is ToolTip tooltip && !string.Equals(tooltip.Content as string, tooltipText, StringComparison.Ordinal))
                 tooltip.Content = tooltipText;
@@ -2715,7 +2715,7 @@ public partial class MainWindow : Window
             if (!ReferenceEquals(session, placementCancellation) || !PlacementIsCurrent()) return;
             pendingMicrophonePosition = new ManualMicrophonePosition { X = position.X, Y = position.Y, Z = position.Z, MeshPath = mesh, MeshIdentity = MeshIdentity(mesh) };
             UpdateMicrophoneMarker(position);
-            placementCoordinates.Text = $"{side} mic: {position.X:0.##}, {position.Y:0.##}, {position.Z:0.##} mm — press Done to save.";
+            placementCoordinates.Text = $"{side} mic: {position.X:0.##}, {position.Y:0.##}, {position.Z:0.##} mm. Press Done to save.";
             donePositionButton.IsEnabled = true;
         }
         catch (OperationCanceledException) { }
@@ -2781,7 +2781,7 @@ public partial class MainWindow : Window
             var dialog = new ContentDialog
             {
                 Title = "Reset workflow outputs?",
-                Content = "Changing the microphone position resets preprocessing and later outputs. Input meshes and Mesh2PPM prediction outputs will be kept.",
+                Content = "Changing the microphone position resets Simulation setup and later outputs. Input meshes and Mesh2PPM predictions are kept.",
                 PrimaryButtonText = "Reset and save",
                 CloseButtonText = "Cancel",
                 DefaultButton = ContentDialogButton.Close,
@@ -3018,7 +3018,7 @@ public partial class MainWindow : Window
             try
             {
                 capture = new PipelineLogCapture(logPath,
-                    $"Pinna2HRTF technical output\nProject: {project.Name}\nStage: {stage.Title}\nStarted: {startedAt.ToString("F", CultureInfo.CurrentCulture)}\nCommand: {executable} {string.Join(" ", info.ArgumentList.Select(OwnedProcess.Quote))}\n\n--- stdout and stderr ---",
+                    $"Pinna2HRTF technical output\nProject: {project.Name}\nStep: {stage.Title}\nStarted: {startedAt.ToString("F", CultureInfo.CurrentCulture)}\nCommand: {executable} {string.Join(" ", info.ArgumentList.Select(OwnedProcess.Quote))}\n\n--- stdout and stderr ---",
                     progress => DispatcherQueue.TryEnqueue(() => RecordPipelineEvent(progress, stage, project.Id, runId)),
                     message => DispatcherQueue.TryEnqueue(() => AppendLog("Could not save complete technical output: " + message, project.Id)));
                 technicalLogPaths[project.Id] = logPath;
@@ -3137,13 +3137,13 @@ public partial class MainWindow : Window
         var missing = required.Where(name => !File.Exists(Path.Combine(bin, name))).ToList();
         if (missing.Count > 0)
         {
-            AppendLog($"Preprocessing cannot start: missing native runtime file(s) in {bin}: {string.Join(", ", missing)}", project.Id);
+            AppendLog($"Simulation setup cannot start: missing native runtime file(s) in {bin}: {string.Join(", ", missing)}", project.Id);
             return false;
         }
         var wrongArchitecture = required.Where(name => !name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? false : !IsWindowsPe64(Path.Combine(bin, name))).ToList();
         if (wrongArchitecture.Count > 0)
         {
-            AppendLog($"Preprocessing cannot start: runtime file(s) are not 64-bit Windows binaries: {string.Join(", ", wrongArchitecture)}", project.Id);
+            AppendLog($"Simulation setup cannot start: runtime file(s) are not 64-bit Windows binaries: {string.Join(", ", wrongArchitecture)}", project.Id);
             return false;
         }
         var coreLibraries = new[] { "libgcc_s_seh-1.dll", "libstdc++-6.dll", "libwinpthread-1.dll", "libpmp.dll" };
@@ -3157,7 +3157,7 @@ public partial class MainWindow : Window
                 if (handle == IntPtr.Zero)
                 {
                     var error = Marshal.GetLastWin32Error();
-                    AppendLog($"Preprocessing cannot start: Windows could not load {fullPath} (Win32 error {error}). Check dependent DLLs or Windows Security quarantine.", project.Id);
+                    AppendLog($"Simulation setup cannot start: Windows could not load {fullPath} (Win32 error {error}). Check dependent DLLs or Windows Security quarantine.", project.Id);
                     return false;
                 }
                 loaded.Add(handle);
@@ -3333,8 +3333,8 @@ public partial class MainWindow : Window
         ScrollViewer.SetVerticalScrollBarVisibility(details, ScrollBarVisibility.Auto);
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
-            Text = paths.Length == 1 ? "Pinna2HRTF didn’t create this file. It moves to Recovered files."
-                : $"Pinna2HRTF didn’t create these {paths.Length} files. They move to Recovered files." });
+            Text = paths.Length == 1 ? "Pinna2HRTF didn't create this file. It moves to Recovered files."
+                : $"Pinna2HRTF didn't create these {paths.Length} files. They move to Recovered files." });
         panel.Children.Add(details);
         var open = new HyperlinkButton { Content = "Show in File Explorer", Padding = new Thickness(0) };
         open.Click += (_, _) =>
@@ -4107,11 +4107,11 @@ record Artifact(string Title, string Path, string? Side = null, bool IsHeadPrevi
 // Value is the internal stage id (receipts, logs); Command is the CLI command named after the workflow step.
 record Stage(string Value, string Title, string Command)
 {
-    public static readonly Stage ScanPreparation = new("scan-preparation", "Scan Preparation", "preparation");
-    public static readonly Stage Inference = new("inference", "Mesh2PPM Inference", "ear-model");
-    public static readonly Stage Preprocessing = new("preprocessing", "Preprocessing", "simulation-setup");
-    public static readonly Stage Numcalc = new("numcalc", "NumCalc", "calculation");
-    public static readonly Stage Postprocessing = new("postprocessing", "Postprocess", "sofa-export");
+    public static readonly Stage ScanPreparation = new("scan-preparation", "Preparation", "preparation");
+    public static readonly Stage Inference = new("inference", "Parametric ear model", "ear-model");
+    public static readonly Stage Preprocessing = new("preprocessing", "Simulation setup", "simulation-setup");
+    public static readonly Stage Numcalc = new("numcalc", "Calculation", "calculation");
+    public static readonly Stage Postprocessing = new("postprocessing", "SOFA export", "sofa-export");
     public static Stage[] GetValues() => [ScanPreparation, Inference, Preprocessing, Numcalc, Postprocessing];
 }
 

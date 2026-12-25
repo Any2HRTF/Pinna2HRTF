@@ -209,7 +209,7 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                     )
                     print(
                         f"Warning: estimated RAM for {project.name}, {frequency:g} Hz is {required_ram:.2f} GB; "
-                        f"only {available_ram:.2f} GB is currently available with a 10% safety margin.",
+                        f"only {available_ram:.2f} GB is available with a 10% safety margin.",
                         flush=True,
                     )
                 log_path = source_dir / f"NC{step}-{step}_log.txt"

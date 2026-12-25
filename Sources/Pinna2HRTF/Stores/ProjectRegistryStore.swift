@@ -43,8 +43,8 @@ final class ProjectRegistryStore: @unchecked Sendable {
         if originalExists || FileManager.default.fileExists(atPath: backupURL.path) {
             savingBlocked = true
             recoveryMessage = backup != nil
-                ? "The project list could not be read. A saved backup is available. Restore it to continue saving changes; the original file will be preserved."
-                : "The project list could not be read. The original file is protected. You can start an empty list while preserving that file for recovery. Project files will remain in their current locations."
+                ? "The project list could not be read. A saved backup is available. Restore it to continue saving changes. The original file is kept."
+                : "The project list could not be read. You can start an empty list. The original file is kept for recovery, and project files stay where they are."
         }
         return backup ?? ProjectRegistry(projects: [], selectedProjectID: nil, environment: Defaults.environment(root: rootURL))
     }
@@ -100,14 +100,14 @@ final class ProjectRegistryStore: @unchecked Sendable {
             if FileManager.default.fileExists(atPath: url.path) {
                 guard let previous = try? Data(contentsOf: url) else {
                     savingBlocked = true
-                    recoveryMessage = "The project list on disk cannot be read. It has been preserved. Restore the in-memory project list to continue saving changes."
+                    recoveryMessage = "The project list on disk cannot be read. The file was not changed. Restore the in-memory project list to continue saving changes."
                     lastError = recoveryMessage
                     return false
                 }
                 if previous == data { lastGoodData = data; lastError = nil; return true }
                 guard previous == lastGoodData || decode(previous) != nil else {
                     savingBlocked = true
-                    recoveryMessage = "The project list on disk became unreadable. It has been preserved. Restore the in-memory project list to continue saving changes."
+                    recoveryMessage = "The project list on disk became unreadable. The file was not changed. Restore the in-memory project list to continue saving changes."
                     lastError = recoveryMessage
                     return false
                 }

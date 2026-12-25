@@ -22,11 +22,11 @@ enum Stage: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .scanPreparation: "Scan preparation"
-        case .inference: "Mesh2PPM inference"
-        case .preprocessing: "Preprocessing"
-        case .numcalc: "NumCalc"
-        case .postprocessing: "Postprocess"
+        case .scanPreparation: "Preparation"
+        case .inference: "Parametric ear model"
+        case .preprocessing: "Simulation setup"
+        case .numcalc: "Calculation"
+        case .postprocessing: "SOFA export"
         }
     }
 }

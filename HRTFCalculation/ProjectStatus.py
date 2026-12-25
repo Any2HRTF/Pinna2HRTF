@@ -314,7 +314,7 @@ class ProjectStatus:
                                    "stages": ["preprocessing"]})
         for side in self.pipeline_sides:
             if self.ear_edit(side) is not None and not self.ear_review_current(side):
-                result.append({"id": f"ear_edit.{side}", "message": f"The saved {side} ear edit is outdated. Edit again or use the original ear in Ear preparation & modelling.",
+                result.append({"id": f"ear_edit.{side}", "message": f"The saved {side} ear edit is outdated. Edit it again or use the original ear in Preparation.",
                                "stages": ["inference", "preprocessing"]})
         return result
 
@@ -336,7 +336,7 @@ class ProjectStatus:
         if self.output is None:
             return "Choose a save location."
         if self.scan.enabled and stage != "scan-preparation" and ("scan-preparation" not in completed or self.outcome("scan-preparation")):
-            return "Run Ear preparation & modelling first."
+            return "Run Preparation first."
         for path in (self.scan.scan_path,) if self.scan.enabled else (self.config.paths.left_ear, self.config.paths.right_ear):
             if path is not None and not path.exists():
                 return f"Input not found: {path.name}. Choose the file again."
@@ -347,7 +347,7 @@ class ProjectStatus:
             return self.conflict
         paths = self.config.paths
         if stage == "scan-preparation" and not self.scan.enabled:
-            return "Enable full-head scan preparation first."
+            return "Set the input source to a full-head scan first."
         if stage == "inference":
             if not self.config.inference.use_predictions_for_preprocessing:
                 return "Automatic with Mesh2PPM is not selected."
@@ -355,11 +355,11 @@ class ProjectStatus:
                 return "The selected model or checkpoint is missing."
         if stage == "preprocessing":
             if self.config.inference.use_predictions_for_preprocessing and ("inference" not in completed or self.outcome("inference")):
-                return "Run Ear preparation & modelling first."
+                return "Run Mesh2PPM first."
             if self.config.manual_ppm.enabled:
                 for side in self.pipeline_sides:
                     if getattr(self.config.manual_ppm, f"{side}_mesh") and not self.fit_current(side):
-                        return f"The saved manual {side} PPM fit is missing or its source ear has changed. Refit that ear before preprocessing."
+                        return f"The saved manual {side} PPM fit is missing or its source ear has changed. Refit that ear before Simulation setup."
             if not self.config.preprocessing.skip_mesh_grading and not os.access(paths.mesh_grading_executable, os.X_OK):
                 return "Mesh grading tool not found. Check the path in Settings."
             if not paths.mesh2hrtf_path.exists():
@@ -441,12 +441,12 @@ class ProjectStatus:
         if self.output is None:
             return ""
         if needs_rerun:
-            return "Simulation needs preprocessing"
+            return "Simulation setup is out of date"
         for stage, text in (("postprocessing", "HRTFs ready"), ("numcalc", "Simulation complete"), ("preprocessing", "Simulation ready")):
             if stage in completed:
                 return text
         if self.config.inference.use_predictions_for_preprocessing and "inference" in completed:
-            return "Mesh2PPM Inference ready"
+            return "Mesh2PPM predictions ready"
         return ""
 
     def report(self, include_solver_results=True):
@@ -497,7 +497,7 @@ class ProjectStatus:
         if self.output is None:
             return "Choose a save location."
         if not self.complete(stage, validate_receipt=False):
-            return "The task exited successfully, but its expected output files are missing, empty, or incomplete."
+            return "The task finished, but expected output files are missing, empty, or incomplete."
         if stage == "scan-preparation":
             from .Config import load_config
             from .ScanPreparation import validate_prepared

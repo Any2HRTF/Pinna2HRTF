@@ -190,7 +190,7 @@ def ear_canal_closer(ear, mode="legacy"):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--ear_path', type=str, required=True, help='Path to the ear mesh')
-    parser.add_argument('--export_path', type=str, required=False, default=None, help='Path to save the closed up ear to')
+    parser.add_argument('--export_path', type=str, required=False, default=None, help='Path for the closed ear mesh')
     parser.add_argument('--landmark_path', type=str, required=False, default=None, help='Path to save the estimated ear canal landmark')
     parser.add_argument('--side', type=str, required=False, default='auto', help='Ear side')
     parser.add_argument('--estimate-only', action='store_true')

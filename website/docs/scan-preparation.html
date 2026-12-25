@@ -46,7 +46,7 @@
 <ol>
 <li>the lowest point of the bone under the left eye</li><li>the same under the right eye</li><li>the left ear-canal entrance</li><li>the right ear-canal entrance</li><li>the tip of the nose</li>
 </ol>
-<p>Check the preview, click a landmark picture if you need to redo a point, then save. The app writes an aligned copy and leaves your scan alone.</p>
+<p>Check the preview, click a landmark picture if you need to redo a point, then save. The app writes an aligned copy and doesn't change your scan.</p>
 <p>Skip this if the scan is already aligned.</p>
 <details><summary>How the frame is defined</summary>
 <p>The first four points give the Frankfurt plane. Y runs from the right to the left ear canal. X points from the middle of the ear canals to the middle of the eye points, without its Y part. Z points up.</p>
@@ -56,7 +56,7 @@
 
 <section id="2-prepare-and-inspect-the-ears">
 <div class="text"><h2>Cut out the ears</h2>
-<p>Tick the ears you want and choose <b>Run Preparation</b>. Then look at each one in the preview. The app doesn’t search for the ear, so the crop can miss it.</p>
+<p>Tick the ears you want and choose <b>Run Preparation</b>. Then look at each one in the preview. The app doesn't search for the ear, so the crop can miss it.</p>
 <p>If you aligned the scan elsewhere, you may have to set the crop rotation to 90° or 270°.</p>
 <details><summary>What preparation does to the mesh</summary>
 <p>It crops the ear region, remeshes it to 0.75 mm edges (six iterations, at most 150,000 faces), rebuilds the surface with Screened Poisson at depth 7, restores the open edge and closes other holes. The result has to be one connected surface with one open edge.</p>
@@ -69,7 +69,7 @@
 <p><b>Select Faces</b> deletes what you select. Draw a lasso (<a href="desktop-app.html#ear-editor-gestures">⌥ drag or Alt-drag</a>), check it from another side, then choose <b>Delete Selected Faces</b>. Only visible faces are selected unless you turn on <b>Select through mesh</b>.</p>
 <p><b>Cutting Plane</b> removes everything on the red side. Pick an axis or type a normal, move the plane, then choose <b>Apply Open Cut</b>.</p>
 <p><b>Keep Largest Component</b> removes loose bits.</p>
-<p><b>Save Ear</b> is unavailable while faces are selected or the plane is active. The ear must be one connected surface with one open edge and at most one canal opening. Leave the cut open, the app closes the canal later.</p></div>
+<p><b>Save Ear</b> is unavailable while faces are selected or the plane is active. The ear must be one connected surface with one open edge and at most one canal opening. Leave the cut open. The app closes the canal later.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/ear-face-selection.png" data-light-href="../assets/screenshots/ear-face-selection.png" data-dark-href="../assets/screenshots/ear-face-selection-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-face-selection-dark.png"><img src="../assets/screenshots/ear-face-selection.png" alt="Ear editor with faces selected in red" width="2360" height="1624" loading="lazy"></picture></a></figure><figure><a href="../assets/screenshots/ear-cutting-plane.png" data-light-href="../assets/screenshots/ear-cutting-plane.png" data-dark-href="../assets/screenshots/ear-cutting-plane-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/ear-cutting-plane-dark.png"><img src="../assets/screenshots/ear-cutting-plane.png" alt="Ear editor with a cutting plane and the part to remove in red" width="2360" height="1624" loading="lazy"></picture></a></figure></div></section>
 
 <section id="automate-scan-preparation">

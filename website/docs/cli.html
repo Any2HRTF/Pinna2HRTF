@@ -42,7 +42,7 @@
     <div class="intro"><h1>The command line</h1><p>The CLI runs the same steps as the app. The app itself uses it for all processing.</p></div>
 <section id="install-the-python-environment">
 <div class="text"><h2>Install</h2>
-<p>You need <a href="https://git-scm.com/install/">Git</a> and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. On macOS you also need the Xcode Command Line Tools, on Linux a C/C++ toolchain, Make and the libraries Blender’s <code>bpy</code> needs. The Windows script installs MSYS2 if it’s missing.</p>
+<p>You need <a href="https://git-scm.com/install/">Git</a> and <a href="https://docs.astral.sh/uv/getting-started/installation/">uv</a>. On macOS you also need the Xcode Command Line Tools, on Linux a C/C++ toolchain, Make and the libraries Blender's <code>bpy</code> needs. The Windows script installs MSYS2 if it's missing.</p>
 <p>The last line downloads and builds the simulation tools. You only do that once.</p></div>
 <div class="side"><pre><code>git clone https://github.com/Any2HRTF/Pinna2HRTF.git
 cd Pinna2HRTF
@@ -56,7 +56,7 @@ bash Scripts/prepare_external_tools.sh
 <section id="configure-a-run">
 <div class="text"><h2>Run from a YAML file</h2>
 <p>Write a template, fill in your paths and settings, check the plan, then run it.</p>
-<p>Relative paths start from the YAML file. Set an ear you don’t have to <code>null</code>. Results go next to the YAML file unless you set <code>paths.output_dir</code>.</p>
+<p>Relative paths start from the YAML file. Set an ear you don't have to <code>null</code>. Results go next to the YAML file unless you set <code>paths.output_dir</code>.</p>
 <p>Repeat <code>--stage</code> to run several steps. A step you name runs even if <code>enabled</code> is false in the file.</p></div>
 <div class="side"><pre><code>uv run Pinna2HRTF run-config --write-template pinna2hrtf.yaml
 uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all --dry-run
@@ -69,7 +69,7 @@ uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre></
 <div class="side"><div class="table"><table><thead><tr><th>Command</th><th>Does</th><th>Writes</th></tr></thead><tbody><tr><td><code>preparation</code></td><td>Cuts the ears out of a head scan</td><td><code>Prepared/</code></td></tr><tr><td><code>ear-model</code></td><td>Predicts ears with Mesh2PPM</td><td><code>Intermediates/</code></td></tr><tr><td><code>simulation-setup</code></td><td>Builds the mesh and NumCalc project</td><td><code>Projects/</code></td></tr><tr><td><code>calculation</code></td><td>Runs NumCalc</td><td><code>Projects/</code></td></tr><tr><td><code>sofa-export</code></td><td>Exports and processes the results</td><td>SOFA files</td></tr></tbody></table></div></div></section>
 
 <section id="stale">
-<div class="text"><h2>When a step refuses to run</h2>
+<div class="text"><h2>When earlier results are out of date</h2>
 <p>Each step records what it used. If the ears, grid or settings changed since, the next step stops and you have to run the earlier one again.</p>
 <p>Mesh2PPM predictions are only used if you set <code>inference.use_predictions_for_preprocessing</code> to <code>true</code>. If they are out of date, you get <code>StageNotCurrent</code>.</p>
 <p>Without YAML, <code>simulation-setup --export-path</code> keeps one previous export per ear as <code>.previous</code>. It asks before it deletes an older one. <code>--replace-previous-backup</code> confirms in scripts.</p></div>
@@ -86,13 +86,13 @@ uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre></
 <section id="mesh-grading">
 <div class="text"><h2>Mesh grading</h2>
 <p>The mesh gets coarser with distance from the ear and finer where the surface curves (<a href="https://pub.dega-akustik.de/DAGA_2021/data/articles/000414.pdf">Palm et al., 2021</a>). Tune it with <code>mesh_min_edge_length</code>, <code>mesh_max_edge_length</code>, <code>mesh_max_error</code>, <code>mesh_gamma</code> and <code>mesh_gamma_opposite</code>.</p>
-<p><code>skip_mesh_grading: true</code> turns it off. The mesh is then about fifteen times larger. Mesh2HRTF stops if it reaches the grid’s first node number, 300,000 for the ARI grid.</p></div>
+<p><code>skip_mesh_grading: true</code> turns it off. The mesh is then about fifteen times larger. Mesh2HRTF stops if it reaches the grid's first node number, 300,000 for the ARI grid.</p></div>
 </section>
 
 <section id="head-shape">
 <div class="text"><h2>Head</h2>
 <p>The head is an ellipsoid. Its radius is 1.01 times the mean ear distance unless you set <code>head_radius_mm</code>.</p>
-<p>Taper makes the head wider above the ears and narrower below: <code>y *= 1 + z * head_taper_percent / 10000</code>, applied before the height factor. So it isn’t a percentage of the head width.</p>
+<p>Taper makes the head wider above the ears and narrower below: <code>y *= 1 + z * head_taper_percent / 10000</code>, applied before the height factor. So it isn't a percentage of the head width.</p>
 <p><code>Pinna2HRTF geometry --config project.yaml</code> prints the resulting distances and dimensions.</p></div>
 <div class="side"><div class="table"><table><thead><tr><th>Under <code>preprocessing</code></th><th>Default</th><th></th></tr></thead><tbody><tr><td><code>ear_distance</code></td><td>measured</td><td>Mean distance from the head centre</td></tr><tr><td><code>ear_lateral_offset_mm</code></td><td>measured</td><td>Positive to the left. 0 with one ear</td></tr><tr><td><code>head_radius_mm</code></td><td>automatic</td><td></td></tr><tr><td><code>head_width_factor</code></td><td>1.39</td><td>Front to back</td></tr><tr><td><code>head_height_factor</code></td><td>1.5</td><td></td></tr><tr><td><code>head_taper_percent</code></td><td>20</td><td></td></tr></tbody></table></div></div></section>
 
@@ -108,13 +108,13 @@ uv run Pinna2HRTF run-config --config pinna2hrtf.yaml --stage all</code></pre></
 
 <section id="acoustic-torso">
 <div class="text"><h2>Acoustic torso</h2>
-<p><code>torso_mode: acoustic</code> adds a shoulder reflection and torso shadow during export, after Algazi et al. (2002). The simulated head has no torso. It’s an experimental structural model and doesn’t use the geometric torso’s size.</p>
+<p><code>torso_mode: acoustic</code> adds a shoulder reflection and torso shadow during export, after Algazi et al. (2002). The simulated head has no torso. It's an experimental structural model and doesn't use the geometric torso's size.</p>
 <p>Simulation setup adds helper directions to the grid so that every reflection has a simulated neighbour within <code>max_angular_gap_deg</code>. The export removes them again. The grid needs a single radius.</p>
 <p>After changing <code>max_angular_gap_deg</code>, <code>delay_model</code> or the grid, run Simulation setup again. The other settings only need a new export.</p>
 <details><summary>Model details</summary>
-<p>Reflection directions and delays follow Appendix A of Algazi (2002), the mix normalization and shadow filter Sections 7.1 and 7.2. With normalization, the direct and reflected sum is divided by <code>1 + gain</code>. You can use the Reijniers (2023) delay instead. Its 100 m source distance has nothing to do with the grid radius.</p>
+<p>Reflection directions and delays follow Appendix A of Algazi (2002), the mix normalization and shadow filter Sections 7.1 and 7.2. With normalization, the direct and reflected sum is divided by <code>1 + gain</code>. You can use the Reijniers (2023) delay instead. Its 100 m source distance is separate from the grid radius.</p>
 <p>Each reflection uses the nearest simulated direction, without blending. The delay is applied to its complex response. The model assumes 343 m/s, which shifts delays by less than one sample at 48 kHz compared with the simulation.</p>
-<p>The model’s frame has x to the right, y forward and z up, with azimuth clockwise. Pinna2HRTF converts from the SOFA frame by negating the azimuth: model (x, y, z) is SOFA (y, −x, z).</p>
+<p>The model's frame has x to the right, y forward and z up, with azimuth clockwise. Pinna2HRTF converts from the SOFA frame by negating the azimuth: model (x, y, z) is SOFA (y, −x, z).</p>
 <p>The uncorrected HRTF on the full grid stays in <code>Intermediates/Output2HRTF</code>.</p></details></div>
 <div class="side"><pre><code>preprocessing:
   torso_mode: acoustic
@@ -136,8 +136,8 @@ acoustic_torso:
 <section id="slurm">
 <div class="text"><h2>Slurm</h2>
 <p>Set <code>numcalc.mode: slurm</code> and your partition, QoS, memory, time limit and array size. Submit again to continue an interrupted run. Finished frequencies are skipped.</p>
-<p>While a job is queued or running, you can’t run other steps or reset. Run the export yourself once the jobs finish.</p>
-<p>If <code>squeue</code> and <code>sacct</code> can’t tell what happened to a job, the command fails and submits nothing.</p></div>
+<p>While a job is queued or running, you can't run other steps or reset. Run the export yourself once the jobs finish.</p>
+<p>If <code>squeue</code> and <code>sacct</code> don't report the state of a job, the command fails and submits nothing.</p></div>
 <div class="side"><pre><code># cancel the submitted jobs
 uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --cancel
 # run on this machine instead, once
@@ -147,7 +147,7 @@ uv run Pinna2HRTF calculation --config pinna2hrtf.yaml --numcalc-mode local</cod
 <div class="text"><h2>SOFA files</h2>
 <p><code>&lt;rate&gt;</code> is twice the highest simulated frequency, or the rate you resample to. Files with an acoustic torso have <code>_acTorso</code> in their names.</p>
 <p>The first receiver is the left ear (+y), the second the right (−y), each at its microphone position in metres. Source positions are spherical and in grid order.</p>
-<p>The HRTF is Mesh2HRTF’s complex pressure relative to the free field at the head centre. The HRIR is its inverse transform with a causal shift of 30 cm and <code>Data.Delay</code> set to zero.</p>
+<p>The HRTF is Mesh2HRTF's complex pressure relative to the free field at the head centre. The HRIR is its inverse transform with a causal shift of 30 cm and <code>Data.Delay</code> set to zero.</p>
 <p>Runs from YAML apply a −30 dB level offset, resample HRIRs to 48 kHz and overwrite the output folder. Change that with <code>normalize</code>, <code>level_offset_db</code>, <code>resample_hrirs</code> and <code>overwrite</code> under <code>postprocessing</code>. <code>sofa-export</code> without YAML does none of it and never overwrites.</p></div>
 <div class="side"><div class="table"><table><thead><tr><th></th><th>Both ears</th><th>One ear</th></tr></thead><tbody><tr><td>File</td><td><code>HRTF_&lt;grid&gt;_merged.sofa</code><br><code>HRIR_&lt;grid&gt;_merged_&lt;rate&gt;Hz.sofa</code></td><td><code>HRTF_&lt;grid&gt;.sofa</code><br><code>HRIR_&lt;grid&gt;_&lt;rate&gt;Hz.sofa</code></td></tr><tr><td>Convention</td><td>SimpleFreeFieldHRTF 1.0<br>SimpleFreeFieldHRIR 1.0</td><td>GeneralTF 2.0<br>GeneralFIR 1.0</td></tr></tbody></table></div></div></section>
   </main>

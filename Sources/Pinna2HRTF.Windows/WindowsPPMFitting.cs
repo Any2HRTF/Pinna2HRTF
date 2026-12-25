@@ -47,7 +47,7 @@ public partial class MainWindow
         var identity = await Task.Run(() => { using var fresh = FileFingerprints.Fresh(); return MeshIdentity(source); });
         var workspace = Path.Combine(Path.GetTempPath(), "pinna-ppm-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(workspace);
         var preview = Path.Combine(workspace, "preview.meshbin");
-        var editor = new NativeEditor($"Manual PPM Fit — {side} ear", Root); editorWindows.Add(editor.Window);
+        var editor = new NativeEditor($"Manual PPM Fit, {side} ear", Root); editorWindows.Add(editor.Window);
         fittingWindows[fittingKey] = editor.Window;
         void ForgetWindow() { if (fittingWindows.TryGetValue(fittingKey, out var current) && ReferenceEquals(current, editor.Window)) fittingWindows.Remove(fittingKey); }
         editor.Window.Closed += (_, _) => ForgetWindow();
@@ -354,7 +354,7 @@ public partial class MainWindow
                 var generated=Path.Combine(workspace,"fit.stl"); var blend=Path.Combine(workspace,"fit.blend");
                 var result=await worker.ExecuteAsync(new { action="save",parameters,controls=values,output=generated,blend_output=blend,mirror_y=side=="right" },lifetime.Token);
                 freshTarget = await Task.Run(() => { using var fresh = FileFingerprints.Fresh(); return MeshIdentity(source); });
-                if (lifetime.IsCancellationRequested || freshTarget!=identity) throw new IOException("The target changed while saving; the previous fit is preserved.");
+                if (lifetime.IsCancellationRequested || freshTarget!=identity) throw new IOException("The target changed while saving. The previous fit was kept.");
                 var folder=Path.Combine(project.SaveLocation,"Manual PPM");
                 var files = new Dictionary<string, byte[]>();
                 var templateCopy=template;
@@ -372,7 +372,7 @@ public partial class MainWindow
                 project.Settings.ManualPPM.TemplateBlend=templateCopy;project.Settings.SelectEarModel("manual");
                 project.Settings.Preprocessing.SourcePositionInputLeft=null;project.Settings.Preprocessing.SourcePositionInputRight=null;
                 savedControls = CurrentControls();
-                Persist();if(selectedProject==project){LoadSelectedProject();RefreshArtifacts();}RefreshPipelineStatus();if(!lifetime.IsCancellationRequested)editor.Status.Text="Manual fit saved and selected for preprocessing.";
+                Persist();if(selectedProject==project){LoadSelectedProject();RefreshArtifacts();}RefreshPipelineStatus();if(!lifetime.IsCancellationRequested)editor.Status.Text="Manual fit saved and selected for Simulation setup.";
             }
             catch(Exception error){if(!lifetime.IsCancellationRequested)editor.Status.Text=error.Message;}
             finally{busy=false;if(!lifetime.IsCancellationRequested){save.IsEnabled=true;HistoryState();}}

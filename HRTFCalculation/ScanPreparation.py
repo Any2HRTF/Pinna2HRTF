@@ -394,7 +394,7 @@ _validated_prepared_ears = set()
 
 
 def validate_prepared(config):
-    """Check provenance and actual serialized topology before consuming outputs."""
+    """Check where the prepared ears came from and that their saved meshes are valid before using them."""
     folder = config.paths.output_dir / "Prepared"
     report = json.loads((folder / "mesh_preparation.json").read_text())
     signature = report.get("signature", {})
@@ -406,14 +406,14 @@ def validate_prepared(config):
         expected.pop(key, None)
     if (report.get("status") != "completed" or recorded != expected or signature.get("source_sha256") != current["source_sha256"]
             or report.get("lateral_centring", "bounding_box") != lateral_centring(config)):
-        raise ValueError("Scan preparation is out of date; run Scan Preparation again.")
+        raise ValueError("The prepared ears are out of date. Run Preparation again.")
     for side, selected in (("left", config.scan_preparation.prepare_left), ("right", config.scan_preparation.prepare_right)):
         if not selected:
             continue
         path = folder / f"{side.title()}.stl"
         digest = cached_sha256(path)
         if report["ears"][side]["sha256"] != digest:
-            raise ValueError(f"Prepared {side} ear was changed; run Scan Preparation again.")
+            raise ValueError(f"The prepared {side} ear was changed. Run Preparation again.")
         if digest in _validated_prepared_ears:
             continue
         mesh = load_mesh(path, process=True)
@@ -427,7 +427,7 @@ def validate_prepared(config):
 def prepare_scan(config, logger=print):
     settings = config.scan_preparation
     if settings.scan_path is None or settings.rotation_degrees is None:
-        raise ValueError("Choose a full-head scan and an explicit crop rotation before scan preparation.")
+        raise ValueError("Choose a full-head scan and a crop rotation before Preparation.")
     if not settings.prepare_left and not settings.prepare_right:
         raise ValueError("Select at least one ear to prepare.")
     source = Path(settings.scan_path)
@@ -448,15 +448,15 @@ def prepare_scan(config, logger=print):
             if not enabled:
                 continue
             emit_live_event(f"{side.title()} ear · Cropping and remeshing")
-            logger(f"Scan preparation: cropping and remeshing {side} ear")
+            logger(f"Preparation: cropping and remeshing {side} ear")
             planes = cut_planes(side, settings)
             remeshed = remesh(cut_side(mesh, side, settings), work / f"{side}_remeshed.stl", degrees, settings.target_edge_mm)
             emit_live_event(f"{side.title()} ear · Closing mesh holes")
-            logger(f"Scan preparation: Screened Poisson hole closing, {side} ear")
+            logger(f"Preparation: Screened Poisson hole closing, {side} ear")
             poisson = screened_poisson(remeshed, work / f"{side}_poisson.ply")
             ready_path = work / f"{side.title()}.stl"
             emit_live_event(f"{side.title()} ear · Restoring and checking the attachment boundary")
-            logger(f"Scan preparation: restoring and validating {side} attachment boundary")
+            logger(f"Preparation: restoring and validating {side} attachment boundary")
             ready, inset = restore_attachment_boundary(poisson, planes, degrees, ready_path, settings.target_edge_mm)
             if np.sign(np.mean(ready.vertices[:, 1])) != (1 if side == "left" else -1):
                 raise ValueError(f"Prepared {side} ear is on the wrong side. Review the scan's crop rotation and alignment.")
@@ -471,7 +471,7 @@ def prepare_scan(config, logger=print):
         write_json(output / "mesh_preparation.json", report)
     validate_prepared(config)
     emit_live_event("Prepared ears passed validation")
-    logger(f"Scan preparation completed: {output}")
+    logger(f"Preparation completed: {output}")
 
 
 def record_stage(config, stage, outputs):
@@ -491,18 +491,19 @@ def validate_stage(config, stage):
     folder = config.paths.output_dir / "Prepared"
     report = json.loads((folder / "mesh_preparation.json").read_text())
     path = folder / f"{stage}.json"
+    step = {"inference": "Mesh2PPM", "preprocessing": "Simulation setup"}[stage]
     if not path.exists():
-        raise ValueError(f"Run {stage} again after Scan Preparation.")
+        raise ValueError(f"Run {step} again after Preparation.")
     receipt = json.loads(path.read_text())
     if receipt.get("generation") != report["generation"]:
-        raise ValueError(f"Run {stage} again after Scan Preparation.")
+        raise ValueError(f"Run {step} again after Preparation.")
     from .MeshEditing import reviewed_inputs
     actual_inputs = {side: sha256(path) for side, path in zip(("left", "right"), reviewed_inputs(config)) if path is not None}
     recorded_inputs = receipt.get("input_ears", actual_inputs if not any((config.scan_preparation.reviewed_left, config.scan_preparation.reviewed_right)) else None)
     if recorded_inputs is None or any(recorded_inputs.get(side) != digest for side, digest in actual_inputs.items()):
-        raise ValueError(f"The ear edits changed; run {stage} again.")
+        raise ValueError(f"The ear edits changed. Run {step} again.")
     if stage == "inference" and receipt.get("settings") != config.inference.model_dump(mode="json"):
-        raise ValueError("Inference settings changed; run inference again.")
+        raise ValueError("The Mesh2PPM settings changed. Run Mesh2PPM again.")
     for output, digest in receipt["outputs"].items():
         if sha256(output) != digest:
-            raise ValueError(f"{stage} output changed: {output}. Run {stage} again.")
+            raise ValueError(f"{step} output changed: {output}. Run {step} again.")

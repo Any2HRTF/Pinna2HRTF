@@ -85,7 +85,7 @@ def output_location_conflict(save_location, other_projects):
         if other.get("save_location"):
             other_root = Path(os.path.realpath(other["save_location"]))
             if root.is_relative_to(other_root) or other_root.is_relative_to(root):
-                return f"Choose a separate output folder; this location overlaps {other.get('name', '')}."
+                return f"Choose a separate output folder. This location overlaps {other.get('name', '')}."
     return None
 
 

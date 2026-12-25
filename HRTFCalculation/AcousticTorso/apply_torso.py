@@ -193,7 +193,7 @@ def add_torso_reflection_to_sofa(
     if source_path.suffix.lower() != ".sofa":
         raise ValueError("Input must be a .sofa file")
     if source_path.stem.endswith("_acTorso"):
-        raise ValueError("Input already ends with _acTorso; refusing to add the echo twice")
+        raise ValueError("The input name already ends with _acTorso, so it already contains the reflection")
     output_path = source_path.with_name(source_path.stem + "_acTorso.sofa")
     if output_path.exists() and not overwrite:
         raise FileExistsError(output_path)

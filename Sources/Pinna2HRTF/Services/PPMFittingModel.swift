@@ -166,7 +166,7 @@ final class PPMFittingModel: EditorDocument {
                 "mirror_y": request.side == .right])
             install(result)
             guard MeshIdentity.of(request.targetMesh) == request.sourceIdentity else {
-                throw ProjectValidation.Failure(message: "The ear mesh changed. The previous fit was preserved. Reopen fitting before saving.")
+                throw ProjectValidation.Failure(message: "The ear mesh changed. The previous fit was kept. Reopen fitting before saving.")
             }
             guard FileManager.default.fileExists(atPath: generated.path) else {
                 throw ProjectValidation.Failure(message: "The PPM fitting engine did not produce a mesh.")

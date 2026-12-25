@@ -73,7 +73,7 @@ def preprocessing_outputs(project):
             names.extend(f"{name}/{file}" for file in files)
     missing = [label for label, pattern in _REQUIRED_PREPROCESSING_OUTPUTS if not any(pattern.match(name) for name in names)]
     if missing:
-        raise FileNotFoundError(f"The Mesh2HRTF project {project} is missing its {', '.join(missing)}. Run preprocessing again.")
+        raise FileNotFoundError(f"The Mesh2HRTF project {project} is missing its {', '.join(missing)}. Run Simulation setup again.")
     return {name: cached_sha256(project / name) for name in sorted(names)}
 
 

@@ -604,14 +604,14 @@ final class AppStore: ObservableObject {
             return
         }
         guard let snapshot = status.latestStatus(for: project.id), snapshot.scanPreparationCurrent else {
-            meshEditorError = "Run Ear preparation & modelling first."; return
+            meshEditorError = "Run Preparation first."; return
         }
         let root = URL(fileURLWithPath: project.saveLocation)
         let reportURL = root.appendingPathComponent("Prepared/mesh_preparation.json")
         guard let data = try? Data(contentsOf: reportURL),
               let report = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let generation = report["generation"] as? String else {
-            meshEditorError = "The scan preparation report is missing."; return
+            meshEditorError = "The report from Preparation is missing. Run Preparation again."; return
         }
         let base = root.appendingPathComponent("Prepared/\(side.title).stl")
         let reviewed = project.scanPreparation.earEdit(side)
@@ -629,7 +629,7 @@ final class AppStore: ObservableObject {
         }
         let snapshot = status.latestStatus(for: project.id)
         if project.scanPreparation.enabled && snapshot?.scanPreparationCurrent != true {
-            ppmFittingError = "Run Ear preparation & modelling first."; return
+            ppmFittingError = "Run Preparation first."; return
         }
         guard let target = snapshot?.sourceEar(side),
               FileManager.default.fileExists(atPath: target.path),
@@ -685,13 +685,13 @@ final class AppStore: ObservableObject {
         runner.recordEditorOutputs(for: project, urls: [request.destinationMesh, request.destinationParameters,
             request.destinationBlend] + (templateBlendPath.isEmpty ? [] : [URL(fileURLWithPath: templateBlendPath)]))
         library.persist()
-        activity.append("Saved the manual \(request.side.rawValue) PPM fit. Preprocessing will use it until the source ear changes.", for: request.projectID)
+        activity.append("Saved the manual \(request.side.rawValue) PPM fit. Simulation setup uses it until the source ear changes.", for: request.projectID)
     }
 
     func confirmEarInputChange(_ request: MeshEditorRequest) async -> Bool {
         guard request.side != nil, let project = library.projects.first(where: { $0.id == request.projectID }) else { return true }
         guard !runner.isBusy(project.id) else {
-            activity.append("Stop the running pipeline before saving the ear.", for: project.id)
+            activity.append("Stop the running task before saving the ear.", for: project.id)
             return false
         }
         do {
@@ -771,7 +771,7 @@ final class AppStore: ObservableObject {
 
     func runUnavailableReason(stage: Stage) -> String? {
         guard let project = library.selectedProject else { return "Select a project first." }
-        if meshEditorRequest != nil || ppmFittingRequest != nil { return "Finish editing before running the pipeline." }
+        if meshEditorRequest != nil || ppmFittingRequest != nil { return "Finish editing before running a step." }
         if selectedProjectIsRunning { return runner.stoppingProjects.contains(project.id) ? "Waiting for the task to stop." : "Wait for the current task and output checks to finish." }
         if stage == .preprocessing && viewer.isPlacingMicrophone { return "Finish microphone placement first." }
         guard let snapshot = selectedProjectStatus, !status.isCheckingProjectFiles else { return "Checking project files…" }
@@ -856,7 +856,7 @@ final class AppStore: ObservableObject {
     func resetSelectedProjectOutputs(completion: ((Bool) -> Void)? = nil) {
         guard let project = library.selectedProject else { return }
         guard !selectedProjectIsRunning else {
-            activity.append("Stop the running pipeline before resetting outputs.")
+            activity.append("Stop the running task before resetting outputs.")
             return
         }
         do {

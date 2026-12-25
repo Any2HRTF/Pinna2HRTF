@@ -268,7 +268,7 @@ public partial class MainWindow
                 if(session != alignmentGeneration || selectedProject!=project || shutdownCleanupDone)return;
                 alignmentSourceHash=result.GetProperty("source_sha256").GetString();
                 pendingAlignment=result;
-                SelectAlignmentArtifact(new Artifact("Alignment preview — unsaved",preview));
+                SelectAlignmentArtifact(new Artifact("Unsaved alignment preview",preview));
                 if (!alignmentLoadingRing.IsActive) UpdateAlignmentInstruction();
             }
         }

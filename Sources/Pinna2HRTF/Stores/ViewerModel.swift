@@ -297,7 +297,7 @@ final class ViewerModel: ObservableObject {
         }
         guard let meshURL = selectedStatus?.preprocessingMesh(side), let identity = MeshIdentity.of(meshURL) else {
             let inferenceRequired = project.settings.inference.usePredictionsForPreprocessing && selectedStatus?.pipelineSides.count == 2
-            microphonePlacementError = inferenceRequired ? "Run Mesh2PPM before placing the \(side.rawValue) microphone." : "The \(side.rawValue) preprocessing mesh could not be opened."
+            microphonePlacementError = inferenceRequired ? "Run Mesh2PPM before placing the \(side.rawValue) microphone." : "The \(side.rawValue) ear mesh for Simulation setup could not be opened."
             return
         }
         microphonePlacementSide = side

@@ -45,12 +45,12 @@ def inference_signatures(config):
 def require_current_inference(config, sides):
     receipt = read_receipt(config, "inference")
     if receipt is None:
-        raise StageNotCurrent(f"The {' and '.join(sides)} Mesh2PPM prediction has no inference record from this version of Pinna2HRTF. Run inference again before preprocessing.")
+        raise StageNotCurrent(f"The {' and '.join(sides)} Mesh2PPM prediction has no record from this version of Pinna2HRTF. Run Mesh2PPM again before Simulation setup.")
     current = inference_signatures(config)[1]
     recorded = receipt.get("ears") or {}
     stale = [side for side in sides if recorded.get(side) != current.get(side)]
     if stale:
-        raise StageNotCurrent(f"The {' and '.join(stale)} Mesh2PPM prediction does not match the current ear mesh, model or inference settings. Run inference again before preprocessing.")
+        raise StageNotCurrent(f"The {' and '.join(stale)} Mesh2PPM prediction does not match the current ear mesh, model or settings. Run Mesh2PPM again before Simulation setup.")
 
 
 def signature(config, stage):

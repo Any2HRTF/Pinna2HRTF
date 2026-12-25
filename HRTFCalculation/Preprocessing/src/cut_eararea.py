@@ -24,7 +24,7 @@ def cut_eararea(head, ear, ear_cut_clearance_scale=1.3, side='auto', mode='ellip
     ----------
     head, ear : trimesh.Trimesh
     ear_cut_clearance_scale : float
-        Only used when ``mode='ellipse'`` — multiplicative spacing around the
+        Only used when ``mode='ellipse'``. Multiplicative spacing around the
         ear's bounding box.
     side : {"auto", "left", "right"}
     mode : {"ellipse", "exact"}
@@ -44,7 +44,7 @@ def cut_eararea(head, ear, ear_cut_clearance_scale=1.3, side='auto', mode='ellip
         else:
             side = 'right'
     elif side not in ('left', 'right'):
-        raise Exception("Inconclusive side parameter. Please use 'auto', 'left' or 'right'.")
+        raise Exception("Invalid side. Use 'auto', 'left' or 'right'.")
 
     if mode == 'ellipse':
         return _ellipse_cut(head, ear, ear_cut_clearance_scale, side)
@@ -83,7 +83,7 @@ def cut_eararea_projected_footprint(head, ear, projected_cut_margin=10.0, side='
     if side == 'auto':
         side = 'left' if np.mean(ear.vertices[:, 1]) >= 0 else 'right'
     elif side not in ('left', 'right'):
-        raise Exception("Inconclusive side parameter. Please use 'auto', 'left' or 'right'.")
+        raise Exception("Invalid side. Use 'auto', 'left' or 'right'.")
 
     margin = max(float(projected_cut_margin), 0.0)
     centers = np.asarray(head.triangles_center)
@@ -139,7 +139,7 @@ def elliptical_cylinder_mask(mesh, a, b, offset, side='left'):
     elif side == 'right':
         y_condition = (mesh.vertices[:, 1] <= 0)
     else:
-        raise Exception('Inconclusive side parameter. Please use \'left\' or \'right\'.')
+        raise Exception('Invalid side. Use \'left\' or \'right\'.')
 
     mask = ellipse_condition & y_condition
     return mask

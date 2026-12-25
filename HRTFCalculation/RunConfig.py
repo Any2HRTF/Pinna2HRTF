@@ -54,7 +54,7 @@ def run_scan_preparation(config, dry_run, logger, force=False):
             pass
         else:
             emit_live_event("Prepared ears are current; reusing them")
-            logger(f"Scan preparation is current; reusing prepared ears in {config.paths.output_dir / 'Prepared'}")
+            logger(f"The prepared ears are current. Reusing them from {config.paths.output_dir / 'Prepared'}")
             return False
     emit_live_event(f"Preparing {Path(settings.scan_path).name} · crop rotation {settings.rotation_degrees:g}°")
     logger(f"Preparing full-head scan {settings.scan_path} into {config.paths.output_dir / 'Prepared'}; crop rotation {settings.rotation_degrees} degrees")
@@ -73,7 +73,7 @@ def forget_ear_reviews(config: PipelineConfig, logger: Logger) -> None:
     """
     settings = config.scan_preparation
     if settings.reviewed_left is not None or settings.reviewed_right is not None:
-        logger("Scan preparation produced new ears; earlier manual ear edits are not used in this run.")
+        logger("Preparation produced new ears. Earlier manual ear edits are not used in this run.")
         settings.reviewed_left = settings.reviewed_right = None
 
 
@@ -121,7 +121,7 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
             run_numcalc(config, dry_run, logger)
         if config.numcalc.mode == "slurm" and not dry_run:
             if wanted("postprocessing"):
-                logger("Postprocessing waits for the Slurm jobs. Run it after they finish.")
+                logger("SOFA export needs the finished Slurm jobs. Run it after they finish.")
             return
     if wanted("postprocessing"):
         with stage_outputs(config, "postprocessing", dry_run):
@@ -133,9 +133,9 @@ def run_from_config(config: PipelineConfig, stages: Iterable[str] | None = None,
 def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
     config = config.model_copy(deep=True)
     config.paths.left_ear, config.paths.right_ear = input_paths(config, validate=not dry_run)
-    logger(f"Running inference in {config.paths.output_dir}")
+    logger(f"Running Mesh2PPM in {config.paths.output_dir}")
     if config.paths.left_ear is None and config.paths.right_ear is None:
-        logger("No ear meshes were selected for inference.")
+        logger("No ear meshes were selected for Mesh2PPM.")
         return
     if config.paths.left_ear is not None:
         logger(f"Left input mesh: {config.paths.left_ear}")
@@ -143,7 +143,7 @@ def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None
         logger(f"Right input mesh: {config.paths.right_ear}")
     if dry_run:
         return
-    emit_live_event("Starting Mesh2PPM inference")
+    emit_live_event("Starting Mesh2PPM")
     config.paths.output_dir.mkdir(parents=True, exist_ok=True)
     from .Inference.inference_stl import main
     args = SimpleNamespace(
@@ -167,7 +167,7 @@ def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None
                        for source, folder in ((config.paths.left_ear, config.inference.prediction_left_folder),
                                               (config.paths.right_ear, config.inference.prediction_right_folder)) if source is not None]
         if any(path is None for path in predictions):
-            raise ValueError("Inference did not produce all selected prepared-ear predictions.")
+            raise ValueError("Mesh2PPM did not predict every selected ear.")
         record_stage(config, "inference", predictions)
 
 
@@ -221,7 +221,7 @@ def validate_preprocessing_inputs(config: PipelineConfig) -> Path | None:
 
     path = config.paths.output_dir / PREPROCESSING_INPUT_RECEIPT
     if not path.exists():
-        raise ValueError("This project has no preprocessing input receipt. Run preprocessing with the current inputs first. Existing results are preserved.")
+        raise ValueError("This project has no record of its simulation inputs. Run Simulation setup first. Existing results are kept.")
     recorded = json.loads(path.read_text(encoding="utf-8"))
     current = preprocessing_input_signature(config)
     if recorded.get("format") != current["format"]:
@@ -246,14 +246,14 @@ def validate_preprocessing_inputs(config: PipelineConfig) -> Path | None:
                 if recorded["ears"] == alternate_ears:
                     grid_config, recorded_grid = alternate, spec
         if grid_config is None or config.preprocessing.torso_mode == "acoustic":
-            raise StageNotCurrent("Preprocessing inputs or settings changed. Run Simulation setup before NumCalc or SOFA export.")
+            raise StageNotCurrent("The inputs or settings of Simulation setup changed. Run it again before Calculation or SOFA export.")
     if not preprocessing_outputs_match(config, recorded.get("outputs") or {}):
-        raise StageNotCurrent("The generated solver inputs changed. Run preprocessing again.")
+        raise StageNotCurrent("The generated solver inputs changed. Run Simulation setup again.")
     return validate_grid(grid_config, recorded_grid) if grid_config else None
 
 def run_preprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) -> None:
     emit_live_event("Preparing ear meshes and building the head model")
-    logger(f"Running preprocessing into {config.paths.output_dir}")
+    logger(f"Running Simulation setup into {config.paths.output_dir}")
     if dry_run:
         return
     from .Preprocessing import run_preprocessing_pipeline
@@ -284,7 +284,7 @@ def run_preprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) -> 
         allow_previous_backups=receipt.is_file(),
     )
     if signature != preprocessing_input_signature(config):
-        raise ValueError("Preprocessing inputs changed while the mesh was being built. Rerun preprocessing.")
+        raise ValueError("The inputs changed while the mesh was being built. Run Simulation setup again.")
     from .StageReceipt import record_preprocessing
     record_preprocessing(config, signature)
     if config.scan_preparation.enabled:
@@ -323,13 +323,13 @@ def preprocessing_input_paths(config: PipelineConfig, logger: Logger) -> tuple[P
                     or not mesh_identity_matches(identity, str(fit_source))):
                 raise ValueError(f"Refit the {side} ear: the saved fit does not match the current source mesh.")
             selected = manual_path
-            logger(f"Using manually fitted {side} PPM for preprocessing: {manual_path}")
+            logger(f"Using manually fitted {side} PPM for Simulation setup: {manual_path}")
         elif config.inference.use_predictions_for_preprocessing:
             predicted = predicted_stl(config.paths.output_dir / folder_name, source.stem)
             if predicted is None:
-                raise FileNotFoundError(f"Run Mesh2PPM inference for the {side} ear before preprocessing.")
+                raise FileNotFoundError(f"Run Mesh2PPM for the {side} ear before Simulation setup.")
             selected = predicted
-            logger(f"Using inferred {side} ear for preprocessing: {predicted}")
+            logger(f"Using predicted {side} ear for Simulation setup: {predicted}")
         inputs.append(selected)
     return inputs[0], inputs[1]
 
@@ -645,7 +645,7 @@ def run_postprocessing(config: PipelineConfig, dry_run: bool, logger: Logger) ->
     from .SofaIO import install_windows_paths
     install_windows_paths()
     emit_live_event("Converting simulation results to SOFA")
-    logger(f"Running postprocessing into {config.postprocessing.output_sofa_dir}")
+    logger(f"Running SOFA export into {config.postprocessing.output_sofa_dir}")
     if config.postprocessing.spatial_upsampling and not config.preprocessing.exports_hrirs:
         logger("Warning: Spatial upsampling was skipped because it requires HRIRs.")
     if dry_run:
@@ -810,7 +810,7 @@ def _publish_export(staging, destination, overwrite, project_root=None, retire_p
                 external_files[str(target)] = sha256(target)
         if ledger:
             if not any(target.is_relative_to(destination) and target.suffix.lower() == ".sofa" for target, _ in installed):
-                raise ValueError("Postprocessing produced no SOFA files")
+                raise ValueError("SOFA export produced no SOFA files")
             ledger.parent.mkdir(parents=True, exist_ok=True)
             write_json(ledger, external_files)
     except BaseException:
@@ -998,11 +998,11 @@ def link_solver_file(source, destination):
 def cli() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=str, help="Path to a pipeline YAML config file.")
-    parser.add_argument("--stage", action="append", choices=["all", *STAGES], help="Workflow step to run. Can be supplied multiple times.")
+    parser.add_argument("--stage", action="append", choices=["all", *STAGES], help="Workflow step to run. Repeat it to run several steps.")
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--numcalc-mode", choices=["local", "slurm"], help="Run NumCalc in this mode for this run only; the saved setting is unchanged.")
+    parser.add_argument("--numcalc-mode", choices=["local", "slurm"], help="Run NumCalc in this mode for this run only. The saved setting does not change.")
     parser.add_argument("--write-template", type=str, help="Write a default config template and exit.")
-    parser.add_argument("--cancel", action="store_true", help="Cancel this project's recorded Slurm NumCalc jobs instead of running a stage.")
+    parser.add_argument("--cancel", action="store_true", help="Cancel this project's recorded Slurm NumCalc jobs instead of running a step.")
     args = parser.parse_args()
     args.stage = [STAGES.get(stage, stage) for stage in args.stage or []] or None
     if args.write_template:

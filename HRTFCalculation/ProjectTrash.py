@@ -22,11 +22,11 @@ def execute(command):
     for other in command.get("other_projects", []):
         root = Path(other.get("save_location") or "").resolve() if other.get("save_location") else None
         if root is not None and (root.is_relative_to(path) or path.is_relative_to(root)):
-            raise ValueError(f"The folder contains or is inside the project “{other.get('name', '')}”.")
+            raise ValueError(f"The folder contains or is inside the project '{other.get('name', '')}'.")
         for dependency in (*protected_inputs(other.get("config") or {}), sofa_folder(other.get("config") or {})):
             referenced = Path(dependency).resolve() if dependency else None
             if referenced is not None and (referenced.is_relative_to(path) or referenced.is_dir() and path.is_relative_to(referenced)):
-                raise ValueError(f"The project “{other.get('name', '')}” uses inputs or results in this folder.")
+                raise ValueError(f"The project '{other.get('name', '')}' uses inputs or results in this folder.")
     revision = command.get("settings_revision")
     if revision is not None:
         verify_registered_project(path, revision)
