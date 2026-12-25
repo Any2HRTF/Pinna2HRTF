@@ -1,5 +1,6 @@
 import argparse
 import contextlib
+import gc
 import importlib
 import json
 import sys
@@ -26,6 +27,7 @@ def project():
 
 def serve_requests(module, function):
     import os
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     sys.stdout.flush()
     reply = os.fdopen(os.dup(1), "w", encoding="utf-8", buffering=1)
     os.dup2(2, 1)
@@ -44,6 +46,8 @@ def serve_requests(module, function):
                 response = json.dumps({"error": str(error) or type(error).__name__, "error_type": type(error).__name__})
             reply.write(response + "\n")
             reply.flush()
+            request = result = response = None
+            gc.collect()
 
 
 def run_command(command):

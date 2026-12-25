@@ -71,6 +71,10 @@ def solver_inputs(project: Path) -> tuple[list[Path], int]:
     return source_dirs, frequencies
 
 
+def read_ram_estimates(source_dir: Path) -> list[list[float]]:
+    return [[float(value) for value in line.split()] for line in (source_dir / "Memory.txt").read_text(encoding="utf-8").splitlines()]
+
+
 def _estimate_ram(executable: Path, adaptive_arguments: list[str], source_dir: Path) -> None:
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace", prefix="pinna2hrtf-estimate-ram-") as log:
         return_code = subprocess.run([str(executable), *adaptive_arguments, "-estimate_ram"], cwd=source_dir, stdout=log, stderr=subprocess.STDOUT).returncode
@@ -108,7 +112,6 @@ def _terminate(process: subprocess.Popen) -> None:
 def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_ram_load_gb: float | None, ram_safety_factor: float, max_cpu_load: int, max_instances: int, starting_order: str, wait_time: int, adaptive_fmm_length: bool) -> None:
     if max_instances < 1:
         raise ValueError("max_instances must be at least 1")
-    import mesh2hrtf as m2h
     import psutil
     executable = resolve_numcalc_executable(numcalc_path)
     adaptive_arguments = ["-adapt_fmmlength"] if adaptive_fmm_length else []
@@ -136,10 +139,10 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
             steps = set(range(1, frequency_count + 1))
             for source_dir in source_dirs:
                 memory_file = source_dir / "Memory.txt"
-                estimates = list(m2h.read_ram_estimates(str(source_dir))) if memory_file.exists() else []
+                estimates = read_ram_estimates(source_dir) if memory_file.exists() else []
                 if len(estimates) != frequency_count or {row[0] for row in estimates} != steps or (adaptive_fmm_length and not all(frequency_step_complete(source_dir, step) for step in steps)):
                     _estimate_ram(executable, adaptive_arguments, source_dir)
-                    estimates = list(m2h.read_ram_estimates(str(source_dir)))
+                    estimates = read_ram_estimates(source_dir)
                 if len(estimates) != frequency_count or {row[0] for row in estimates} != steps:
                     raise ValueError(f"NumCalc RAM estimates do not cover all frequency steps in {source_dir}")
                 for step, frequency, ram in estimates:
@@ -197,9 +200,11 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                         break
                     if psutil.cpu_percent(interval=0.1) >= max_cpu_load:
                         break
-                pending.popleft()
                 available_ram = psutil.virtual_memory().available / 1073741824
                 safe_available_ram = available_ram * 0.9
+                if running and required_ram > safe_available_ram:
+                    break
+                pending.popleft()
                 warning_key = (project.name, step, str(source_dir))
                 if required_ram > safe_available_ram and warning_key not in warned_memory_steps:
                     warned_memory_steps.add(warning_key)

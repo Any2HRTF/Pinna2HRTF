@@ -11,11 +11,11 @@ extension NSColor {
 class NavigableSCNView: SCNView {
     var navigationEnabled: Bool { allowsCameraControl }
     var resetView: (() -> Void)?
+    var cameraRendered: (() -> Void)?
     private(set) var navigationSpan = 1.0
     private var dragButton: Int?
     private var lastDragPoint = CGPoint.zero
     private let orientationView = CoordinateOrientationView(frame: NSRect(x: 12, y: 12, width: 100, height: 100))
-    private var orientationTimer: Timer?
     private var axesNode: SCNNode?
     private var axesHalfLength: Float = 0
     var showsAxes = false { didSet { if showsAxes != oldValue { updateAxes() } } }
@@ -32,6 +32,7 @@ class NavigableSCNView: SCNView {
 
     override init(frame: NSRect = .zero, options: [String: Any]? = nil) {
         super.init(frame: frame, options: options)
+        delegate = self
         orientationView.isHidden = true
         orientationView.setAccessibilityElement(true)
         orientationView.setAccessibilityRole(.image)
@@ -79,13 +80,6 @@ class NavigableSCNView: SCNView {
 
     func shouldBeginTouchGesture(_ recognizer: NSGestureRecognizer) -> Bool { navigationEnabled }
 
-    deinit { orientationTimer?.invalidate() }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        updateOrientationTimer()
-    }
-
     override func layout() {
         super.layout()
         orientationView.frame.origin = CGPoint(x: 12, y: bounds.height - orientationView.frame.height - 12)
@@ -93,7 +87,7 @@ class NavigableSCNView: SCNView {
 
     func updateAxes() {
         orientationView.isHidden = !showsAxes
-        updateOrientationTimer()
+        updateOrientation()
         guard let scene else { return }
         guard showsAxes else {
             axesNode?.isHidden = true
@@ -125,19 +119,9 @@ class NavigableSCNView: SCNView {
         return extent
     }
 
-    private func updateOrientationTimer() {
-        guard showsAxes, window != nil else {
-            orientationTimer?.invalidate()
-            orientationTimer = nil
-            return
-        }
-        guard orientationTimer == nil else { return }
-        let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            guard let self, let camera = self.pointOfView else { return }
-            self.orientationView.cameraOrientation = camera.presentation.simdWorldOrientation
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        orientationTimer = timer
+    private func updateOrientation() {
+        guard showsAxes, let camera = pointOfView else { return }
+        orientationView.cameraOrientation = camera.presentation.simdWorldOrientation
     }
 
     func configureNavigation(camera: SCNNode?, target: SCNVector3? = nil, span: Double? = nil) {
@@ -294,6 +278,15 @@ class NavigableSCNView: SCNView {
         let next = min(Float(navigationSpan * 100), max(Float(navigationSpan * 0.01), distance * Float(exp(-min(2, max(-2, amount))))))
         defaultCameraController.dolly(toTarget: next - distance)
         needsDisplay = true
+    }
+}
+
+extension NavigableSCNView: SCNSceneRendererDelegate {
+    nonisolated func renderer(_ renderer: SCNSceneRenderer, didRenderScene scene: SCNScene, atTime time: TimeInterval) {
+        DispatchQueue.main.async { [weak self] in
+            self?.updateOrientation()
+            self?.cameraRendered?()
+        }
     }
 }
 

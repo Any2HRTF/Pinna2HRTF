@@ -12,6 +12,7 @@ final class GeometryService: @unchecked Sendable {
         let gate = NSLock()
         let worker = LockedValue<CLIWorker?>(nil)
         var environment: EnvironmentConfig?
+        var lastUse = Date()
     }
 
     private let values = Lane()
@@ -24,7 +25,10 @@ final class GeometryService: @unchecked Sendable {
         command["action"] = action
         let input = try JSONSerialization.data(withJSONObject: command)
         lane.gate.lock()
-        defer { lane.gate.unlock() }
+        defer {
+            stopWhenUnused(lane)
+            lane.gate.unlock()
+        }
 
         for attempt in 0...1 {
             guard !stopped.value, cancelled?.value != true else { throw CancellationError() }
@@ -54,6 +58,18 @@ final class GeometryService: @unchecked Sendable {
             }
         }
         throw CancellationError()
+    }
+
+    private func stopWhenUnused(_ lane: Lane) {
+        let used = Date()
+        lane.lastUse = used
+        DispatchQueue.global().asyncAfter(deadline: .now() + 120) {
+            guard lane.gate.try() else { return }
+            defer { lane.gate.unlock() }
+            guard lane.lastUse == used else { return }
+            lane.worker.value?.cancel()
+            lane.worker.value = nil
+        }
     }
 
     func stop() {

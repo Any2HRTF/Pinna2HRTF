@@ -53,6 +53,7 @@ public partial class MainWindow
         hrtfViewer.Visibility = Visibility.Collapsed;
         pressureToolbar.Child = null;
         pressureToolbar.Visibility = Visibility.Collapsed;
+        _ = StopWorkerLaterAsync(hrtfWorker, TimeSpan.FromSeconds(30), () => hrtfLifetime == null);
     }
 
     void OpenHRTFArtifact(Artifact artifact)

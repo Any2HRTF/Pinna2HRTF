@@ -9,6 +9,7 @@ public partial class MainWindow
         public readonly SemaphoreSlim Gate = new(1);
         public CLIWorker? Worker;
         public string? EnvironmentKey;
+        public int Requests;
 
         public void Stop()
         {
@@ -29,6 +30,7 @@ public partial class MainWindow
         var hrtf = lane == hrtfWorker;
         var command = lane == statusWorker ? "status-worker" : hrtf ? "hrtf-worker" : "geometry-worker";
         await lane.Gate.WaitAsync(token);
+        var requests = ++lane.Requests;
         try
         {
             for (var attempt = 0; ; attempt++)
@@ -56,6 +58,23 @@ public partial class MainWindow
                 }
             }
         }
-        finally { lane.Gate.Release(); }
+        finally
+        {
+            lane.Gate.Release();
+            if (lane == geometryValueWorker || lane == geometryPreviewWorker)
+                _ = StopWorkerLaterAsync(lane, TimeSpan.FromMinutes(2), () => lane.Requests == requests);
+        }
+    }
+
+    async Task StopWorkerLaterAsync(ViewerWorkerLane lane, TimeSpan delay, Func<bool> unused)
+    {
+        try
+        {
+            await Task.Delay(delay, editorLifetime.Token);
+            await lane.Gate.WaitAsync(editorLifetime.Token);
+            try { if (unused()) await Task.Run(lane.Stop); }
+            finally { lane.Gate.Release(); }
+        }
+        catch (OperationCanceledException) { }
     }
 }

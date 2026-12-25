@@ -1,4 +1,5 @@
 """HRTF plane viewer. The MATLAB-compatible path ports SOFAplotHRTF (SOFA Toolbox, EUPL 1.2, Acoustics Research Institute)."""
+import json
 from pathlib import Path
 
 import numpy as np
@@ -249,6 +250,7 @@ def export(command):
 
 
 MESH_FACES = 4000
+KEPT_HEADS = 32
 
 
 def simulation_mesh_folder(source, ear):
@@ -261,10 +263,25 @@ def simulation_mesh_folder(source, ear):
     return None
 
 
-def mesh(command):
-    folder = simulation_mesh_folder(command["source"], command.get("ear", "left"))
-    if folder is None:
-        return {"path": None, "side": None, "vertices": [], "faces": []}
+def reduced_head(folder):
+    from .FileIdentity import cache_folder, json_digest, replace_text, sha256
+    kept = cache_folder() / "heads" / (json_digest([MESH_FACES, sha256(folder / "Nodes.txt"), sha256(folder / "Elements.txt")]) + ".json")
+    try:
+        return json.loads(kept.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    head = reduce_head(folder)
+    try:
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        replace_text(kept, json.dumps(head))
+        for old in sorted(kept.parent.glob("*.json"), key=lambda path: path.stat().st_mtime, reverse=True)[KEPT_HEADS:]:
+            old.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return head
+
+
+def reduce_head(folder):
     vertices = np.loadtxt(folder / "Nodes.txt", skiprows=1, ndmin=2)[:, 1:4]
     faces = np.loadtxt(folder / "Elements.txt", skiprows=1, ndmin=2, dtype=np.int64)[:, 1:4]
     if len(faces) > MESH_FACES:
@@ -274,7 +291,14 @@ def mesh(command):
         meshes.add_mesh(meshlab.Mesh(vertex_matrix=vertices, face_matrix=faces))
         meshes.meshing_decimation_quadric_edge_collapse(targetfacenum=MESH_FACES, preservenormal=True, autoclean=True)
         vertices, faces = meshes.current_mesh().vertex_matrix(), meshes.current_mesh().face_matrix()
-    return {"path": str(folder), "side": folder.parents[1].name.lower(), "vertices": np.round(vertices, 5).tolist(), "faces": faces.astype(int).tolist()}
+    return {"vertices": np.round(vertices, 5).tolist(), "faces": faces.astype(int).tolist()}
+
+
+def mesh(command):
+    folder = simulation_mesh_folder(command["source"], command.get("ear", "left"))
+    if folder is None:
+        return {"path": None, "side": None, "vertices": [], "faces": []}
+    return {"path": str(folder), "side": folder.parents[1].name.lower(), **reduced_head(folder)}
 
 
 def execute(command):

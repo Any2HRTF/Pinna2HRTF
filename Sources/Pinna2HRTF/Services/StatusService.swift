@@ -14,6 +14,7 @@ final class StatusService: @unchecked Sendable {
     private let quick = Lane("status-worker")
     private let solverResults = Lane("status-worker")
     private let plots = Lane("hrtf-worker")
+    @MainActor private var openPlotViewers = 0
     private let stopped = LockedValue(false)
 
     func status(_ payload: [String: Any], includeSolverResults: Bool) throws -> Data {
@@ -33,8 +34,9 @@ final class StatusService: @unchecked Sendable {
 
     func hrtf(_ command: [String: Any]) throws -> Data {
         let operation = "HRTF plotting"
-        if ["inspect", "plot"].contains(command["action"] as? String),
-           let reply = try workerReply(command, lane: plots, operation: operation, wait: 0.3) { return reply }
+        let waits: [String: TimeInterval] = ["inspect": 0.3, "plot": 0.3, "directions": 2, "mesh": 2]
+        if let wait = (command["action"] as? String).flatMap({ waits[$0] }),
+           let reply = try workerReply(command, lane: plots, operation: operation, wait: wait) { return reply }
         return try ProjectConfigDocument.run(["-m", "HRTFCalculation", "hrtf"], input: JSONSerialization.data(withJSONObject: command), timeout: 120, operation: operation)
     }
 
@@ -68,7 +70,16 @@ final class StatusService: @unchecked Sendable {
         return reply
     }
 
-    func stopPlots() { plots.worker.value?.cancel() }
+    @MainActor func plotViewerOpened() { openPlotViewers += 1 }
+
+    @MainActor func plotViewerClosed() {
+        openPlotViewers -= 1
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(30))
+            guard openPlotViewers == 0 else { return }
+            plots.worker.value?.cancel()
+        }
+    }
 
     func stop() {
         stopped.value = true

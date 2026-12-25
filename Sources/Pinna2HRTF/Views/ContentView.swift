@@ -32,6 +32,10 @@ struct ContentView: View {
                 .help(inspectorPresented ? "Hide Inspector" : "Show Inspector")
             }
         }
+        .modifier(ProjectToolbar(
+            title: store.library.selectedProject?.name ?? "Pinna2HRTF",
+            menu: PreviewToolbarMenu(viewer: store.viewer, artifacts: commandContext.artifacts, canPreview: commandContext.canPreview)
+        ))
         .modifier(UpdateToolbar(updates: store.updates))
         .alert("Restore the project list?", isPresented: Binding(get: { store.library.registryRecoveryPresented }, set: { store.library.registryRecoveryPresented = $0 })) {
             Button("Restore") { store.library.recoverProjectRegistry() }
@@ -126,6 +130,64 @@ struct ContentView: View {
             toggleLog: { withAnimation { logExpanded.toggle() } },
             toggleInspector: { withAnimation { inspectorPresented.toggle() } }
         )
+    }
+}
+
+private struct ProjectToolbar: ViewModifier {
+    @Environment(\.controlActiveState) private var activeState
+    let title: String
+    let menu: PreviewToolbarMenu
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.toolbar(removing: .title).toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Text(title)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(activeState == .inactive ? .tertiary : .primary)
+                        .lineLimit(1)
+                        .frame(maxWidth: 240)
+                        .fixedSize()
+                        .padding(.horizontal, 6)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .navigation) { menu }
+                ToolbarItem(placement: .automatic) { Spacer() }
+            }
+        } else {
+            content.toolbar { ToolbarItem(placement: .navigation) { menu } }
+        }
+    }
+}
+
+private struct PreviewToolbarMenu: View {
+    @ObservedObject var viewer: ViewerModel
+    let artifacts: [Artifact]
+    let canPreview: Bool
+
+    var body: some View {
+        let selected = viewer.selectedArtifact(in: artifacts)
+        let title = selected?.title ?? viewer.selectedMesh?.lastPathComponent ?? (artifacts.isEmpty ? "No Files" : "Choose File")
+        Menu {
+            ForEach(Array(artifacts.enumerated()), id: \.element.id) { index, artifact in
+                if index > 0 && artifacts[index - 1].group != artifact.group { Divider() }
+                Button {
+                    viewer.openArtifact(artifact)
+                } label: {
+                    if artifact.id == selected?.id {
+                        Label(artifact.title, systemImage: "checkmark")
+                    } else {
+                        Text(artifact.title)
+                    }
+                }
+            }
+        } label: {
+            Text(title)
+        }
+        .help("Preview")
+        .accessibilityLabel("Preview")
+        .accessibilityValue(Text(title))
+        .disabled(!canPreview || artifacts.isEmpty)
     }
 }
 

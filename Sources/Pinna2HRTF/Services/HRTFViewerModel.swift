@@ -234,6 +234,7 @@ final class HRTFViewerModel: ObservableObject {
     @Published var pinned: [Int] = []
     @Published private(set) var mesh: HRTFMesh?
     @Published private(set) var meshEar: String?
+    @Published private(set) var showsHeadProgress = false
     @Published private(set) var colors: [Color] = []
     @Published private(set) var scale: ClosedRange<Double> = -50...0
     @Published private(set) var loading = false
@@ -292,8 +293,6 @@ final class HRTFViewerModel: ObservableObject {
 
     func loadDirections() async {
         guard !directionsKey.isEmpty else { return }
-        let wanted = ear, meshRequest = ["action": "mesh", "source": source.path, "ear": wanted]
-        let meshTask = meshEar == wanted ? nil : Task { try? await Self.call(meshRequest, as: HRTFMesh.self) }
         do {
             let result = try await Self.call(directionsRequest, as: HRTFDirections.self)
             guard !Task.isCancelled else { return }
@@ -303,9 +302,21 @@ final class HRTFViewerModel: ObservableObject {
             guard !Task.isCancelled else { return }
             directions = nil
         }
-        guard let meshTask else { return }
-        let loaded = await meshTask.value
+    }
+
+    var headKey: String { directionsKey.isEmpty || directions == nil ? "" : ear }
+
+    func loadHead() async {
+        guard !headKey.isEmpty, meshEar != ear else { return }
+        let wanted = ear
+        let progress = Task {
+            try await Task.sleep(for: .milliseconds(250))
+            showsHeadProgress = true
+        }
+        let loaded = try? await Self.call(["action": "mesh", "source": source.path, "ear": wanted], as: HRTFMesh.self)
+        progress.cancel()
         guard !Task.isCancelled, wanted == ear else { return }
+        showsHeadProgress = false
         mesh = loaded
         meshEar = wanted
     }

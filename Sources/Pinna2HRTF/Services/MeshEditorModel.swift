@@ -299,7 +299,10 @@ final class MeshEditorModel: EditorDocument {
         return SCNGeometry(sources: [vertex, normal], elements: [element])
     }
 
-    func closeDocument() { worker.value?.cancel() }
+    func closeDocument() {
+        worker.value?.cancel()
+        try? FileManager.default.removeItem(at: workspace)
+    }
 
     private func configureCamera() {
         let target = SCNNode(); target.simdPosition = center

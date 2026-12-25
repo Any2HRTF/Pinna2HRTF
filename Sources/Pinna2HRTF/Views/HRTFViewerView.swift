@@ -53,7 +53,9 @@ struct HRTFViewerView: View {
             await model.load()
         }
         .task(id: model.directionsKey) { await model.loadDirections() }
-        .onDisappear { StatusService.shared.stopPlots() }
+        .task(id: model.headKey) { await model.loadHead() }
+        .onAppear { StatusService.shared.plotViewerOpened() }
+        .onDisappear { StatusService.shared.plotViewerClosed() }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
         .onChange(of: model.settings.frequencyRange) { if model.settings.frequencyRange == .custom { showsOptions = true } }
         .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
@@ -181,6 +183,12 @@ struct HRTFViewerView: View {
             Group {
                 if let directions = model.directions {
                     HRTFHoveredSphere(directions: directions, model: model, hover: hover, selectedDirection: selectedDirection)
+                        .overlay {
+                            if model.showsHeadProgress {
+                                ProgressView("Loading head…").controlSize(.small)
+                                    .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                            }
+                        }
                 } else {
                     ProgressView()
                 }

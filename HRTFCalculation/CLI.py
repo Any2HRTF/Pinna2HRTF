@@ -1,4 +1,5 @@
 import importlib
+import os
 import sys
 
 
@@ -40,6 +41,8 @@ def cli() -> None:
         return
     if step not in STAGES and step not in STANDALONE:
         raise SystemExit(f"Unknown Pinna2HRTF step: {step}")
+    if step in ("ear-model", "simulation-setup"):
+        os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     step_arguments = arguments[1:]
     config_index = next((index for index, argument in enumerate(step_arguments)
                          if argument == "--config" or argument.startswith("--config=")), None)

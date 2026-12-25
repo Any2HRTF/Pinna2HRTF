@@ -12,34 +12,6 @@ struct MeshViewerView: View {
             if store.library.selectedProject == nil {
                 noProject
             } else {
-                HStack {
-                    let previews = store.artifacts.filter(\.exists)
-                    let selected = store.viewer.selectedArtifact(in: previews)
-                    let previewTitle = selected?.title
-                        ?? store.viewer.selectedMesh?.lastPathComponent
-                        ?? (previews.isEmpty ? "No Files" : "Choose File")
-                    Menu {
-                        ForEach(Array(previews.enumerated()), id: \.element.id) { index, artifact in
-                            if index > 0 && previews[index - 1].group != artifact.group { Divider() }
-                            Button {
-                                store.viewer.openArtifact(artifact)
-                            } label: {
-                                if artifact.id == selected?.id {
-                                    Label(artifact.title, systemImage: "checkmark")
-                                } else {
-                                    Text(artifact.title)
-                                }
-                            }
-                        }
-                    } label: {
-                        Text(previewTitle)
-                    }
-                    .accessibilityLabel("Preview")
-                    .accessibilityValue(Text(previewTitle))
-                    .disabled(store.viewer.isPlacingMicrophone || previews.isEmpty)
-                    Spacer()
-                }.padding(10)
-                Divider()
                 viewer
                 Divider()
                 logPanel
@@ -344,8 +316,7 @@ struct PersistentSceneView: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ viewport: MeshSceneViewport, coordinator: Coordinator) {
-        coordinator.cameraTimer?.invalidate()
-        coordinator.cameraTimer = nil
+        viewport.sceneView.cameraRendered = nil
         viewport.finishResizing()
         viewport.sceneView.scene = nil
     }
@@ -355,7 +326,6 @@ struct PersistentSceneView: NSViewRepresentable {
         var cameraPositionChanged: (SCNVector3, SCNVector3, SCNQuaternion) -> Void
         var surfaceSelected: (SCNVector3) -> Void
         var lastPosition: SCNVector3?
-        var cameraTimer: Timer?
 
         init(placementMode: Bool, cameraPositionChanged: @escaping (SCNVector3, SCNVector3, SCNQuaternion) -> Void, surfaceSelected: @escaping (SCNVector3) -> Void) {
             self.placementMode = placementMode
@@ -371,8 +341,7 @@ struct PersistentSceneView: NSViewRepresentable {
         }
 
         func observeCamera(in viewport: MeshSceneViewport) {
-            cameraTimer?.invalidate()
-            let timer = Timer(timeInterval: 1.0 / 15, repeats: true) { [weak self, weak viewport] _ in
+            viewport.sceneView.cameraRendered = { [weak self, weak viewport] in
                 guard let self, let viewport, viewport.window != nil, !viewport.inLiveResize,
                       let position = viewport.sceneView.pointOfView?.presentation.position,
                       position.x.isFinite, position.y.isFinite, position.z.isFinite else { return }
@@ -380,8 +349,6 @@ struct PersistentSceneView: NSViewRepresentable {
                 self.lastPosition = position
                 self.cameraPositionChanged(position, viewport.sceneView.defaultCameraController.target, viewport.sceneView.pointOfView?.orientation ?? SCNQuaternion(0,0,0,1))
             }
-            cameraTimer = timer
-            RunLoop.main.add(timer, forMode: .common)
         }
     }
 }

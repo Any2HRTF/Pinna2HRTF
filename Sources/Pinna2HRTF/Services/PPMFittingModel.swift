@@ -48,7 +48,11 @@ final class PPMFittingModel: EditorDocument {
 
     deinit { try? FileManager.default.removeItem(at: workspace) }
 
-    func closeDocument() { previewWorkerTask?.cancel(); pythonWorker?.cancel() }
+    func closeDocument() {
+        previewWorkerTask?.cancel()
+        pythonWorker?.cancel()
+        try? FileManager.default.removeItem(at: workspace)
+    }
 
     private var savedControlValues: [String: Double] = [:]
     var hasUnsavedChanges: Bool { !controls.isEmpty && controlValues != savedControlValues }

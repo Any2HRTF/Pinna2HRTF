@@ -27,14 +27,18 @@ _sha256_cache = None
 _CACHE_LIMIT = 4096
 
 
-def _cache_file():
+def cache_folder():
     if os.name == "nt":
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     elif sys.platform == "darwin":
         base = Path.home() / "Library" / "Caches"
     else:
         base = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
-    return base / "Pinna2HRTF" / "sha256-cache.json"
+    return base / "Pinna2HRTF"
+
+
+def _cache_file():
+    return cache_folder() / "sha256-cache.json"
 
 
 def _load_cache():
