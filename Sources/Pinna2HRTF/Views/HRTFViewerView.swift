@@ -4,7 +4,7 @@ import SwiftUI
 struct HRTFViewerView: View {
     @StateObject private var model: HRTFViewerModel
     @State private var showsOptions = false
-    @State private var hover: (column: Int, row: Int)?
+    @State private var hover = HRTFHover()
 
     init(selection: HRTFSelection) { _model = StateObject(wrappedValue: HRTFViewerModel(selection: selection)) }
 
@@ -22,7 +22,7 @@ struct HRTFViewerView: View {
                 if let plot = model.plot {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
-                            HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic(plot), hover: $hover)
+                            HRTFHeatmap(plot: plot, model: model, logarithmic: logarithmic(plot), hover: hover)
                                 .padding(.init(top: 16, leading: 12, bottom: 12, trailing: 12))
                             directionsPanel
                         }
@@ -46,13 +46,14 @@ struct HRTFViewerView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            .overlay(alignment: .topTrailing) { readout.padding(18) }
+            .overlay(alignment: .topTrailing) { if let plot = model.plot { HRTFReadout(plot: plot, hover: hover).padding(18) } }
         }
         .task(id: model.requestKey) {
             await model.open()
             await model.load()
         }
         .task(id: model.directionsKey) { await model.loadDirections() }
+        .onDisappear { StatusService.shared.stopPlots() }
         .onChange(of: model.settings.lockScale) { if !model.settings.lockScale { Task { await model.load() } } }
         .onChange(of: model.settings.frequencyRange) { if model.settings.frequencyRange == .custom { showsOptions = true } }
         .alert("Could Not Export PNG", isPresented: Binding(get: { model.exportError != nil }, set: { if !$0 { model.exportError = nil } })) {
@@ -142,15 +143,6 @@ struct HRTFViewerView: View {
         .frame(width: 340)
     }
 
-    @ViewBuilder private var readout: some View {
-        if let plot = model.plot, let hover, hover.row < plot.y.count, hover.column < plot.x.count {
-            Text("\(HRTFHeatmap.label(plot.x[hover.column], frequency: plot.xLabel.hasPrefix("Frequency"))) · \(Int(plot.y[hover.row].rounded()))° · \(plot.values[hover.row][hover.column], format: .number.precision(.fractionLength(1))) dB")
-                .font(.caption.monospacedDigit())
-                .padding(.horizontal, 8).padding(.vertical, 5)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-        }
-    }
-
     private func logarithmic(_ plot: HRTFPlot) -> Bool {
         model.settings.logFrequency && plot.xLabel.hasPrefix("Frequency") && (plot.x.first ?? 0) > 0
     }
@@ -188,9 +180,7 @@ struct HRTFViewerView: View {
             Divider()
             Group {
                 if let directions = model.directions {
-                    HRTFDirectionSphere(directions: directions, model: model,
-                                        highlightedX: hover.flatMap { hover in model.plot.flatMap { hover.column < $0.x.count ? $0.x[hover.column] : nil } },
-                                        selectedDirection: selectedDirection)
+                    HRTFHoveredSphere(directions: directions, model: model, hover: hover, selectedDirection: selectedDirection)
                 } else {
                     ProgressView()
                 }
@@ -238,11 +228,38 @@ struct HRTFViewerView: View {
     }
 }
 
+private struct HRTFReadout: View {
+    let plot: HRTFPlot
+    @ObservedObject var hover: HRTFHover
+
+    var body: some View {
+        if let cell = hover.cell, cell.row < plot.y.count, cell.column < plot.x.count {
+            Text("\(HRTFHeatmap.label(plot.x[cell.column], frequency: plot.xLabel.hasPrefix("Frequency"))) · \(Int(plot.y[cell.row].rounded()))° · \(plot.values[cell.row][cell.column], format: .number.precision(.fractionLength(1))) dB")
+                .font(.caption.monospacedDigit())
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+private struct HRTFHoveredSphere: View {
+    let directions: HRTFDirections
+    @ObservedObject var model: HRTFViewerModel
+    @ObservedObject var hover: HRTFHover
+    let selectedDirection: Int?
+
+    var body: some View {
+        HRTFDirectionSphere(directions: directions, model: model,
+                            highlightedX: hover.cell.flatMap { cell in model.plot.flatMap { cell.column < $0.x.count ? $0.x[cell.column] : nil } },
+                            selectedDirection: selectedDirection)
+    }
+}
+
 struct HRTFHeatmap: View {
     let plot: HRTFPlot
     @ObservedObject var model: HRTFViewerModel
     let logarithmic: Bool
-    @Binding var hover: (column: Int, row: Int)?
+    let hover: HRTFHover
     private let inset = EdgeInsets(top: 4, leading: 62, bottom: 42, trailing: 92)
 
     static func label(_ value: Double, frequency: Bool) -> String {
@@ -291,11 +308,12 @@ struct HRTFHeatmap: View {
             let py = { (value: Double) in area.maxY - (value - y0) / (y1 - y0) * area.height }
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in
+                    let colorScale = model.colorScale
                     for (row, values) in plot.values.enumerated() {
                         let top = py(rows[row + 1]), bottom = py(rows[row])
                         for (column, value) in values.enumerated() {
                             let left = px(columns[column]), right = px(columns[column + 1])
-                            context.fill(Path(CGRect(x: left, y: top, width: right - left + 0.5, height: bottom - top + 0.5)), with: .color(model.color(value)))
+                            context.fill(Path(CGRect(x: left, y: top, width: right - left + 0.5, height: bottom - top + 0.5)), with: .color(colorScale.color(value)))
                         }
                     }
                     if let row = model.selectedRow, row < plot.y.count {
@@ -341,7 +359,7 @@ struct HRTFHeatmap: View {
                     .offset(x: area.minX, y: area.minY)
                     .contentShape(Rectangle())
                     .onContinuousHover { phase in
-                        if case .active(let point) = phase { hover = cell(at: CGPoint(x: point.x + area.minX, y: point.y + area.minY), px: px, py: py) } else { hover = nil }
+                        if case .active(let point) = phase { hover.move(to: cell(at: CGPoint(x: point.x + area.minX, y: point.y + area.minY), px: px, py: py)) } else { hover.move(to: nil) }
                     }
                     .gesture(SpatialTapGesture().onEnded { tap in
                         model.selectedRow = cell(at: CGPoint(x: tap.location.x + area.minX, y: tap.location.y + area.minY), px: px, py: py)?.row

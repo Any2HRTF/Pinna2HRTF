@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import mesh2hrtf as m2h
 import numpy as np
 from ..SofaIO import install_windows_paths
 install_windows_paths()
@@ -35,6 +34,7 @@ def write_free_field_conventions(path):
 
 
 def write_hrir_from_hrtf(hrtf_path, speed_of_sound, resample_rate=None, acoustic_dc=None, torso_mode="off"):
+    import mesh2hrtf as m2h
     sofa = sf.read_sofa(str(hrtf_path))
     native_rate = native_hrir_rate(sofa)
     shift = int(np.round(0.30 * native_rate / float(speed_of_sound)))

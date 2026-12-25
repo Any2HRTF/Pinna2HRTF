@@ -38,7 +38,33 @@ struct HRTFDirections: Decodable {
     let minimum: Double
     let maximum: Double
 
-    enum CodingKeys: String, CodingKey { case azimuth, elevation, x, values, plane, unit, minimum, maximum, xLabel = "x_label" }
+    let vectors: [SIMD3<Double>]
+    let broadband: [Double]
+    let broadbandRange: ClosedRange<Double>?
+
+    private enum CodingKeys: String, CodingKey { case azimuth, elevation, x, values, plane, unit, minimum, maximum, xLabel = "x_label" }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        azimuth = try container.decode([Double].self, forKey: .azimuth)
+        elevation = try container.decode([Double].self, forKey: .elevation)
+        x = try container.decode([Double].self, forKey: .x)
+        xLabel = try container.decode(String.self, forKey: .xLabel)
+        values = try container.decode([[Double]].self, forKey: .values)
+        plane = try container.decode([Int].self, forKey: .plane)
+        unit = try container.decode(String.self, forKey: .unit)
+        minimum = try container.decode(Double.self, forKey: .minimum)
+        maximum = try container.decode(Double.self, forKey: .maximum)
+        vectors = zip(azimuth, elevation).map { azimuth, elevation in
+            let azimuth = azimuth * .pi / 180, elevation = elevation * .pi / 180
+            return SIMD3(cos(elevation) * cos(azimuth), cos(elevation) * sin(azimuth), sin(elevation))
+        }
+        broadband = values.map { row in
+            let power = row.reduce(0) { $0 + pow(10, $1 / 10) } / Double(max(row.count, 1))
+            return 10 * log10(max(power, 1e-30))
+        }
+        if let low = broadband.min(), let high = broadband.max(), high > low { broadbandRange = low...high } else { broadbandRange = nil }
+    }
 
     func column(nearest value: Double) -> Int? {
         x.indices.min { abs(x[$0] - value) < abs(x[$1] - value) }
@@ -166,6 +192,26 @@ struct HRTFViewerSettings: Codable, Equatable {
     }
 }
 
+struct HRTFColorScale {
+    let colors: [Color]
+    let range: ClosedRange<Double>
+
+    func color(_ value: Double) -> Color {
+        guard !colors.isEmpty else { return .gray }
+        let fraction = (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+        return colors[min(max(Int((fraction * Double(colors.count - 1)).rounded()), 0), colors.count - 1)]
+    }
+}
+
+@MainActor
+final class HRTFHover: ObservableObject {
+    @Published private(set) var cell: (column: Int, row: Int)?
+
+    func move(to next: (column: Int, row: Int)?) {
+        if cell?.column != next?.column || cell?.row != next?.row { cell = next }
+    }
+}
+
 @MainActor
 final class HRTFViewerModel: ObservableObject {
     let source: URL
@@ -214,9 +260,8 @@ final class HRTFViewerModel: ObservableObject {
     }
 
     private static func call<T: Decodable>(_ command: [String: Any], as type: T.Type) async throws -> T {
-        let input = try JSONSerialization.data(withJSONObject: command)
-        return try await Task.detached(priority: .userInitiated) {
-            try JSONDecoder().decode(type, from: try ProjectConfigDocument.run(["-m", "HRTFCalculation", "hrtf"], input: input, timeout: 120, operation: "HRTF plotting"))
+        try await Task.detached(priority: .userInitiated) {
+            try JSONDecoder().decode(type, from: StatusService.shared.hrtf(command))
         }.value
     }
 
@@ -247,13 +292,8 @@ final class HRTFViewerModel: ObservableObject {
 
     func loadDirections() async {
         guard !directionsKey.isEmpty else { return }
-        if meshEar != ear {
-            let wanted = ear
-            let loaded = try? await Self.call(["action": "mesh", "source": source.path, "ear": wanted], as: HRTFMesh.self)
-            guard !Task.isCancelled, wanted == ear else { return }
-            mesh = loaded
-            meshEar = wanted
-        }
+        let wanted = ear, meshRequest = ["action": "mesh", "source": source.path, "ear": wanted]
+        let meshTask = meshEar == wanted ? nil : Task { try? await Self.call(meshRequest, as: HRTFMesh.self) }
         do {
             let result = try await Self.call(directionsRequest, as: HRTFDirections.self)
             guard !Task.isCancelled else { return }
@@ -263,6 +303,11 @@ final class HRTFViewerModel: ObservableObject {
             guard !Task.isCancelled else { return }
             directions = nil
         }
+        guard let meshTask else { return }
+        let loaded = await meshTask.value
+        guard !Task.isCancelled, wanted == ear else { return }
+        mesh = loaded
+        meshEar = wanted
     }
 
     func togglePin(_ index: Int) {
@@ -290,11 +335,7 @@ final class HRTFViewerModel: ObservableObject {
         loading = false
     }
 
-    func color(_ value: Double) -> Color {
-        guard !colors.isEmpty else { return .gray }
-        let fraction = (value - scale.lowerBound) / (scale.upperBound - scale.lowerBound)
-        return colors[min(max(Int((fraction * Double(colors.count - 1)).rounded()), 0), colors.count - 1)]
-    }
+    var colorScale: HRTFColorScale { HRTFColorScale(colors: colors, range: scale) }
 
     func export() {
         let panel = NSSavePanel()

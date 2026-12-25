@@ -185,30 +185,22 @@ def clip_polygon_to_plane(points, normal, origin):
 def clip_mesh_to_plane(mesh, normal, origin):
     vertices = np.asarray(mesh.vertices, dtype=float)
     faces = np.asarray(mesh.faces, dtype=int)
-    distances = np.dot(vertices - origin, normal)
-    new_vertices = vertices.tolist()
-    new_faces = []
-    for face in faces:
-        face_distances = distances[face]
-        if np.all(face_distances >= -1e-9):
-            new_faces.append(face.tolist())
-        elif np.all(face_distances < -1e-9):
+    inside = np.dot(vertices - origin, normal)[faces] >= -1e-9
+    kept = inside.all(axis=1)
+    new_vertices, new_faces, sources = [], [], []
+    for source in np.flatnonzero(inside.any(axis=1) & ~kept):
+        clipped = clip_polygon_to_plane(vertices[faces[source]], normal, origin)
+        first = len(vertices) + len(new_vertices)
+        if len(clipped) < 3:
             continue
-        else:
-            clipped = clip_polygon_to_plane(
-                [vertices[face[0]], vertices[face[1]], vertices[face[2]]], normal, origin
-            )
-            if len(clipped) < 3:
-                continue
-            indices = []
-            for point in clipped:
-                indices.append(len(new_vertices))
-                new_vertices.append(point.tolist())
-            for index in range(1, len(indices) - 1):
-                new_faces.append([indices[0], indices[index], indices[index + 1]])
+        new_vertices.extend(clipped)
+        for index in range(1, len(clipped) - 1):
+            new_faces.append([first, first + index, first + index + 1])
+            sources.append(source)
+    order = np.argsort(np.concatenate([np.flatnonzero(kept), np.asarray(sources, dtype=int)]), kind="stable")
     clipped_mesh = trimesh.Trimesh(
-        vertices=np.asarray(new_vertices, dtype=float),
-        faces=np.asarray(new_faces, dtype=int),
+        vertices=np.concatenate([vertices, np.reshape(new_vertices, (-1, 3))]),
+        faces=np.concatenate([faces[kept], np.asarray(new_faces, dtype=int).reshape(-1, 3)])[order],
         process=False,
     )
     clipped_mesh.remove_unreferenced_vertices()

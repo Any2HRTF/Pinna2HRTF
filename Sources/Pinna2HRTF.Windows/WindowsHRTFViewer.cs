@@ -569,7 +569,8 @@ public partial class MainWindow
             using var snapshot = CaptureTools(tools);
             try
             {
-                var result = HRTFDirections.Read(await RequestPythonAsync("hrtf", Request("directions"), lifetime));
+                var reply = await RequestPythonAsync("hrtf", Request("directions"), lifetime);
+                var result = await Task.Run(() => HRTFDirections.Read(reply), lifetime);
                 if (lifetime.IsCancellationRequested || requested != directionsRevision) return;
                 if (directions == null || !directions.Azimuth.SequenceEqual(result.Azimuth) || !directions.Elevation.SequenceEqual(result.Elevation)) pinned.Clear();
                 directions = result;
@@ -578,7 +579,11 @@ public partial class MainWindow
                 var wanted = ear;
                 if (!meshCache.TryGetValue(wanted, out var loaded))
                 {
-                    try { loaded = HRTFMesh.Read(await RequestPythonAsync("hrtf", new { action = "mesh", source, ear = wanted }, lifetime)); }
+                    try
+                    {
+                        var meshReply = await RequestPythonAsync("hrtf", new { action = "mesh", source, ear = wanted }, lifetime);
+                        loaded = await Task.Run(() => HRTFMesh.Read(meshReply), lifetime);
+                    }
                     catch (OperationCanceledException) { return; }
                     catch (Exception) { loaded = null; }
                     if (loaded != null) meshCache[wanted] = loaded;

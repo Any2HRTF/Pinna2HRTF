@@ -262,6 +262,29 @@ def check_whole_head(heads, settings, paths, output_dir):
 MAXIMUM_MICROPHONE_DISTANCE_MM = 5.0
 
 
+def _run_mesh_gradings(commands, environment):
+    """Grade the ears at the same time and print the output of one after the other."""
+    running = []
+    try:
+        for command in commands:
+            output = tempfile.TemporaryFile() if running else None
+            running.append((subprocess.Popen(command, env=environment, stdout=output, stderr=subprocess.STDOUT if output else None), output))
+        for process, output in running:
+            process.wait()
+            if output:
+                output.seek(0)
+                print(output.read().decode(errors="replace"), end="", flush=True)
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, process.args)
+    finally:
+        for process, output in running:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+            if output:
+                output.close()
+
+
 def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, mesh2hrtf_path, evaluation_grid, preprocessing=None, output_dir=None, export_path=None, logger=print, confirm_replace_previous=None, allow_previous_backups=True, whole_head=False, input_paths=None):
     settings = preprocessing or PreprocessingConfig()
     if evaluation_grid == DEFAULT_EVALUATION_GRID:
@@ -475,6 +498,7 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
                 emit_live_event(f"{side.title()} ear · Joining ear to head")
                 logger(f"Stitching {side} ear to head")
                 head_stitcher(head_path=str(cut[side]), ear_path=str(closed[side]), export_path=str(stitched[side]), seam_smoothing_iterations=settings.seam_smoothing_iterations, seam_smoothing_factor=settings.seam_smoothing_factor)
+        grading_commands = []
         for side, ear in ears.items():
             if ear is None:
                 continue
@@ -490,9 +514,11 @@ def run_preprocessing_pipeline(left_path, right_path, mesh_grading_executable, m
             logger(f"Grading {side} head mesh; this can take several minutes")
             gamma_l = settings.mesh_gamma if side == "left" else settings.mesh_gamma_opposite
             gamma_r = settings.mesh_gamma_opposite if side == "left" else settings.mesh_gamma
+            grading_commands.append([str(mesh_grading_executable), '-x', str(settings.mesh_min_edge_length), '-y', str(settings.mesh_max_edge_length), '-e', str(settings.mesh_max_error), '-v', '-g', str(gamma_l), '-h', str(gamma_r), '-s', side, '-i', str(stitched[side]), '-o', str(graded[side])])
+        if grading_commands:
             grading_env = os.environ.copy()
             grading_env["DYLD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [str(Path(mesh_grading_executable).parent), grading_env.get("DYLD_LIBRARY_PATH")]))
-            subprocess.run([str(mesh_grading_executable), '-x', str(settings.mesh_min_edge_length), '-y', str(settings.mesh_max_edge_length), '-e', str(settings.mesh_max_error), '-v', '-g', str(gamma_l), '-h', str(gamma_r), '-s', side, '-i', str(stitched[side]), '-o', str(graded[side])], check=True, env=grading_env)
+            _run_mesh_gradings(grading_commands, grading_env)
         export_destinations = {"left": left_project, "right": right_project}
         left_project.parent.mkdir(parents=True, exist_ok=True)
         for stale in left_project.parent.glob(f".{left_project.name}-staging-*"):

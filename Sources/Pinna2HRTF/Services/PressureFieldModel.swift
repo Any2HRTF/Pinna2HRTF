@@ -189,7 +189,7 @@ final class PressureFieldModel: ObservableObject {
             colorsRangeSet = true
             if lockScale { remember() }
         }
-        let palette = quantity.palette
+        let palette = quantity.palette, range = range
         func color(_ value: Double?) -> SIMD4<Float> {
             guard let value, value.isFinite else { return SIMD4(0.5,0.5,0.5,1) }
             let t = Float(min(1, max(0, (value - range.lowerBound) / (range.upperBound - range.lowerBound)))) * Float(palette.count - 1)
@@ -197,13 +197,14 @@ final class PressureFieldModel: ObservableObject {
             let rgb = palette[index] + (palette[index + 1] - palette[index]) * (t - Float(index))
             return SIMD4(rgb.x, rgb.y, rgb.z, 1)
         }
+        let valueColors = values.map(color), perFace = frame.association == "cell"
         var vertices: [SCNVector3] = []
         var colors: [SIMD4<Float>] = []
         for (face, triangle) in frame.triangles.enumerated() {
             for index in triangle {
                 let point = frame.vertices[Int(index)]
                 vertices.append(SCNVector3(point[0], point[1], point[2]))
-                colors.append(color(values[frame.association == "cell" ? face : Int(index)]))
+                colors.append(valueColors[perFace ? face : Int(index)])
             }
         }
         let colorSource = SCNGeometrySource(data: colors.withUnsafeBytes { Data($0) }, semantic: .color,

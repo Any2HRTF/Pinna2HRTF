@@ -56,7 +56,7 @@ def failures_use_stderr_and_exit_status(workspace):
 
 @check
 def workers_answer_every_line_and_survive_errors(workspace):
-    for worker in ("status-worker", "geometry-worker", "hrtf-worker"):
+    for worker in ("status-worker", "geometry-worker", "mesh-worker", "hrtf-worker"):
         lines = ['{"action": "unknown"}', "not json", '{"action": "unknown"}', '{"action": "shutdown"}', '{"action": "unknown"}']
         completed = workspace.run(worker, stdin="\n".join(lines) + "\n")
         replies = [json.loads(line) for line in completed.stdout.splitlines()]

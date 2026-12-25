@@ -39,30 +39,18 @@ struct HRTFDirectionSphere: View {
                           radius: max(min(size.width, size.height) / 2 - 16, 10) * zoom)
     }
 
-    private func unitVector(_ index: Int) -> SIMD3<Double> {
-        let azimuth = directions.azimuth[index] * .pi / 180, elevation = directions.elevation[index] * .pi / 180
-        return SIMD3(cos(elevation) * cos(azimuth), cos(elevation) * sin(azimuth), sin(elevation))
-    }
-
     private var column: Int? { highlightedX.flatMap { directions.column(nearest: $0) } }
 
-    private var broadband: [Double] {
-        directions.values.map { row in
-            let power = row.reduce(0) { $0 + pow(10, $1 / 10) } / Double(max(row.count, 1))
-            return 10 * log10(max(power, 1e-30))
-        }
-    }
-
-    private func level(_ index: Int, broadband: [Double]) -> Double {
+    private func level(_ index: Int, column: Int?) -> Double {
         if let column, column < directions.values[index].count { return directions.values[index][column] }
-        return broadband[index]
+        return directions.broadband[index]
     }
 
-    private func color(_ index: Int, broadband: [Double]) -> Color {
-        if column != nil { return model.color(level(index, broadband: broadband)) }
-        guard let low = broadband.min(), let high = broadband.max(), high > low else { return model.color(model.scale.upperBound) }
-        let fraction = (broadband[index] - low) / (high - low)
-        return model.color(model.scale.lowerBound + fraction * (model.scale.upperBound - model.scale.lowerBound))
+    private func color(_ index: Int, column: Int?, scale: HRTFColorScale) -> Color {
+        if column != nil { return scale.color(level(index, column: column)) }
+        guard let range = directions.broadbandRange else { return scale.color(scale.range.upperBound) }
+        let fraction = (directions.broadband[index] - range.lowerBound) / (range.upperBound - range.lowerBound)
+        return scale.color(scale.range.lowerBound + fraction * (scale.range.upperBound - scale.range.lowerBound))
     }
 
     private func pointRadius(_ count: Int) -> Double { min(max(42 / Double(count).squareRoot(), 1.3), 5.5) }
@@ -70,7 +58,7 @@ struct HRTFDirectionSphere: View {
     private func nearest(to location: CGPoint, in size: CGSize) -> Int? {
         let view = projection(in: size)
         return directions.azimuth.indices
-            .map { index -> (Int, CGPoint, Double) in let (point, depth) = view.point(unitVector(index)); return (index, point, depth) }
+            .map { index -> (Int, CGPoint, Double) in let (point, depth) = view.point(directions.vectors[index]); return (index, point, depth) }
             .filter { $0.2 > -0.15 && hypot($0.1.x - location.x, $0.1.y - location.y) < 10 }
             .max { $0.2 < $1.2 }?.0
     }
@@ -136,8 +124,8 @@ struct HRTFDirectionSphere: View {
             let size = geometry.size
             Canvas { context, _ in
                 let view = projection(in: size)
-                let broadband = broadband
-                let projected = directions.azimuth.indices.map { index in view.point(unitVector(index)) }
+                let column = column, scale = model.colorScale
+                let projected = directions.azimuth.indices.map { index in view.point(directions.vectors[index]) }
                 let radius = pointRadius(projected.count)
                 let outline = Path(ellipseIn: CGRect(x: view.center.x - view.radius, y: view.center.y - view.radius, width: 2 * view.radius, height: 2 * view.radius))
                 context.stroke(outline, with: .color(.secondary.opacity(0.35)), lineWidth: 1)
@@ -156,13 +144,13 @@ struct HRTFDirectionSphere: View {
                     let (point, depth) = projected[index]
                     let rect = CGRect(x: point.x - radius, y: point.y - radius, width: 2 * radius, height: 2 * radius)
                     let front = projected.count > 500 ? 0.55 : 1
-                    context.fill(Path(ellipseIn: rect), with: .color(color(index, broadband: broadband).opacity(depth < 0 ? 0.25 : front)))
+                    context.fill(Path(ellipseIn: rect), with: .color(color(index, column: column, scale: scale).opacity(depth < 0 ? 0.25 : front)))
                 }
                 func drawPlane(front: Bool) {
                     let plane = directions.plane
                     guard plane.count > 1 else { return }
                     for (first, second) in zip(plane, plane.dropFirst()) where (projected[first].1 + projected[second].1 >= 0) == front {
-                        let gap = acos(min(max((unitVector(first) * unitVector(second)).sum(), -1), 1)) * 180 / .pi
+                        let gap = acos(min(max((directions.vectors[first] * directions.vectors[second]).sum(), -1), 1)) * 180 / .pi
                         guard gap < 45 else { continue }
                         context.stroke(Path { $0.move(to: projected[first].0); $0.addLine(to: projected[second].0) },
                                        with: .color(.accentColor.opacity(front ? 1 : 0.35)), lineWidth: front ? 2.5 : 1.5)
@@ -170,9 +158,9 @@ struct HRTFDirectionSphere: View {
                 }
                 order.filter { projected[$0].1 < 0 }.forEach(drawPoint)
                 drawPlane(front: false)
-                if let mesh = model.mesh, mesh.extent > 0, !mesh.faces.isEmpty {
+                if let mesh = model.mesh, model.meshEar == model.ear, mesh.extent > 0, !mesh.faces.isEmpty {
                     drawMesh(mesh, view: view, context: context)
-                } else if model.meshEar != nil {
+                } else if model.meshEar == model.ear {
                     drawHead(view: view, context: context)
                 }
                 order.filter { projected[$0].1 >= 0 }.forEach(drawPoint)
@@ -244,7 +232,7 @@ struct HRTFDirectionSphere: View {
             })
             .overlay(alignment: .bottom) {
                 if let hovered, hovered < directions.azimuth.count {
-                    Text("\(directions.title(hovered)) · \(level(hovered, broadband: broadband), format: .number.precision(.fractionLength(1))) dB")
+                    Text("\(directions.title(hovered)) · \(level(hovered, column: column), format: .number.precision(.fractionLength(1))) dB")
                         .font(.caption.monospacedDigit())
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))

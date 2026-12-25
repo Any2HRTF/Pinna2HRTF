@@ -134,7 +134,7 @@
 
 <section id="workers">
 <div class="text"><h2>Keeping a process running</h2>
-<p><code>hrtf-worker</code> takes the same requests as <code>hrtf</code>, one JSON object per line. <code>geometry-worker</code> does the same for <code>geometry-state</code> and <code>head-preview</code>, named in <code>action</code>. <code>status-worker</code> takes <code>status</code>, and <code>numcalc-progress</code> for the solver progress alone. This saves starting Python each time.</p>
+<p><code>hrtf-worker</code> takes the same requests as <code>hrtf</code>, one JSON object per line. <code>geometry-worker</code> does the same for <code>geometry-state</code> and <code>head-preview</code>, named in <code>action</code>. <code>mesh-worker</code> takes the same requests as <code>mesh</code>. <code>status-worker</code> takes <code>status</code>, <code>numcalc-progress</code> for the solver progress alone, and the <code>check</code> and <code>setting-reset</code> actions of <code>project</code>. This saves starting Python each time.</p>
 <p>You get one line back per request. A bad request returns <code>error</code> and <code>error_type</code> and the worker continues. Close stdin or send a shutdown to stop it.</p></div>
 <div class="side"><pre><code>{"action": "shutdown"}</code></pre></div></section>
 

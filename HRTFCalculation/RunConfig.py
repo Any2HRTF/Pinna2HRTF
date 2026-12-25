@@ -28,10 +28,10 @@ def log_default(message: str) -> None:
 
 
 def input_paths(config: PipelineConfig, validate: bool = False):
+    if not config.scan_preparation.enabled and not (config.paths.edited_left_ear or config.paths.edited_right_ear):
+        return config.paths.left_ear, config.paths.right_ear
     from .MeshEditing import reviewed_inputs
     if not config.scan_preparation.enabled:
-        if not (config.paths.edited_left_ear or config.paths.edited_right_ear):
-            return config.paths.left_ear, config.paths.right_ear
         return reviewed_inputs(config, validate=validate)
     settings = config.scan_preparation
     if not settings.prepare_left and not settings.prepare_right:

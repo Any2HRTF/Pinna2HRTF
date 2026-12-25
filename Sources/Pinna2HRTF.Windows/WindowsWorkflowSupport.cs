@@ -22,6 +22,8 @@ public partial class MainWindow
         var action = command.RootElement.GetProperty("action").GetString();
         if (commandName == "project" && action is "status" or "numcalc-progress")
             return await RequestViewerWorkerAsync(statusWorker, request, linked.Token);
+        if (commandName == "project" && action is "check" or "setting-reset" && workspaceReady && statusWorker.Gate.CurrentCount > 0)
+            return await RequestViewerWorkerAsync(statusWorker, request, linked.Token);
         if (commandName == "project" && action is "geometry-state" or "head-preview")
             return await RequestViewerWorkerAsync(action == "head-preview" ? geometryPreviewWorker : geometryValueWorker, request, linked.Token);
         if (commandName == "hrtf" && action is "inspect" or "plot" or "directions" or "mesh")

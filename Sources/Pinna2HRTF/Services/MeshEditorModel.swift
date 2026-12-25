@@ -112,13 +112,26 @@ final class MeshEditorModel: EditorDocument {
         refreshOverlays()
     }
 
-    static func send(_ command: [String: Any]) async throws -> [String: Any] {
-        let data = try JSONSerialization.data(withJSONObject: command)
+    private let worker = LockedValue<CLIWorker?>(nil)
+
+    private func send(_ command: [String: Any]) async throws -> [String: Any] {
+        let input = try JSONSerialization.data(withJSONObject: command)
+        let worker = worker
         let response = try await Task.detached(priority: .userInitiated) {
-            try ProjectConfigDocument.run(["-m", "HRTFCalculation", "mesh"], input: data, timeout: 600, operation: "Mesh editing")
+            if worker.value?.isRunning != true {
+                guard let pythonURL = ProjectConfigDocument.pythonURL else {
+                    throw ProjectValidation.Failure(message: "The bundled Python runtime is unavailable.")
+                }
+                worker.value = try CLIWorker(pythonURL: pythonURL, workingDirectory: Defaults.pipelineRoot, command: "mesh-worker", timeout: 600)
+            }
+            guard let running = worker.value else { throw CancellationError() }
+            return try running.execute(input)
         }.value
         guard let result = try JSONSerialization.jsonObject(with: response) as? [String: Any] else {
             throw ProjectValidation.Failure(message: "The mesh editor returned unreadable data.")
+        }
+        if let message = result["error"] as? String {
+            throw ProjectConfigDocument.CommandFailure(operation: "Mesh editing", detail: message, reason: message)
         }
         return result
     }
@@ -130,7 +143,7 @@ final class MeshEditorModel: EditorDocument {
         do {
             try FileManager.default.createDirectory(at: workspace, withIntermediateDirectories: true)
             let first = workspace.appendingPathComponent("mesh-0.ply")
-            let result = try await Self.send(["action": "open", "source": request.source.path,
+            let result = try await send(["action": "open", "source": request.source.path,
                 "original_source": request.originalSource.path, "output": first.path,
                 "frame": workspace.appendingPathComponent("frame").path])
             originalSHA256 = result["source_sha256"] as? String ?? ""
@@ -152,7 +165,7 @@ final class MeshEditorModel: EditorDocument {
             command["source"] = versions[currentVersion].path
             command["output"] = next.path
             command["frame"] = workspace.appendingPathComponent("frame").path
-            let result = try await Self.send(command)
+            let result = try await send(command)
             try install(result)
             versions = Array(versions.prefix(currentVersion + 1)) + [next]
             var operation = arguments
@@ -190,7 +203,7 @@ final class MeshEditorModel: EditorDocument {
         defer { busy = false }
         guard versions.indices.contains(index) else { return }
         do {
-            let result = try await Self.send(["action": "inspect", "source": versions[index].path,
+            let result = try await send(["action": "inspect", "source": versions[index].path,
                                              "frame": workspace.appendingPathComponent("frame").path])
             try install(result)
             currentVersion = index
@@ -220,7 +233,7 @@ final class MeshEditorModel: EditorDocument {
                 command["prepared_report"] = report.path
                 command["prepared_generation"] = generation
             }
-            _ = try await Self.send(command)
+            _ = try await send(command)
             saved(request)
             return true
         } catch { self.error = error.localizedDescription; return false }
@@ -286,7 +299,7 @@ final class MeshEditorModel: EditorDocument {
         return SCNGeometry(sources: [vertex, normal], elements: [element])
     }
 
-    func closeDocument() {}
+    func closeDocument() { worker.value?.cancel() }
 
     private func configureCamera() {
         let target = SCNNode(); target.simdPosition = center
@@ -401,13 +414,16 @@ final class MeshEditorModel: EditorDocument {
         guard !busy, tool == .selection, points.count >= 3 else { return }
         let path = CGMutablePath(); path.addLines(between: points); path.closeSubpath()
         let rectangle = path.boundingBox
+        let occlusion = throughSelection ? nil : FaceOcclusion(vertices: (0..<(vertices.count / 3)).map(vertex), faces: faces, view: view, region: rectangle)
         var chosen = Set<Int>()
         for face in 0..<(faces.count / 3) {
             let p = (vertex(Int(faces[face*3])) + vertex(Int(faces[face*3+1])) + vertex(Int(faces[face*3+2]))) / 3
             let projected = view.projectPoint(SCNVector3(p))
             let point = CGPoint(x: CGFloat(projected.x), y: CGFloat(projected.y))
             guard projected.z >= 0, projected.z <= 1, rectangle.contains(point), path.contains(point) else { continue }
-            if !throughSelection {
+            let visibility = occlusion?.visibility(of: face, centroid: p, at: point) ?? .uncertain
+            if visibility == .hidden { continue }
+            if !throughSelection, visibility == .uncertain {
                 let hits = view.hitTest(point, options: [.categoryBitMask: 1, .searchMode: SCNHitTestSearchMode.closest.rawValue, .backFaceCulling: false])
                 guard hits.first?.faceIndex == face else { continue }
             }

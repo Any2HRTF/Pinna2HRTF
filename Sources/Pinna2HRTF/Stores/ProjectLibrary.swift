@@ -23,6 +23,7 @@ final class ProjectLibrary: ObservableObject {
     private var persistWork: DispatchWorkItem?
 
     init() {
+        DispatchQueue.global(qos: .userInitiated).async { _ = SettingsCatalog.rules }
         rootURL = Defaults.runtimeRoot
         packageURL = Defaults.pipelineRoot
         registryStore = ProjectRegistryStore(rootURL: rootURL)

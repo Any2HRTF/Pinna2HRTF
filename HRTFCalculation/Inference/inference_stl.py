@@ -19,9 +19,11 @@ from HRTFCalculation.LiveEvents import emit_live_event
 try:
     from .model_runtime import CoreMLModel, PyTorchModel, load_model
     from .src.numpy_math_helpers import decode as decode_numpy_prediction
+    from .surface_search import SurfaceSearch
 except ImportError:
     from model_runtime import CoreMLModel, PyTorchModel, load_model
     from src.numpy_math_helpers import decode as decode_numpy_prediction
+    from surface_search import SurfaceSearch
 
 __DIR_PATH = os.path.dirname(os.path.realpath(__file__))
 MESH_SUFFIXES = (".stl", ".ply")
@@ -117,11 +119,13 @@ def _get_model_input(path_to_mesh, views_list, depth, mirror, initial_transforms
         original_cloud = original_cloud.apply_transform(mirror_matrix)
 
     target_cloud = trimesh.load_mesh(f"{__DIR_PATH}/resources/PPM Default.stl")
+    target_cloud.nearest = SurfaceSearch(target_cloud)
     initializations = []
     candidate_diagnostics = []
     if initial_transforms:
         initializations.extend((method, matrix, np.nan) for method, matrix in initial_transforms)
     else:
+        original_cloud.nearest = SurfaceSearch(original_cloud)
         points = target_cloud.vertices
         points_pit = trimesh.bounds.oriented_bounds(points)[0]
         search_pit = original_cloud.principal_inertia_transform if original_cloud.is_volume else original_cloud.bounding_box_oriented.principal_inertia_transform

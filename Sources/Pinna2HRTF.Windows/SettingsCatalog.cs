@@ -10,10 +10,9 @@ internal static class SettingsCatalog
 
     internal static async Task InitializeAsync(Func<string, Task<JsonElement>> request)
     {
-        var defaultReply = await request("defaults");
-        var ruleReply = await request("rules");
-        var config = JsonNode.Parse(defaultReply.GetProperty("config").GetRawText())!.AsObject();
-        var schema = JsonNode.Parse(ruleReply.GetRawText())!.AsObject();
+        var replies = await Task.WhenAll(request("defaults"), request("rules"));
+        var config = JsonNode.Parse(replies[0].GetProperty("config").GetRawText())!.AsObject();
+        var schema = JsonNode.Parse(replies[1].GetRawText())!.AsObject();
         if (config["preprocessing"] is not JsonObject || config["numcalc"] is not JsonObject || schema["fields"] is not JsonArray { Count: > 0 })
             throw new InvalidDataException("The CLI did not return its settings defaults and validation rules.");
         defaults = config;

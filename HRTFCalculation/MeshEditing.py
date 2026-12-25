@@ -205,6 +205,9 @@ class StaleEarReview(ValueError):
     """A saved manual ear edit no longer matches the current prepared ear."""
 
 
+_validated_ear_edits = set()
+
+
 def reviewed_inputs(config, validate=True):
     """Use manual ear edits when selected, otherwise the prepared meshes.
 
@@ -250,6 +253,9 @@ def reviewed_inputs(config, validate=True):
                     f'The saved {side} ear edit ({path}) no longer matches the current prepared ear. '
                     f'Review the {side} ear again in the mesh editor, or clear scan_preparation.{reviewed_attr} '
                     'to use the prepared mesh.')
-            validate_ear(load(path, merge=True))
+            validated = (receipt['output_sha256'], path.suffix.lower())
+            if validated not in _validated_ear_edits:
+                validate_ear(load(path, merge=True))
+                _validated_ear_edits.add(validated)
         results.append(path)
     return tuple(results)

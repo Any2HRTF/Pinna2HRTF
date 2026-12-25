@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import sys
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import yaml
 
@@ -111,9 +112,11 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
             shutil.copytree(source, staging, ignore=lambda folder, names: uncopied & set(names) if Path(folder) == source / ".pinna2hrtf" else set())
         if source and snapshot() != before:
             raise RuntimeError("The source changed during duplication; no copy was registered.")
-        for relative in before:
-            if sha256(source / relative) != sha256(staging / relative):
-                raise RuntimeError("The source changed during duplication: " + relative)
+        with ThreadPoolExecutor() as pool:
+            unchanged = pool.map(lambda relative: sha256(source / relative) == sha256(staging / relative), before)
+            for relative, same in zip(before, unchanged):
+                if not same:
+                    raise RuntimeError("The source changed during duplication: " + relative)
         external_ownership = staging / ".pinna2hrtf/external-sofa-outputs.json"
         if external_ownership.exists():
             external_ownership.unlink()
@@ -157,7 +160,7 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
                     continue
                 if sha256(original).lower() != entry.get("Sha256", "").lower():
                     continue
-                entry.update(stamp(duplicated), Sha256=sha256(duplicated))
+                entry.update(stamp(duplicated.stat()), Sha256=sha256(duplicated))
             data["Pending"] = None
             manifest.write_text(json.dumps(data, indent=2), encoding="utf-8")
         if reset_from := command.get("reset_from"):

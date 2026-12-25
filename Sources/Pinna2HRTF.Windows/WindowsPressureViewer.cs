@@ -272,6 +272,8 @@ public partial class MainWindow
             throw new InvalidDataException("Invalid pressure values.");
         var values = real.Zip(imaginary, (r, i) => FieldColors.Value(quantity, r, i)).ToArray();
         range = lockedRange ?? FieldColors.Range(quantity, values);
+        var (low, high) = range;
+        var colors = values.Select(value => FieldColors.Color(quantity, value, low, high)).ToArray();
         var points = frame.GetProperty("vertices").EnumerateArray().Select(x => x.EnumerateArray().Select(v => v.GetSingle()).ToArray()).ToArray();
         if (points.Any(p => p.Length != 3 || p.Any(v => !float.IsFinite(v))))
             throw new InvalidDataException("Invalid pressure coordinates.");
@@ -289,7 +291,7 @@ public partial class MainWindow
                 var point = points[index];
                 geometry.Positions.Add(new(point[0], point[1], point[2]));
                 geometry.Indices.Add(geometry.Indices.Count);
-                var color = FieldColors.Color(quantity, values[cell ? face : index], range.Low, range.High);
+                var color = colors[cell ? face : index];
                 geometry.Colors.Add(new(color.X, color.Y, color.Z, color.W));
             }
         }

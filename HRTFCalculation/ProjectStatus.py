@@ -606,6 +606,9 @@ def worker_request(command):
         return status(command)
     if command["action"] == "numcalc-progress":
         return {"numcalc_status": ProjectStatus(command).numcalc(True)[1]}
+    if command["action"] in ("check", "setting-reset"):
+        from .Project import execute
+        return execute(command)
     raise ValueError("Unknown status request")
 
 

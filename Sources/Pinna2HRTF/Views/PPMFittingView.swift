@@ -178,7 +178,7 @@ struct PPMFittingView: View {
 
 private struct PPMFittingParameterRow: View {
     let control: PPMFittingControl
-    @ObservedObject var model: PPMFittingModel
+    let model: PPMFittingModel
 
     private var value: Binding<Double> {
         Binding(

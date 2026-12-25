@@ -197,7 +197,6 @@ final class AppStore: ObservableObject {
             completion?()
             return
         }
-        guard let data = try? JSONSerialization.data(withJSONObject: ["before": before, "after": after]) else { return }
         runner.beginOutputOperation(original.id)
         Task { @MainActor in
             var applied = false
@@ -208,7 +207,7 @@ final class AppStore: ObservableObject {
             do {
                 struct Impact: Decodable { let stage: Stage? }
                 let impact = try await Task.detached {
-                    let result = try ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", "setting-reset"], input: data, operation: "Check setting change")
+                    let result = try StatusService.shared.project("setting-reset", ["before": before, "after": after], operation: "Check setting change")
                     return try JSONDecoder().decode(Impact.self, from: result)
                 }.value
                 guard library.selectedProjectID == original.id else { return }

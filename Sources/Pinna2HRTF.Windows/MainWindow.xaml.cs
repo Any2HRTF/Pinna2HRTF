@@ -449,6 +449,7 @@ public partial class MainWindow : Window
         };
 
         thumb.DragDelta += handler;
+        thumb.DragCompleted += (_, _) => SaveUiState();
         host.Children.Add(line);
         host.Children.Add(thumb);
 
@@ -479,7 +480,6 @@ public partial class MainWindow : Window
         if (projectsCollapsed || projectsColumn == null) return;
         projectsExpandedWidth = Math.Clamp(projectsExpandedWidth + e.HorizontalChange, 180, 320);
         projectsColumn.Width = new GridLength(projectsExpandedWidth);
-        SaveUiState();
     }
 
     void SettingsSplitterDragged(object sender, DragDeltaEventArgs e)
@@ -487,7 +487,6 @@ public partial class MainWindow : Window
         if (settingsColumn == null) return;
         settingsExpandedWidth = Math.Clamp(settingsExpandedWidth - e.HorizontalChange, 320, 560);
         settingsColumn.Width = new GridLength(settingsExpandedWidth);
-        SaveUiState();
     }
 
     void SetProjectsCollapsed(bool collapsed, bool persist)
@@ -898,7 +897,6 @@ public partial class MainWindow : Window
         if (logCollapsed || centerLogRow == null) return;
         liveLogExpandedHeight = Math.Clamp(liveLogExpandedHeight - e.VerticalChange, 100, 600);
         centerLogRow.Height = new GridLength(liveLogExpandedHeight);
-        SaveUiState();
     }
 
     Border BuildLogPane()
@@ -1688,7 +1686,7 @@ public partial class MainWindow : Window
 
     void RefreshProjectRows()
     {
-        foreach (var project in projects)
+        foreach (var project in projects.OrderByDescending(project => project == selectedProject))
         {
             project.IsRunning = runs.ContainsKey(project.Id);
             project.StatusText = runs.TryGetValue(project.Id, out var active) ? active.Stage.Title + ": Running" : CurrentStatus(project)?.Summary ?? "";
@@ -3783,7 +3781,7 @@ public partial class MainWindow : Window
         queuedStages.Clear();
         try { Persist(); } catch { }
         try { SaveUiState(); } catch { }
-        try { SaveViewerStates(); } catch { }
+        try { WriteViewerStates(); } catch { }
         try { SaveProjectLogs(); } catch { }
         try { InstallStagedUpdate(); } catch { }
     }
@@ -3981,7 +3979,22 @@ public partial class MainWindow : Window
         if (!File.Exists(viewerStatePath)) return;
         try { foreach (var pair in JsonSerializer.Deserialize<Dictionary<Guid, ProjectViewerState>>(File.ReadAllText(viewerStatePath), jsonOptions) ?? []) viewerStates[pair.Key] = pair.Value; } catch { viewerStates.Clear(); }
     }
-    void SaveViewerStates() { SaveStateFile(viewerStatePath, JsonSerializer.Serialize(viewerStates, jsonOptions)); }
+    DispatcherTimer? viewerStateTimer;
+    void SaveViewerStates()
+    {
+        if (viewerStateTimer == null)
+        {
+            viewerStateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            viewerStateTimer.Tick += (_, _) => WriteViewerStates();
+        }
+        viewerStateTimer.Stop();
+        viewerStateTimer.Start();
+    }
+    void WriteViewerStates()
+    {
+        viewerStateTimer?.Stop();
+        SaveStateFile(viewerStatePath, JsonSerializer.Serialize(viewerStates, jsonOptions));
+    }
     void LoadUiState() { if (!File.Exists(uiStatePath)) return; try { var state = JsonSerializer.Deserialize<WindowUiState>(File.ReadAllText(uiStatePath), jsonOptions); if (state != null) { projectsExpandedWidth = state.ProjectsWidth; liveLogExpandedHeight = state.LiveLogHeight; settingsExpandedWidth = state.SettingsWidth; } } catch { } }
     void SaveUiState() { SaveStateFile(uiStatePath, JsonSerializer.Serialize(new WindowUiState { ProjectsWidth = projectsExpandedWidth, LiveLogHeight = liveLogExpandedHeight, SettingsWidth = settingsExpandedWidth }, jsonOptions)); }
     string FindPackageRoot() { var current = new DirectoryInfo(AppContext.BaseDirectory); while (current != null) { if (File.Exists(Path.Combine(current.FullName, "pyproject.toml")) && Directory.Exists(Path.Combine(current.FullName, "HRTFCalculation"))) return current.FullName; current = current.Parent; } return AppContext.BaseDirectory; }

@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import stat
 import sys
 import uuid
 from contextlib import contextmanager
@@ -131,17 +132,25 @@ def classify(relative, patterns=FILES):
     return next((stage for stage, pattern in patterns if pattern.fullmatch(relative)), None)
 
 
-def stamp(path):
-    info = path.stat()
+def stamp(info):
     return {"Size": info.st_size, "ModifiedUtcTicks": info.st_mtime_ns // 100 + DOTNET_EPOCH_TICKS}
 
 
 def fingerprint(path, stage):
-    before = stamp(path)
+    before = stamp(path.stat())
     digest = sha256(path)
-    if before != stamp(path):
+    if before != stamp(path.stat()):
         raise OSError(f"Output changed during inspection: {path}")
     return dict(before, Stage=stage, Sha256=digest.upper())
+
+
+def may_redirect(info):
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def portable(relative):
+    return bool(relative) and not any(part in {"", ".", ".."} or part.endswith((" ", ".")) for part in relative.split("/")) \
+        and ":" not in relative and "\\" not in relative
 
 
 class Outputs:
@@ -182,7 +191,7 @@ class Outputs:
         return relative
 
     def safe(self, relative):
-        if not relative or any(part in {"", ".", ".."} or part.endswith((" ", ".")) for part in relative.split("/")) or ":" in relative or "\\" in relative:
+        if not portable(relative):
             return None
         path = self.root / relative
         if path.resolve() != path:
@@ -190,7 +199,7 @@ class Outputs:
         return path
 
     def protected(self, path):
-        return any(path.is_relative_to(input_path) for input_path in self.inputs)
+        return not self.inputs.isdisjoint((path, *path.parents))
 
     @contextmanager
     def locked(self):
@@ -211,19 +220,24 @@ class Outputs:
 
     def scan(self):
         files, directories = {}, set()
-        def visit(parent):
-            for path in parent.iterdir():
-                relative = path.relative_to(self.root).as_posix()
-                name = self.normalized(relative)
-                if self.safe(relative) is None or self.protected(path):
+        def visit(folder, prefix):
+            for path in folder.iterdir():
+                relative = prefix + path.name
+                try:
+                    info = path.lstat()
+                except FileNotFoundError:
                     continue
-                if path.is_dir():
+                if not portable(relative) or path in self.inputs or may_redirect(info) and self.safe(relative) is None:
+                    continue
+                name = self.normalized(relative)
+                if stat.S_ISDIR(info.st_mode):
                     if classify(name, DIRECTORIES) or name.split("/")[0] in {"Projects", "Prepared", "Intermediates", "HRTF", "MeshEdits", "Manual PPM"} or (self.prefix and self.prefix.startswith(relative + "/")):
                         directories.add(relative)
-                        visit(path)
-                elif classify(name) and path.is_file():
-                    files[relative] = stamp(path)
-        visit(self.root)
+                        visit(path, relative + "/")
+                elif classify(name) and stat.S_ISREG(info.st_mode):
+                    files[relative] = stamp(info)
+        if not self.protected(self.root):
+            visit(self.root, "")
         return files, directories
 
     def reconcile(self):
@@ -253,13 +267,13 @@ class Outputs:
             if not awaiting_slurm:
                 self.doc["Pending"] = None
         for mapping in (owned, known):
-            for relative in list(mapping):
+            for relative in [name for name in mapping if name not in files and name not in directories]:
                 path = self.safe(relative)
                 if path and not self.protected(path) and not path.exists():
                     del mapping[relative]
         for relative, entry in owned.items():
-            for parent in Path(relative).parents:
-                key = parent.as_posix()
+            key = relative
+            while key := key.rpartition("/")[0]:
                 if key in directories and (key not in known or STAGES.index(entry["Stage"]) < STAGES.index(known[key])):
                     known[key] = entry["Stage"]
         for relative in directories - known.keys():

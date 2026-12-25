@@ -19,6 +19,7 @@ from trimesh.transformations import reflection_matrix
 
 _blender_scene_ready = False
 _reference_tree: cKDTree | None = None
+_reference_rows: np.ndarray | None = None
 
 _SHAPE_KEY_RANGES = {
     "Antitragus-Crease": (-1.0, 1.0),
@@ -222,12 +223,13 @@ def _prepare_model(model: BezierPPM) -> None:
 
 
 def _load_reference_tree(path: str) -> None:
-    global _reference_tree
+    global _reference_tree, _reference_rows
     loaded = trimesh.load(path, process=False)
     reference = loaded.dump(concatenate=True) if isinstance(loaded, trimesh.Scene) else loaded
     points = np.asarray(reference.vertices, dtype=np.float64)
     if points.ndim != 2 or points.shape[0] == 0 or points.shape[1] != 3:
         raise ValueError("The target mesh does not contain usable vertices for distance metrics.")
+    points, _reference_rows = np.unique(points, axis=0, return_inverse=True)
     _reference_tree = cKDTree(points)
 
 
@@ -249,8 +251,10 @@ def _write_preview_mesh(parameters: dict[str, float], path: str, mirror_y: bool 
     try:
         mesh.transform(obj.matrix_world)
         mesh.calc_loop_triangles()
-        vertices = np.asarray([vertex.co[:] for vertex in mesh.vertices], dtype="<f4")
-        triangles = np.asarray([triangle.vertices for triangle in mesh.loop_triangles], dtype="<u4")
+        vertices = np.empty((len(mesh.vertices), 3), dtype="<f4")
+        mesh.vertices.foreach_get("co", vertices.ravel())
+        triangles = np.empty((len(mesh.loop_triangles), 3), dtype="<i4")
+        mesh.loop_triangles.foreach_get("vertices", triangles.ravel())
     finally:
         evaluated.to_mesh_clear()
 
@@ -260,8 +264,7 @@ def _write_preview_mesh(parameters: dict[str, float], path: str, mirror_y: bool 
     if mirror_y:
         metric_vertices[:, 1] *= -1
     distances, _ = _reference_tree.query(metric_vertices, k=1, workers=-1)
-    target_points = np.asarray(_reference_tree.data, dtype=np.float64)
-    reverse_distances, _ = cKDTree(metric_vertices).query(target_points, k=1, workers=-1)
+    reverse_distances = cKDTree(metric_vertices).query(_reference_tree.data, k=1, workers=-1)[0][_reference_rows]
     ppm_to_target_rmse = float(np.sqrt(np.mean(np.square(distances))))
     target_to_ppm_rmse = float(np.sqrt(np.mean(np.square(reverse_distances))))
     symmetric_rmse = float(np.sqrt((ppm_to_target_rmse ** 2 + target_to_ppm_rmse ** 2) / 2))

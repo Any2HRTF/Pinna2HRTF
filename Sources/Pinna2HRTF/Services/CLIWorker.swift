@@ -63,8 +63,10 @@ final class CLIWorker: @unchecked Sendable {
         let descriptor = outputPipe.fileHandleForReading.fileDescriptor
         let deadline = Date().addingTimeInterval(timeout)
         var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        var searched = 0
         while true {
-            while let newline = buffer.firstIndex(of: 0x0A) {
+            while let newline = buffer[(buffer.startIndex + searched)...].firstIndex(of: 0x0A) {
+                searched = 0
                 let candidate = Data(buffer[buffer.startIndex..<newline])
                 buffer.removeSubrange(buffer.startIndex...newline)
                 if let reply = Self.jsonReply(candidate) { return reply }
@@ -72,6 +74,7 @@ final class CLIWorker: @unchecked Sendable {
                     NSLog("Pinna2HRTF: ignored non-JSON CLI worker output: %@", String(decoding: candidate.prefix(500), as: UTF8.self))
                 }
             }
+            searched = buffer.count
             var poller = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
             let ready = poll(&poller, 1, 250)
             if ready < 0 && errno == EINTR { continue }

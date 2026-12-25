@@ -329,15 +329,16 @@ struct PersistentSceneView: NSViewRepresentable {
 
     private func applyAppearance(to view: SCNView, darkMode: Bool) {
         let background = NSColor.viewportBackground(darkMode: darkMode)
-        view.backgroundColor = background
-        scene.background.contents = background
+        if view.backgroundColor != background { view.backgroundColor = background }
+        if scene.background.contents as? NSColor != background { scene.background.contents = background }
         if tintMesh {
             let color = darkMode
                 ? NSColor(calibratedRed: 0.749, green: 0.702, blue: 0.651, alpha: 1)
                 : NSColor(calibratedRed: 0.816, green: 0.773, blue: 0.722, alpha: 1)
             scene.rootNode.enumerateChildNodes { node, _ in
                 guard node.categoryBitMask == 1 else { return }
-                node.geometry?.firstMaterial?.diffuse.contents = color
+                guard let diffuse = node.geometry?.firstMaterial?.diffuse, diffuse.contents as? NSColor != color else { return }
+                diffuse.contents = color
             }
         }
     }

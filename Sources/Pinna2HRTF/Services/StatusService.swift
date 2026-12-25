@@ -4,31 +4,46 @@ final class StatusService: @unchecked Sendable {
     static let shared = StatusService()
 
     private final class Lane {
+        let command: String
         let gate = NSLock()
         let worker = LockedValue<CLIWorker?>(nil)
+        init(_ command: String) { self.command = command }
     }
 
     private static let timeout: TimeInterval = 600
-    private let quick = Lane()
-    private let solverResults = Lane()
+    private let quick = Lane("status-worker")
+    private let solverResults = Lane("status-worker")
+    private let plots = Lane("hrtf-worker")
     private let stopped = LockedValue(false)
 
     func status(_ payload: [String: Any], includeSolverResults: Bool) throws -> Data {
         var command = payload
         command["include_solver_results"] = includeSolverResults
-        if let reply = try workerReply(command, lane: includeSolverResults ? solverResults : quick) { return reply }
+        command["action"] = "status"
+        if let reply = try workerReply(command, lane: includeSolverResults ? solverResults : quick, operation: "status", wait: 0.3) { return reply }
         guard !stopped.value else { throw CancellationError() }
         return try ProjectConfigDocument.request("status", command, timeout: Self.timeout)
     }
 
-    private func workerReply(_ command: [String: Any], lane: Lane) throws -> Data? {
-        guard lane.gate.try() else { return nil }
+    func project(_ action: String, _ payload: [String: Any], operation: String) throws -> Data {
+        let command = payload.merging(["action": action]) { $1 }
+        if let reply = try workerReply(command, lane: quick, operation: operation) { return reply }
+        return try ProjectConfigDocument.run(["-m", "HRTFCalculation", "project", action], input: JSONSerialization.data(withJSONObject: payload), operation: operation)
+    }
+
+    func hrtf(_ command: [String: Any]) throws -> Data {
+        let operation = "HRTF plotting"
+        if ["inspect", "plot"].contains(command["action"] as? String),
+           let reply = try workerReply(command, lane: plots, operation: operation, wait: 0.3) { return reply }
+        return try ProjectConfigDocument.run(["-m", "HRTFCalculation", "hrtf"], input: JSONSerialization.data(withJSONObject: command), timeout: 120, operation: operation)
+    }
+
+    private func workerReply(_ command: [String: Any], lane: Lane, operation: String, wait: TimeInterval = 0) throws -> Data? {
+        guard lane.gate.lock(before: Date().addingTimeInterval(wait)) else { return nil }
         defer { lane.gate.unlock() }
         guard !stopped.value else { throw CancellationError() }
         guard let pythonURL = ProjectConfigDocument.pythonURL else { return nil }
-        var request = command
-        request["action"] = "status"
-        let input = try JSONSerialization.data(withJSONObject: request)
+        let input = try JSONSerialization.data(withJSONObject: command)
         let deadline = Date().addingTimeInterval(Self.timeout)
         let reply: Data
         do {
@@ -36,7 +51,7 @@ final class StatusService: @unchecked Sendable {
             if let current = lane.worker.value, current.isRunning {
                 worker = current
             } else {
-                worker = try CLIWorker(pythonURL: pythonURL, workingDirectory: Defaults.pipelineRoot, command: "status-worker", timeout: Self.timeout)
+                worker = try CLIWorker(pythonURL: pythonURL, workingDirectory: Defaults.pipelineRoot, command: lane.command, timeout: Self.timeout)
                 lane.worker.value = worker
             }
             reply = try worker.execute(input)
@@ -44,18 +59,19 @@ final class StatusService: @unchecked Sendable {
             lane.worker.value?.cancel()
             lane.worker.value = nil
             if Date() >= deadline { throw error }
-            NSLog("Pinna2HRTF: status worker failed, checking in a separate process: %@", error.localizedDescription)
+            NSLog("Pinna2HRTF: %@ failed, repeating the request in a separate process: %@", lane.command, error.localizedDescription)
             return nil
         }
         if let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any], let message = object["error"] as? String {
-            throw ProjectConfigDocument.CommandFailure(operation: "status", detail: message, reason: message)
+            throw ProjectConfigDocument.CommandFailure(operation: operation, detail: message, reason: message)
         }
         return reply
     }
 
+    func stopPlots() { plots.worker.value?.cancel() }
+
     func stop() {
         stopped.value = true
-        quick.worker.value?.cancel()
-        solverResults.worker.value?.cancel()
+        for lane in [quick, solverResults, plots] { lane.worker.value?.cancel() }
     }
 }

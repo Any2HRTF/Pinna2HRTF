@@ -121,8 +121,19 @@ public partial class MainWindow
         var tools = EffectiveTools();
         using var session = CancellationTokenSource.CreateLinkedTokenSource(editorLifetime.Token);
         Task<JsonElement>? pendingBackend = null;
+        CLIWorker? meshWorker = null;
         async Task<JsonElement> SessionBackendAsync(Dictionary<string, object> request)
-        { using var snapshot = CaptureTools(tools); pendingBackend = RunMeshEditorPythonAsync(request, session.Token); return await pendingBackend; }
+        {
+            using var snapshot = CaptureTools(tools);
+            if (meshWorker?.IsRunning != true)
+            {
+                meshWorker?.Dispose();
+                meshWorker = new CLIWorker(CliProcess("-B", "-u", "-m", "HRTFCalculation", "mesh-worker"), Guid.Empty,
+                    TimeSpan.FromSeconds(LongRequestTimeoutSeconds), keepAliveOnCommandError: true, responseLimit: 32 * 1024 * 1024);
+            }
+            pendingBackend = meshWorker.RequestAsync(request, session.Token);
+            return await pendingBackend;
+        }
         var workspace = Path.Combine(Path.GetTempPath(), "pinna-ear-edit-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(workspace);
         var versions = new List<string>();
@@ -524,17 +535,12 @@ public partial class MainWindow
             return true;
         }
 
-        async Task LoadHistoryAsync(int target)
+        void LoadHistory(int target)
         {
             if (target < 0 || target >= versions.Count || target == currentIndex || isBusy) return;
-            isBusy = true; UpdateControls();
-            try
-            {
-                var request = new Dictionary<string, object> { ["action"] = "inspect", ["source"] = versions[target], ["frame"] = Path.Combine(workspace, "frame") };
-                await SessionBackendAsync(request); if (session.IsCancellationRequested) return; currentIndex = target; UpdateMesh(versions[target]); message.Text = $"{faceCount:N0} faces · Mesh restored.";
-            }
+            try { UpdateMesh(versions[target]); currentIndex = target; message.Text = $"{faceCount:N0} faces · Mesh restored."; }
             catch (Exception error) { errorText.Text = error.Message; errorText.Visibility = Visibility.Visible; }
-            finally { isBusy = false; UpdateControls(); }
+            finally { UpdateControls(); }
         }
 
         toolTabs.SelectionChanged += (_, _) => SetTool(ReferenceEquals(toolTabs.SelectedItem, planeTool));
@@ -558,15 +564,15 @@ public partial class MainWindow
             if (await ApplyEditAsync("cut", new Dictionary<string, object> { ["normal"] = new[] { (double)unit.X, unit.Y, unit.Z }, ["origin"] = new[] { (double)origin.X, origin.Y, origin.Z } }))
                 SetTool(false);
         };
-        undoButton.Click += async (_, _) => await LoadHistoryAsync(currentIndex - 1);
-        redoButton.Click += async (_, _) => await LoadHistoryAsync(currentIndex + 1);
+        undoButton.Click += (_, _) => LoadHistory(currentIndex - 1);
+        redoButton.Click += (_, _) => LoadHistory(currentIndex + 1);
         foreach (var (key, modifiers, delta) in new[] {
             (VirtualKey.Z, VirtualKeyModifiers.Control, -1),
             (VirtualKey.Y, VirtualKeyModifiers.Control, 1),
             (VirtualKey.Z, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, 1) })
         {
             var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
-            accelerator.Invoked += async (_, args) => { args.Handled = true; await LoadHistoryAsync(currentIndex + delta); };
+            accelerator.Invoked += (_, args) => { args.Handled = true; LoadHistory(currentIndex + delta); };
             windowRoot.KeyboardAccelerators.Add(accelerator);
         }
         void ClearLasso()
@@ -768,6 +774,7 @@ public partial class MainWindow
             session.Cancel();
             if (saveOperation != null) { try { await saveOperation; } catch { } }
             if (pendingBackend != null) { try { await pendingBackend.WaitAsync(TimeSpan.FromSeconds(6)); } catch { } }
+            meshWorker?.Dispose();
             Root.IsHitTestVisible = true;
             editorWindows.Remove(editorWindow);
             viewport.Detach();

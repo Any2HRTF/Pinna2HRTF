@@ -62,7 +62,7 @@ enum SettingsCatalog {
 
     static func fieldMessages(_ values: [String: String]) -> [String: String] {
         struct Reply: Decodable { let fields: [String: String] }
-        guard let data = try? ProjectConfigDocument.request("check", ["form_values": values]) else { return [:] }
+        guard let data = try? StatusService.shared.project("check", ["form_values": values], operation: "check") else { return [:] }
         return (try? JSONDecoder().decode(Reply.self, from: data))?.fields ?? [:]
     }
 }

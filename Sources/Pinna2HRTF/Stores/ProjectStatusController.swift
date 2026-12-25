@@ -118,7 +118,7 @@ final class ProjectStatusController: ObservableObject {
             }
         }
         refreshWorkItem = workItem
-        refreshQueue.asyncAfter(deadline: .now() + .milliseconds(150), execute: workItem)
+        refreshQueue.asyncAfter(deadline: .now() + .milliseconds(changedProject ? 0 : 150), execute: workItem)
     }
 
     func refreshDuringRun() {

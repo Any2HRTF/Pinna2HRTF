@@ -37,8 +37,9 @@ def boundary_graph(mesh):
     edges = np.asarray(mesh.edges_sorted)
     if not len(edges):
         return np.zeros(0, dtype=int), nx.Graph()
-    unique_edges, counts = np.unique(edges, axis=0, return_counts=True)
-    return counts, nx.Graph(unique_edges[counts == 1].tolist())
+    vertex_count = len(mesh.vertices)
+    keys, counts = np.unique(edges[:, 0] * vertex_count + edges[:, 1], return_counts=True)
+    return counts, nx.Graph(np.column_stack(np.divmod(keys[counts == 1], vertex_count)).tolist())
 
 
 def boundary(ear):

@@ -3,11 +3,12 @@ import json
 import re
 import shutil
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 from .FileIdentity import sha256, write_json
-from .Outputs import DIRECTORIES, EDITOR_FOLDERS, MANIFEST_RELATIVE, STAGES, classify, fingerprint
+from .Outputs import DIRECTORIES, EDITOR_FOLDERS, MANIFEST_RELATIVE, STAGES, classify, fingerprint, may_redirect
 from .SolverProjectFiles import preprocessing_outputs
 
 
@@ -100,6 +101,9 @@ def reset(store, boundary, recovery, preview):
     def inspect(path, stage, required=False):
         if STAGES.index(stage) < start and not required:
             return
+        if path in candidates:
+            candidates[path] = stage
+            return
         if path.resolve() != path or path.is_symlink() or not path.is_file():
             raise ValueError(f"Cannot reset a linked or special output: {path}")
         if store.protected(path):
@@ -142,7 +146,7 @@ def reset(store, boundary, recovery, preview):
                     folders.add(folder)
                 for path in folder.iterdir():
                     name = path.relative_to(root).as_posix()
-                    if path.is_symlink() or path.resolve() != path:
+                    if may_redirect(path.lstat()) and (path.is_symlink() or path.resolve() != path):
                         raise ValueError(f"Linked simulation output: {path}")
                     if path.is_dir():
                         visit(path)
@@ -155,12 +159,12 @@ def reset(store, boundary, recovery, preview):
 
     verified = verified_sides(store) if start <= STAGES.index("Numcalc") else set()
     conflicts = []
-    hashes = {}
+    with ThreadPoolExecutor() as pool:
+        hashes = dict(zip(candidates, pool.map(lambda path: fingerprint(path, candidates[path])["Sha256"], candidates)))
     for path, stage in candidates.items():
         relative = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
         expected = owned.get(relative, {}).get("Sha256") or exports.get(str(path))
-        actual = fingerprint(path, stage)["Sha256"]
-        hashes[path] = actual
+        actual = hashes[path]
         if expected and actual == expected.upper():
             continue
         parts = Path(relative).parts
