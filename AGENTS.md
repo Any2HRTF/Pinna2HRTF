@@ -56,7 +56,14 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 
 # Verification
 
-The project has no automated tests. Do not create a `Tests` directory or add automated tests. Verify changes with builds, inspection and manual runtime checks.
+Verify the real artifact: run the operation, read the files it wrote and look at the screen. A successful build, an exit code or a dry run alone is not proof. If a check could not run, say so.
+
+- Automated checks are allowed when they run the public `Pinna2HRTF` command on copies of real inputs and check what a user could observe: replies, exit status, written files and scientific values. Do not mock Mesh2HRTF, NumCalc or the stages, and do not test private functions, call order or view code. The exception is a numerical method compared with an independent reference, such as LocaDyn against MATLAB.
+- Take expected values from the documentation, physics or an independent reference, not from the code under test. Before keeping a check, break the behaviour once and confirm that the check fails.
+- Run checks from a folder outside the checkout, on a copied project whose path contains a space, with a separate `HOME`. Never run them on a user's project.
+- When a bug is fixed, add a check if it can be reproduced through the command. Otherwise record the manual steps that reproduce it.
+- Changes to the solver, meshing, export or dependencies need a complete coarse run through SOFA export. Changes that both apps depend on need a check in both; name the platform you could not check.
+- Never update a numerical baseline just to make a check pass. State which scientific change explains the new values.
 
 # Personal instructions
 
