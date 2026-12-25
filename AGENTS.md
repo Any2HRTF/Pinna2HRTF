@@ -101,7 +101,7 @@ GitHub releases are the only distribution and update channel. Do not add anythin
 
 `Scripts/verify/fast.py` checks project operations in seconds. Run it for every change to the backend. `Scripts/verify/pipeline.py` runs a coarse simulation of both test ears through SOFA export in one to two minutes. `website/docs/building.html` describes both.
 
-GitHub runs `fast.py` on Mac and Windows for pushes to `main` and pull requests that change the backend, its dependencies or the checks (`.github/workflows/checks.yml`). `Build release` runs both scripts against the finished apps and creates no draft if one fails. The `checks` dependency group in `pyproject.toml` holds the packages the scripts and the project operations need, so a push needs neither Blender nor PyTorch.
+GitHub runs `fast.py` once, on Linux, for pushes to `main` and pull requests that change the backend, its dependencies or the checks (`.github/workflows/checks.yml`). Only `Build release` checks on Mac and Windows. It runs both scripts against the finished apps and creates no draft if one fails. The `checks` dependency group in `pyproject.toml` holds the packages the scripts and the project operations need, so a push needs neither Blender nor PyTorch.
 
 Verify the real artifact: run the operation, read the files it wrote and look at the screen. A successful build, an exit code or a dry run alone is not proof. If a check could not run, say so.
 
