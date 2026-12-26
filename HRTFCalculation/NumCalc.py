@@ -117,6 +117,12 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
     adaptive_arguments = ["-adapt_fmmlength"] if adaptive_fmm_length else []
     running = []
     import threading
+    solver_finished = threading.Event()
+
+    def notify_when_finished(process):
+        process.wait()
+        solver_finished.set()
+
     previous_sigterm = None
     handles_sigterm = threading.current_thread() is threading.main_thread()
     if handles_sigterm:
@@ -170,6 +176,7 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
         completed_steps = 0
         last_start = float("-inf")
         while pending or running:
+            solver_finished.clear()
             finished = []
             for item in running:
                 process, log_file, ram, project, item_source_dir, step, frequency = item
@@ -226,11 +233,12 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                 process = subprocess.Popen(command, cwd=source_dir, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
                 running.append((process, log_file, ram, project, source_dir, step, frequency))
                 last_start = time.monotonic()
+                threading.Thread(target=notify_when_finished, args=(process,), daemon=True).start()
                 print(f"Started {project.name}, step {step}, {frequency:g} Hz, estimated {ram:.2f} GB", flush=True)
             if pending and not running and pending[0][0] * ram_safety_factor > ram_budget:
                 raise MemoryError(f"The smallest pending NumCalc step requires {pending[0][0] * ram_safety_factor:.2f} GB, above the configured {ram_budget:.2f} GB budget")
             if pending or running:
-                time.sleep(1)
+                solver_finished.wait(1)
         for project, snapshot in snapshots.items():
             claim_generated_outputs(project, snapshot)
     finally:

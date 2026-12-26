@@ -43,6 +43,10 @@ def cli() -> None:
         raise SystemExit(f"Unknown Pinna2HRTF step: {step}")
     if step in ("ear-model", "simulation-setup"):
         os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    if step in ("sofa-export", "run-config"):
+        from .FileIdentity import cache_folder
+        os.environ["MPL_IGNORE_SYSTEM_FONTS"] = "1"
+        os.environ["MPLCONFIGDIR"] = str(cache_folder() / "sofa-matplotlib")
     step_arguments = arguments[1:]
     config_index = next((index for index, argument in enumerate(step_arguments)
                          if argument == "--config" or argument.startswith("--config=")), None)
