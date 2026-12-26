@@ -213,6 +213,61 @@ def duplicate_is_independent(workspace):
 
 
 @check
+def duplicate_with_reset_leaves_unknown_files_in_the_original(workspace):
+    folder, config, _ = new_project(workspace)
+    unknown = write(folder / "Projects" / "Right" / "own notes.txt", "keep me")
+    reply = workspace.request("project", "duplicate", source=str(folder), parent=str(workspace.folder / "copies"), name="Second",
+                              reset_from="Preprocessing", config=config)
+    copy = workspace.folder / "copies" / "Second"
+    require_equal(reply, {"path": str(copy)}, "reply for a copy with a reset")
+    require_equal([name for name in contents(copy) if name.startswith(("Projects/", "Recovered files/"))], [], "simulation files in the copy")
+    require_equal(unknown.read_text(encoding="utf-8"), "keep me", "unknown file in the original")
+
+
+@check
+def duplicate_exports_to_its_own_folder(workspace):
+    folder, config, revision = new_project(workspace)
+    config["postprocessing"]["output_sofa_dir"] = str(workspace.folder / "shared results")
+    workspace.request("project", "save", path=str(folder / SETTINGS), config=config, revision=revision)
+    copy = Path(workspace.request("project", "duplicate", source=str(folder), parent=str(workspace.folder / "copies"), name="Second")["path"])
+    document = yaml.safe_load((copy / SETTINGS).read_text(encoding="utf-8"))
+    require_equal(document["postprocessing"]["output_sofa_dir"], None, "SOFA folder of the copy")
+
+
+@check
+def duplicate_recognizes_files_of_an_interrupted_step(workspace):
+    folder, config, _ = new_project(workspace)
+    worker = workspace.start("output-worker", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        worker.stdin.write(json.dumps({"root": str(folder), "stage": "Preprocessing", "config": config}) + "\n")
+        worker.stdin.flush()
+        require(json.loads(worker.stdout.readline())["ready"], "the project was not reserved")
+        write(folder / "Intermediates" / "dummy_head.stl", "unfinished")
+    finally:
+        worker.kill()
+        worker.communicate()
+    copy = workspace.request("project", "duplicate", source=str(folder), parent=str(workspace.folder / "copies"), name="Second")["path"]
+    preflight = workspace.request("outputs", action="preflight", root=copy, stage="Preprocessing")
+    require_equal(preflight.get("conflicts"), None, "files of the interrupted step reported as unknown")
+
+
+@check
+def using_the_original_ear_keeps_the_prepared_ears(workspace):
+    def stage(**changes):
+        before = workspace.request("project", "defaults")["config"]
+        after = json.loads(json.dumps(before))
+        for name, value in changes.items():
+            section, field = name.split("__")
+            before[section][field], after[section][field] = value
+        return workspace.request("project", "setting-reset", before=before, after=after)["stage"]
+
+    for field in ("scan_preparation__reviewed_left", "scan_preparation__reviewed_right", "paths__edited_left_ear", "paths__edited_right_ear"):
+        require_equal(stage(**{field: ("/edited.stl", None)}), "inference", f"first step affected by {field}")
+    require_equal(stage(scan_preparation__reviewed_left=("/edited.stl", None), scan_preparation__scan_path=("/first.stl", "/second.stl")),
+                  "scan-preparation", "first step affected by another scan")
+
+
+@check
 def copied_inputs_never_replace_each_other(workspace):
     first, second = write(workspace.folder / "one" / "ear.stl", "first"), write(workspace.folder / "two" / "ear.stl", "second")
     folder = workspace.folder / "Input"

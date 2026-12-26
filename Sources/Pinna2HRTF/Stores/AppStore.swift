@@ -132,6 +132,11 @@ final class AppStore: ObservableObject {
         ProcessLauncher.shared.terminateAll()
     }
 
+    var isEditingSelectedProject: Bool {
+        guard let id = library.selectedProjectID, !runner.isBusy(id) else { return false }
+        return meshEditorRequest?.projectID == id || ppmFittingRequest?.projectID == id
+    }
+
     var selectedProjectIsRunning: Bool {
         guard let id = library.selectedProjectID else { return false }
         return runner.isBusy(id)
@@ -263,6 +268,7 @@ final class AppStore: ObservableObject {
                 refreshArtifacts()
             } catch {
                 activity.append("Could not change the setting: \(error.localizedDescription)", for: original.id)
+                showProjectError("Could not change the setting", error)
             }
         }
     }
@@ -339,10 +345,14 @@ final class AppStore: ObservableObject {
         library.add(project)
     }
 
+    func canDuplicateProject(_ id: UUID) -> Bool {
+        canRemoveProject(id) && meshEditorRequest == nil && ppmFittingRequest == nil && projectDuplicationRequest == nil
+    }
+
+    var canDuplicateSelectedProject: Bool { library.selectedProjectID.map(canDuplicateProject) ?? false }
+
     func duplicateSelectedProject() {
-        guard let project = library.selectedProject, !selectedProjectIsRunning,
-              meshEditorRequest == nil, ppmFittingRequest == nil,
-              projectDuplicationRequest == nil else { return }
+        guard canDuplicateSelectedProject, let project = library.selectedProject else { return }
         projectDuplicationRequest = library.duplicateSuggestion(for: project)
     }
 
@@ -354,17 +364,16 @@ final class AppStore: ObservableObject {
         guard !runner.isBusy(request.project.id) else { throw ProjectValidation.Failure(message: "Wait for the project to finish its current operation.") }
         runner.beginOutputOperation(request.project.id)
         defer { runner.endOutputOperation(request.project.id) }
-        let duplicate = try await library.duplicate(request, name: name, parentFolder: parentFolder, resetFrom: change?.stage, configData: configData)
+        var source = request.project
+        if let folder = source.settings.postprocessing.outputFolder, folder.hasPrefix("/"), !folder.hasPrefix(source.saveLocation + "/") {
+            source.settings.postprocessing.outputFolder = nil
+        }
+        change?.apply(&source)
+        let copy = ProjectDuplicationRequest(project: source, suggestedName: request.suggestedName, parentFolder: request.parentFolder)
+        let duplicate = try await library.duplicate(copy, name: name, parentFolder: parentFolder, resetFrom: change?.stage, configData: configData)
         runner.failedStagesByProject[duplicate.id] = []
         if let change {
-            mutateProject(duplicate.id) { project in
-                project.reconcileAfterOutputReset()
-                if let folder = project.settings.postprocessing.outputFolder, folder.hasPrefix("/"),
-                   !folder.hasPrefix(project.saveLocation + "/") {
-                    project.settings.postprocessing.outputFolder = nil
-                }
-                change.apply(&project)
-            }
+            mutateProject(duplicate.id) { $0.reconcileAfterOutputReset() }
             change.completion?()
         }
     }
@@ -454,7 +463,7 @@ final class AppStore: ObservableObject {
                         let payload = request
                         _ = try await Task.detached { try ProjectConfigDocument.request("recycle", payload) }.value
                         finishRemovingProject(projectID)
-                    } catch { showProjectRemovalError(error.localizedDescription) }
+                    } catch { showProjectError("Could not remove project", error) }
                 }
             }
         }
@@ -467,10 +476,10 @@ final class AppStore: ObservableObject {
         library.removeRecord(id)
     }
 
-    private func showProjectRemovalError(_ message: String) {
+    private func showProjectError(_ title: String, _ error: Error) {
         let alert = NSAlert()
-        alert.messageText = "Could not remove project"
-        alert.informativeText = message
+        alert.messageText = title
+        alert.informativeText = (error as? ProjectConfigDocument.CommandFailure)?.reason ?? error.localizedDescription
         alert.alertStyle = .warning
         alert.addButton(withTitle: "OK")
         presentProjectAlert(alert) { _ in }
@@ -480,7 +489,7 @@ final class AppStore: ObservableObject {
         guard library.projects.contains(where: { $0.id == projectID }) else { return }
         let alert = NSAlert()
         alert.messageText = "Project settings changed"
-        alert.informativeText = "Project Settings.yaml changed after it was loaded. Reload it to continue."
+        alert.informativeText = "Project Settings.yaml changed after it was loaded. Reloading replaces the settings in the app with the settings in the file."
         alert.addButton(withTitle: "Reload")
         alert.addButton(withTitle: "Cancel")
         presentProjectAlert(alert) { [self] response in
@@ -528,7 +537,7 @@ final class AppStore: ObservableObject {
         if let window = NSApp.mainWindow, window.attachedSheet == nil {
             alert.beginSheetModal(for: window, completionHandler: finish)
         } else {
-            finish(alert.runModal())
+            RunLoop.main.perform { MainActor.assumeIsolated { finish(alert.runModal()) } }
         }
     }
 
@@ -666,10 +675,6 @@ final class AppStore: ObservableObject {
 
     func finishManualPPMFitting(_ request: PPMFittingRequest, templateBlendPath: String) {
         guard let index = library.projects.firstIndex(where: { $0.id == request.projectID }) else { return }
-        guard let source = status.latestStatus(for: request.projectID)?.sourceEar(request.side),
-              MeshIdentity.of(source) == request.sourceIdentity else {
-            ppmFittingError = "The source ear changed before the fit could be saved. Reopen the fitting workspace for the current mesh."; return
-        }
         var project = library.projects[index]
         var fitting = project.settings.manualPPMFitting
         fitting.setFit(meshPath: request.destinationMesh.path,
@@ -690,7 +695,7 @@ final class AppStore: ObservableObject {
         activity.append("Saved the manual \(request.side.rawValue) PPM fit. Simulation setup uses it until the source ear changes.", for: request.projectID)
     }
 
-    func confirmEarInputChange(_ request: MeshEditorRequest) async -> Bool {
+    func confirmEarInputChange(_ request: MeshEditorRequest) async throws -> Bool {
         guard request.side != nil, let project = library.projects.first(where: { $0.id == request.projectID }) else { return true }
         guard !runner.isBusy(project.id) else {
             activity.append("Stop the running task before saving the ear.", for: project.id)
@@ -718,7 +723,9 @@ final class AppStore: ObservableObject {
             defer { runner.endOutputOperation(project.id) }
             let result = await Task.detached { await outputs.reset(from: .inference) }.value
             guard result.cancelled != true else { return false }
-            reportOutputReset(result, for: project.id)
+            await withCheckedContinuation { continuation in
+                reportOutputReset(result, for: project.id) { continuation.resume() }
+            }
             mutateProject(project.id) { $0.reconcileAfterOutputReset() }
             if result.success {
                 runner.failedStagesByProject[project.id]?.subtract(Stage.allCases.dropFirst(GeneratedOutputManifest.OutputStage.inference.order))
@@ -728,7 +735,7 @@ final class AppStore: ObservableObject {
             return result.success
         } catch {
             activity.append("Could not check workflow outputs: \(error.localizedDescription)", for: project.id)
-            return false
+            throw error
         }
     }
 
@@ -754,7 +761,7 @@ final class AppStore: ObservableObject {
         let resetStages = request.isAlignment ? Stage.allCases : Stage.allCases.filter { $0 != .scanPreparation }
         setStageOutcomes(resetStages, for: request.projectID, to: .ready)
         activity.append("Saved \(request.isAlignment ? "Frankfurt-aligned scan" : "reviewed ear"): \(request.destination.lastPathComponent)", for: request.projectID)
-        viewer.openMesh(request.destination, resetCamera: true)
+        if library.selectedProjectID == request.projectID { viewer.openMesh(request.destination, resetCamera: true) }
     }
 
     var nextStage: Stage? {
@@ -820,6 +827,10 @@ final class AppStore: ObservableObject {
             return
         }
         if stage == .preprocessing, !project.usesWholeHead { checkEarDistanceAndRun(project); return }
+        if stage == .scanPreparation, selectedProjectStatus?.currentEarEdits.isEmpty == false {
+            confirmRerunPreparation { [self] in runner.prepareAndRun(stage: stage, project: project) }
+            return
+        }
         runner.prepareAndRun(stage: stage, project: project)
     }
 
@@ -832,6 +843,20 @@ final class AppStore: ObservableObject {
         }
     }
 
+    private func confirmRerunPreparation(then run: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "Run Preparation again?"
+        alert.informativeText = "Saved ear edits don’t match the new prepared ears. You have to edit the ears again."
+        alert.alertStyle = .warning
+        let rerun = alert.addButton(withTitle: "Run Preparation")
+        rerun.hasDestructiveAction = true
+        rerun.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        presentProjectAlert(alert) { response in
+            if response == .alertFirstButtonReturn { run() }
+        }
+    }
+
     private func confirmRerunPreprocessing(then run: @escaping () -> Void) {
         let alert = NSAlert()
         alert.messageText = "Run simulation setup again?"
@@ -840,6 +865,20 @@ final class AppStore: ObservableObject {
         alert.addButton(withTitle: "Cancel")
         presentProjectAlert(alert) { response in
             if response == .alertFirstButtonReturn { run() }
+        }
+    }
+
+    func confirmSimulationReset() async -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Reset workflow outputs?"
+        alert.informativeText = "Running Simulation setup again resets outputs from Simulation setup and all following steps."
+        alert.alertStyle = .warning
+        let reset = alert.addButton(withTitle: "Reset Outputs")
+        reset.hasDestructiveAction = true
+        reset.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\u{1b}"
+        return await withCheckedContinuation { continuation in
+            presentProjectAlert(alert) { continuation.resume(returning: $0 == .alertFirstButtonReturn) }
         }
     }
 
@@ -887,14 +926,14 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func reportOutputReset(_ result: GeneratedOutputManifest.ResetResult, for projectID: UUID) {
+    private func reportOutputReset(_ result: GeneratedOutputManifest.ResetResult, for projectID: UUID, completion: @escaping () -> Void = {}) {
         activity.append(result.summary, for: projectID)
-        guard !result.success else { return }
+        guard !result.success || result.modified > 0 else { completion(); return }
         let alert = NSAlert()
-        alert.messageText = result.deleted > 0 ? "Some outputs were kept" : "Outputs weren’t reset"
+        alert.messageText = result.success || result.deleted > 0 ? "Some outputs were kept" : "Outputs weren’t reset"
         alert.informativeText = result.summary
         alert.alertStyle = .warning
         alert.addButton(withTitle: "OK")
-        presentProjectAlert(alert) { _ in }
+        presentProjectAlert(alert) { _ in completion() }
     }
 }

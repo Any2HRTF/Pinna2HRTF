@@ -272,6 +272,11 @@ def result_checks(project, cancelled, results_folder):
         require(not [name for name in after if name.endswith(".sofa")], "SOFA files are left after resetting the export")
         require_equal({name: after.get(name) for name in kept}, kept, "ears and simulation after resetting the export")
 
+    def resetting_the_setup_asks_about_no_generated_file(workspace):
+        copied = copy_of_project(workspace)
+        preflight = workspace.request("outputs", action="preflight", root=str(copied), stage="Preprocessing")
+        require_equal(preflight.get("conflicts"), None, "files reported as unknown after a complete run")
+
     def cancelled_calculation_is_unfinished(workspace):
         config = workspace.request("project", "load", path=str(cancelled / "project.yaml"))["config"]
         status = workspace.request("project", "status", config=config, include_solver_results=True)

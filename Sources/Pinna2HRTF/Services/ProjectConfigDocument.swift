@@ -10,7 +10,7 @@ enum ProjectConfigDocument {
         let operation: String
         let detail: String
         let reason: String?
-        var errorDescription: String? { "\(operation) failed: \(detail)" }
+        var errorDescription: String? { "\(operation) failed: \(reason ?? detail)" }
     }
 
     static var pythonURL: URL? {

@@ -264,6 +264,8 @@ def setting_reset_stage(field: str, old_mode: str, new_mode: str) -> str | None:
         return "preprocessing" if field in {"acoustic_torso.delay_model", "acoustic_torso.max_angular_gap_deg"} else "postprocessing"
     if field.startswith("preprocessing.torso_") and new_mode != "geometric":
         return None
+    if field in {"scan_preparation.reviewed_left", "scan_preparation.reviewed_right", "paths.edited_left_ear", "paths.edited_right_ear"}:
+        return "inference"
     if field.startswith("scan_preparation.") or field in {"paths.left_ear", "paths.right_ear"}:
         return "scan-preparation"
     if field.startswith("inference.") or field == "ui.ear_model_method":

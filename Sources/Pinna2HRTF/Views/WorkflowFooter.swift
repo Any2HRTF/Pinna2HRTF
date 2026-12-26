@@ -25,8 +25,8 @@ struct WorkflowFooter: View {
     var body: some View {
         HStack(spacing: 8) {
             if store.selectedProjectIsRunning {
-                ProgressView().controlSize(.small)
-                Text("Processing…")
+                if !store.isEditingSelectedProject { ProgressView().controlSize(.small) }
+                Text(store.isEditingSelectedProject ? "Editing…" : "Processing…")
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
@@ -44,9 +44,14 @@ struct WorkflowFooter: View {
                     Button("Reset Outputs…", role: .destructive) { store.confirmResetSelectedProjectOutputs() }
                         .disabled(store.library.selectedProject == nil)
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    Label {
+                        Text("More")
+                    } icon: {
+                        Image(systemName: "ellipsis").frame(height: 16)
+                    }
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .buttonStyle(.bordered)
                 .menuIndicator(.hidden)
                 .labelStyle(.iconOnly)
                 .fixedSize()
@@ -56,7 +61,6 @@ struct WorkflowFooter: View {
         .controlSize(.regular)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-        .modifier(FooterBackground())
         .task(id: runningNow ? store.library.selectedProjectID : nil) {
             guard runningNow else { return }
             while !Task.isCancelled {
@@ -76,16 +80,6 @@ struct WorkflowFooter: View {
             button.buttonStyle(.borderedProminent)
         } else {
             button.buttonStyle(.bordered)
-        }
-    }
-}
-
-private struct FooterBackground: ViewModifier {
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content
-        } else {
-            content.background(.bar)
         }
     }
 }

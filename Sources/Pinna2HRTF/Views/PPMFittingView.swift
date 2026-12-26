@@ -79,11 +79,19 @@ struct PPMFittingView: View {
     }
 
     private var controlsPanel: some View {
+        VStack(spacing: 0) {
+            distancePanel
+            Divider()
+            adjustmentsForm
+        }
+    }
+
+    private var distancePanel: some View {
         Form {
             Section("Distance") {
                 LabeledContent("Symmetric RMSE") {
                     if let metric = model.metrics.first(where: { $0.label == "Symmetric RMSE" }) {
-                        Text(metric.value, format: .number.precision(.fractionLength(3)).grouping(.never).locale(.posix)) + Text(" mm")
+                        Text(metric.value.formatted(.number.precision(.fractionLength(3)).grouping(.never).locale(.posix))) + Text(" mm")
                     } else {
                         Text("—")
                     }
@@ -93,12 +101,20 @@ struct PPMFittingView: View {
                 DisclosureGroup("Distance Details") {
                     ForEach(model.metrics) { metric in
                         LabeledContent(metric.label) {
-                            Text(metric.value, format: .number.precision(.fractionLength(3)).grouping(.never).locale(.posix)) + Text(" mm")
+                            Text(metric.value.formatted(.number.precision(.fractionLength(3)).grouping(.never).locale(.posix))) + Text(" mm")
                         }
                         .monospacedDigit()
                     }
                 }
             }
+        }
+        .formStyle(.grouped)
+        .scrollDisabled(true)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var adjustmentsForm: some View {
+        Form {
             Section("Display") {
                 Picker("Show", selection: $displayMode) {
                     ForEach(["Overlay", "Target", "Error Map", "Hidden"], id: \.self) { Text($0).tag($0) }

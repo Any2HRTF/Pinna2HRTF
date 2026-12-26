@@ -180,7 +180,6 @@ public partial class MainWindow
         editorWindow.Closed += (_, _) => { earEditorWindows.Remove((project.Id, side)); session.Cancel(); closed.TrySetResult(); };
         var saveButton = new Button { Content = "Save Ear", IsEnabled = false };
         var cancelButton = new Button { Content = "Cancel" };
-        cancelButton.Click += (_, _) => editorWindow.Close();
         var root = new Grid { ColumnSpacing = 0 };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -334,7 +333,7 @@ public partial class MainWindow
         footer.Children.Add(saveButton); footer.Children.Add(cancelButton);
         Grid.SetRow(footer, 2); windowRoot.Children.Add(footer);
         editorWindow.Content = windowRoot;
-        ProtectEditorClose(editorWindow, () => isBusy && !session.IsCancellationRequested, () => savedPath == null && currentIndex > 0);
+        ProtectEditorClose(editorWindow, cancelButton, () => isBusy && !session.IsCancellationRequested, () => savedPath == null && currentIndex > 0);
         var chrome = new WindowChrome(editorWindow, windowRoot, header, drag, minimumWidth: 900, minimumHeight: 640);
         void Appearance()
         {

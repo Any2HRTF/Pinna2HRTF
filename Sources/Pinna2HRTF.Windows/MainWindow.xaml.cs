@@ -76,7 +76,6 @@ public partial class MainWindow : Window
     readonly Dictionary<string, TextSetting> textSettings = [];
     Dictionary<string, FlagSetting> flagSettings = [];
     bool workspaceReady;
-    readonly List<Expander> settingSections = [];
     readonly List<Element3D> sceneLights = [];
     readonly List<MeshGeometryModel3D> meshVisuals = [];
     ProjectRegistry registry = new();
@@ -1200,7 +1199,6 @@ public partial class MainWindow : Window
             panel.Children.Add(child);
         panel.HorizontalAlignment = HorizontalAlignment.Stretch;
         var expander = new Expander { Header = title, Content = panel, IsExpanded = false, Margin = new Thickness(0, 5, 0, 0), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-        settingSections.Add(expander);
         parent.Children.Add(expander);
     }
 
@@ -1557,6 +1555,7 @@ public partial class MainWindow : Window
         {
             if (selectedProject == project) LoadSelectedProject();
             AppendLog("Could not change the setting: " + error.Message, project.Id);
+            await ShowDialogAsync(new ContentDialog { Title = "Could not change the setting", Content = error.Message, CloseButtonText = "OK" });
             return false;
         }
         finally { resetPromptsPending.Remove(project.Id); }
@@ -2040,6 +2039,7 @@ public partial class MainWindow : Window
     async Task ImportProjectFolderAsync(string folder)
     {
         if (projectsBeingRemoved.Count != 0) throw new IOException("Wait for project removal before importing another folder.");
+        if (!await ConfirmCancelAlignmentAsync()) return;
         if (ExistingProjectRoot(folder) is { } existing) { SelectProjectFromContext(existing); return; }
         var project = NewProject(projects.Count + 1);
         project.Name = Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -2107,6 +2107,7 @@ public partial class MainWindow : Window
 
     async void CreateProject()
     {
+        if (!await ConfirmCancelAlignmentAsync()) return;
         var project = NewProject(projects.Count + 1);
         try { await ApplyNewProjectDefaultsAsync(project); }
         catch (Exception error) { AppendLog("Could not create project: " + error.Message); return; }
@@ -2132,9 +2133,9 @@ public partial class MainWindow : Window
         if (selectedProject is not { } project || !projectsBeingRemoved.Add(project.Id)) return;
         try
         {
-            if (ProjectBusy(project.Id) || outputScans.Contains(project.Id))
+            if (ProjectBusy(project.Id))
             {
-                await ShowProjectRemovalErrorAsync("Wait for the project task and output checks to finish before removing this project.");
+                await ShowProjectRemovalErrorAsync("Wait for the project task to finish before removing this project.");
                 return;
             }
 
@@ -2155,6 +2156,7 @@ public partial class MainWindow : Window
             if (choice == ContentDialogResult.None || !projects.Contains(project) || shutdownCleanupDone) return;
             if (choice == ContentDialogResult.Secondary)
             {
+                while (outputScans.Contains(project.Id)) await Task.Delay(100);
                 var roots = projects.Select(Clone).ToArray(); var frozen = Clone(project);
                 var rechecked = await SharedFolderPlanAsync(await Task.Run(() => PlanRemoval(frozen)), frozen, roots);
                 if (!rechecked.CanRecycle || rechecked.Root != plan.Root || rechecked.Identity != plan.Identity ||
@@ -2974,6 +2976,17 @@ public partial class MainWindow : Window
             AppendLog($"{stage.Title} cannot start: {reason}", project.Id);
             return;
         }
+        if (stage == Stage.ScanPreparation && CurrentStatus(project) is { } edits && (edits.EarEditCurrent("left") || edits.EarEditCurrent("right")))
+        {
+            var question = new ContentDialog { Title = "Run Preparation again?",
+                Content = "Saved ear edits don't match the new prepared ears. You have to edit the ears again.",
+                PrimaryButtonText = "Run Preparation", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+            if (await ShowDialogAsync(question) != ContentDialogResult.Primary || !SequenceIsCurrent() || !projects.Contains(project) || shutdownCleanupDone)
+            {
+                ClearSequence();
+                return;
+            }
+        }
         var reservation = projectOperations.TryReserve(project.Id);
         if (reservation == null)
         {
@@ -2997,14 +3010,23 @@ public partial class MainWindow : Window
             if (stage == Stage.Preprocessing && new[] { "Left", "Right" }.Any(side =>
                 Directory.Exists(Path.Combine(project.SaveLocation, "Projects", side))))
             {
-                var check = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), preview: true));
-                if (check.Conflicts.Length > 0)
+                var existing = await Task.Run(outputStore.Reconcile);
+                if (existing.Any(entry => entry >= OutputStageFor(Stage.Numcalc)))
                 {
-                    if (!await ConfirmRecoveryAsync(project, check.Conflicts)) { ClearSequence(); return; }
-                    var reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), check.Recovery));
-                    AppendLog(reset.Summary(OutputStageFor(stage)), project.Id);
-                    if (!reset.Success) { ClearSequence(); return; }
+                    var question = new ContentDialog { Title = "Reset workflow outputs?",
+                        Content = "Running Simulation setup again resets outputs from Simulation setup and all following steps.",
+                        PrimaryButtonText = "Reset outputs", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
+                    if (await ShowDialogAsync(question) != ContentDialogResult.Primary) { ClearSequence(); return; }
                 }
+                var reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage)));
+                if (reset.Conflicts.Length > 0)
+                {
+                    if (!await ConfirmRecoveryAsync(project, reset.Conflicts)) { ClearSequence(); return; }
+                    var recovery = reset.Recovery;
+                    reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), recovery));
+                }
+                AppendLog(reset.Summary(OutputStageFor(stage)), project.Id);
+                if (!reset.Success) { ClearSequence(); return; }
             }
             await Task.Run(() => outputStore.Begin(OutputStageFor(stage)));
             if (stage == Stage.Inference)
@@ -3266,7 +3288,7 @@ public partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             Title = "Project settings changed",
-            Content = "Project Settings.yaml changed after it was loaded. Reload it to continue.",
+            Content = "Project Settings.yaml changed after it was loaded. Reloading replaces the settings in the app with the settings in the file.",
             PrimaryButtonText = "Reload",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
@@ -3344,13 +3366,13 @@ public partial class MainWindow : Window
         ScrollViewer.SetVerticalScrollBarVisibility(details, ScrollBarVisibility.Auto);
         var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap,
-            Text = paths.Length == 1 ? "Pinna2HRTF didn't create this file. It moves to Recovered files."
-                : $"Pinna2HRTF didn't create these {paths.Length} files. They move to Recovered files." });
+            Text = paths.Length == 1 ? "This file was added or changed outside Pinna2HRTF. It moves to Recovered files. A simulation folder that contains it moves as a whole."
+                : $"These {paths.Length} files were added or changed outside Pinna2HRTF. They move to Recovered files. A simulation folder that contains one of them moves as a whole." });
         panel.Children.Add(details);
         var open = new HyperlinkButton { Content = "Show in File Explorer", Padding = new Thickness(0) };
         open.Click += (_, _) =>
         {
-            try { Process.Start(new ProcessStartInfo(Path.Combine(project.SaveLocation, "Projects")) { UseShellExecute = true }); }
+            try { Process.Start(new ProcessStartInfo(project.SaveLocation) { UseShellExecute = true }); }
             catch (Exception error) { AppendLog(error.Message, project.Id); }
         };
         panel.Children.Add(open);
@@ -3386,8 +3408,8 @@ public partial class MainWindow : Window
         }
         InvalidateStatus(project.Id);
         AppendLog(result.Summary(boundary), project.Id);
-        if (!result.Success)
-            await ShowDialogAsync(new ContentDialog { Title = result.Deleted > 0 ? "Some outputs were kept" : "Outputs weren't reset",
+        if (!result.Success || result.Modified > 0)
+            await ShowDialogAsync(new ContentDialog { Title = result.Success || result.Deleted > 0 ? "Some outputs were kept" : "Outputs weren't reset",
                 Content = result.Summary(boundary), CloseButtonText = "OK", XamlRoot = dialogRoot ?? Root.XamlRoot });
         if (result.Success)
             FailedStages(project.Id).RemoveWhere(s => fromStage == null || OutputStageFor(s) >= boundary);
@@ -3791,17 +3813,24 @@ public partial class MainWindow : Window
         try { InstallStagedUpdate(); } catch { }
     }
 
-    bool HasWorkToConfirm => runs.Count != 0 || editorWindows.Count != 0 || scanAlignmentMode;
+    bool UpdatingProjectFiles => projectsBeingRemoved.Count != 0 || projects.Any(project => outputOperations.Contains(project.Id));
+
+    bool HasWorkToConfirm => runs.Count != 0 || editorWindows.Count != 0 || scanAlignmentMode || UpdatingProjectFiles;
 
     void AppWindowClosing(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowClosingEventArgs args)
     {
         if (closingConfirmed || !HasWorkToConfirm) { ShutdownForAppClose(); return; }
         args.Cancel = true;
-        _ = ConfirmQuitAsync();
+        if (dialogGate.CurrentCount != 0) _ = ConfirmQuitAsync();
     }
 
     async Task ConfirmQuitAsync()
     {
+        if (UpdatingProjectFiles)
+        {
+            await ShowDialogAsync(new ContentDialog { Title = "Project files are being updated.", Content = "Quit after the operation finishes.", CloseButtonText = "OK" });
+            return;
+        }
         var dialog = new ContentDialog { Title = "Quit Pinna2HRTF?", Content = "Quitting stops running tasks and discards unsaved changes in open editors. Save editor work before quitting.", PrimaryButtonText = "Quit", CloseButtonText = "Keep app open", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
         if (await ShowDialogAsync(dialog) == ContentDialogResult.Primary) QuitConfirmed();
     }

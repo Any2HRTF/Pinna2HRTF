@@ -13,7 +13,7 @@ final class MeshEditorModel: EditorDocument {
     let request: MeshEditorRequest
     let undoManager = EditorUndoManager()
     private let saved: (MeshEditorRequest) -> Void
-    private let confirmSave: (MeshEditorRequest) async -> Bool
+    private let confirmSave: (MeshEditorRequest) async throws -> Bool
     let scene = SCNScene()
     let workspace = URL(fileURLWithPath: "/private/tmp/pinna-mesh-editor-\(UUID().uuidString)")
     @Published var tool: Tool
@@ -56,7 +56,7 @@ final class MeshEditorModel: EditorDocument {
     private var markerNodes: [SCNNode] = []
 
     init(request: MeshEditorRequest, saved: @escaping (MeshEditorRequest) -> Void,
-         confirmSave: @escaping (MeshEditorRequest) async -> Bool) {
+         confirmSave: @escaping (MeshEditorRequest) async throws -> Bool) {
         self.request = request
         self.saved = saved
         self.confirmSave = confirmSave
@@ -228,7 +228,6 @@ final class MeshEditorModel: EditorDocument {
         isSaving = true
         error = nil
         defer { busy = false; isSaving = false }
-        guard await confirmSave(request) else { return false }
         do {
             var command: [String: Any] = ["action": "save", "kind": request.isAlignment ? "alignment" : "ear",
                 "source": versions[currentVersion].path, "original_source": request.originalSource.path,
@@ -240,10 +239,14 @@ final class MeshEditorModel: EditorDocument {
                 command["prepared_report"] = report.path
                 command["prepared_generation"] = generation
             }
+            if !request.isAlignment {
+                _ = try await send(command.merging(["destination": workspace.appendingPathComponent("saved-ear.stl").path]) { $1 })
+            }
+            guard try await confirmSave(request) else { return false }
             _ = try await send(command)
             saved(request)
             return true
-        } catch { self.error = error.localizedDescription; return false }
+        } catch { self.error = (error as? ProjectConfigDocument.CommandFailure)?.reason ?? error.localizedDescription; return false }
     }
 
     private func install(_ result: [String: Any]) throws {

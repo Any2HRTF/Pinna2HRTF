@@ -265,7 +265,7 @@ struct NativeProjectSidebar: NSViewRepresentable {
                 move.submenu = submenu
                 menu.addItem(move)
                 add("Show in Finder", to: menu) { self.parent.store.library.selectedProjectID = id; self.parent.store.showSelectedProjectInFinder() }
-                add("Duplicate Project…", to: menu) { self.parent.store.library.selectedProjectID = id; self.parent.store.duplicateSelectedProject() }
+                add("Duplicate Project…", to: menu, enabled: parent.store.canDuplicateProject(id)) { self.parent.store.library.selectedProjectID = id; self.parent.store.duplicateSelectedProject() }
                 menu.addItem(.separator())
                 add("Remove Project", to: menu, enabled: parent.store.canRemoveProject(id)) { self.parent.store.library.selectedProjectID = id; self.parent.store.removeSelectedProject() }
             }

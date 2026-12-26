@@ -107,7 +107,8 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
                 defer { endOutputOperation(project.id); store?.refreshArtifacts() }
                 do {
                     if stage == .preprocessing {
-                        guard try await outputs.prepareSimulation() else { return }
+                        guard let store,
+                              try await outputs.prepareSimulation(confirmReset: { await store.confirmSimulationReset() }) else { return }
                     }
                     try await Task.detached(priority: .userInitiated) {
                         try outputs.begin(GeneratedOutputManifest.OutputStage(rawValue: stage.rawValue.capitalized)!)

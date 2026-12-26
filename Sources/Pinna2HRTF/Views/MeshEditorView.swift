@@ -15,8 +15,10 @@ struct MeshEditorView: View {
             document: MeshEditorModel(request: request, saved: store.finishMeshEditing, confirmSave: store.confirmEarInputChange),
             content: { model, actions in
                 MeshEditorView(model: model, actions: actions)
-                    .onChange(of: model.canSave) { _, value in
-                        if request.isAlignment, store.meshEditorRequest?.id == request.id { store.alignmentCanSave = value }
+                    .onReceive(model.objectWillChange.receive(on: DispatchQueue.main)) { _ in
+                        if request.isAlignment, store.meshEditorRequest?.id == request.id, store.alignmentCanSave != model.canSave {
+                            store.alignmentCanSave = model.canSave
+                        }
                     }
             },
             closed: { [weak store] in

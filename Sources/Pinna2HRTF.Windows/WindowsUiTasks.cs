@@ -32,32 +32,36 @@ public partial class MainWindow
             try { AppendLog(operation + " failed: " + error, project?.Id); if (!shutdownCleanupDone) RefreshPipelineStatus(); } catch { }
         }
     }
-    void ProtectEditorClose(Microsoft.UI.Xaml.Window window, Func<bool> busy, Func<bool> dirty)
+    void ProtectEditorClose(Microsoft.UI.Xaml.Window window, Microsoft.UI.Xaml.Controls.Button cancel, Func<bool> busy, Func<bool> dirty)
     {
         var confirmed = false;
         var prompting = false;
+        async Task RequestCloseAsync()
+        {
+            if (prompting || busy()) return;
+            if (dirty())
+            {
+                prompting = true;
+                try
+                {
+                    var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog {
+                        Title = "Discard unsaved changes?", PrimaryButtonText = "Discard",
+                        CloseButtonText = "Keep editing", DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Close,
+                        XamlRoot = ((Microsoft.UI.Xaml.FrameworkElement)window.Content).XamlRoot
+                    };
+                    if (await dialog.ShowAsync() != Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary) return;
+                }
+                finally { prompting = false; }
+            }
+            confirmed = true;
+            window.Close();
+        }
+        cancel.Click += async (_, _) => await RequestCloseAsync();
         window.AppWindow.Closing += async (_, args) =>
         {
-            if (confirmed || shutdownCleanupDone) return;
-            if (busy()) { args.Cancel = true; return; }
-            if (!dirty()) return;
+            if (confirmed || shutdownCleanupDone || !busy() && !dirty()) return;
             args.Cancel = true;
-            if (prompting) return;
-            prompting = true;
-            try
-            {
-                var dialog = new Microsoft.UI.Xaml.Controls.ContentDialog {
-                    Title = "Discard unsaved changes?", PrimaryButtonText = "Discard",
-                    CloseButtonText = "Keep editing", DefaultButton = Microsoft.UI.Xaml.Controls.ContentDialogButton.Close,
-                    XamlRoot = ((Microsoft.UI.Xaml.FrameworkElement)window.Content).XamlRoot
-                };
-                if (await dialog.ShowAsync() == Microsoft.UI.Xaml.Controls.ContentDialogResult.Primary)
-                {
-                    confirmed = true;
-                    window.Close();
-                }
-            }
-            finally { prompting = false; }
+            await RequestCloseAsync();
         };
     }
 

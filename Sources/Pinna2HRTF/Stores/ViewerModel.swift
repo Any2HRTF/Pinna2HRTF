@@ -325,12 +325,13 @@ final class ViewerModel: ObservableObject {
         }
         guard let store, selectedProject != nil, !store.selectedProjectIsRunning,
               selectedStatus?.preprocessingMesh(side)?.standardizedFileURL == meshURL.standardizedFileURL else { return }
-        clearMicrophonePlacementSession()
-        store.updateSelectedProject { project in
+        store.updateSelectedProject(completion: {
+            self.clearMicrophonePlacementSession()
+            self.log("\(side.title) microphone saved.")
+        }) { project in
             project.settings.preprocessing[sourcePosition: side] = placement
             project.automaticMicrophoneSides?.removeAll { $0 == side }
         }
-        log("\(side.title) microphone saved.")
     }
 
     func cancelMicrophonePlacement() {

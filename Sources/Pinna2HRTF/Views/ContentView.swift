@@ -94,10 +94,10 @@ struct ContentView: View {
         let selectedProjectIsRunning = selectedProject.map { store.runner.runningProcesses[$0.id] != nil } ?? false
         return PipelineCommandContext(
             canRemoveProject: store.canRemoveSelectedProject,
-            canDuplicateProject: selectedProject != nil && !store.selectedProjectIsRunning,
+            canDuplicateProject: store.canDuplicateSelectedProject,
             canShowProjectInFinder: !(selectedProject?.saveLocation.isEmpty ?? true),
             folderSelected: selectedFolderID != nil,
-            canRunProject: selectedProject != nil && !store.selectedProjectIsRunning && store.workflowNextAction.enabled,
+            canRunProject: selectedProject != nil && (!store.selectedProjectIsRunning || store.activeWorkflowAlignment != nil) && store.workflowNextAction.enabled,
             nextActionTitle: store.workflowNextAction.title,
             canRunStage: { stage in store.canRun(stage: stage) },
             canStopProject: selectedProjectIsRunning,

@@ -19,8 +19,8 @@ struct ProjectInspectorView: View {
                         .environment(\.fieldCheck, FieldCheck(formValues: { store.library.selectedProject.map(ProjectValidation.formValues) ?? [:] },
                                                                scope: { store.library.selectedProjectID }))
                         .disabled(store.selectedProjectIsRunning)
-                        .safeAreaInset(edge: .bottom, spacing: 0) { WorkflowFooter(store: store) }
-                        .modifier(FooterScrollEdge())
+                    Divider()
+                    WorkflowFooter(store: store)
                 }
             }
         }
@@ -474,15 +474,5 @@ struct ProjectInspectorView: View {
 
     private var torsoMode: Binding<String> {
         text(\.settings.preprocessing.torsoMode, default: SettingsCatalog.text("preprocessing.torso_mode"), previewsHead: true)
-    }
-}
-
-private struct FooterScrollEdge: ViewModifier {
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.hard, for: .bottom)
-        } else {
-            content
-        }
     }
 }

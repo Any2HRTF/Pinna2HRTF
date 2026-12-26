@@ -370,6 +370,7 @@ struct ProjectRecord: Identifiable, Codable, Equatable {
     var rightEar: String
     var saveLocation: String
     var inputHandling: InputHandling = .copy
+    var imported: Bool?
     var folderID: UUID?
     var preservedConfigJSON: String?
     var settingsRevision: String?

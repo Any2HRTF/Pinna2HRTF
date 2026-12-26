@@ -139,6 +139,7 @@ final class ProjectLibrary: ObservableObject {
     func newProject() -> ProjectRecord {
         let index = projects.count + 1
         var project = Defaults.newProject(index: index)
+        project.imported = false
         let defaults = UserDefaults.standard
         if let value = defaults.string(forKey: AppPreferences.inputHandling),
            let handling = InputHandling(rawValue: value) {
@@ -204,9 +205,10 @@ final class ProjectLibrary: ObservableObject {
             throw ProjectValidation.Failure(message: "Restore the project list before adding a duplicate.")
         }
         let roots = projects.map(\.saveLocation)
-        let duplicate = try await Task.detached(priority: .userInitiated) {
-            try await ProjectDuplicator.duplicate(request.project, name: name, parentFolder: parentFolder, projectRoots: roots, resetFrom: resetFrom, configData: configData)
+        var duplicate = try await Task.detached(priority: .userInitiated) {
+            try ProjectDuplicator.duplicate(request.project, name: name, parentFolder: parentFolder, projectRoots: roots, resetFrom: resetFrom, configData: configData)
         }.value
+        duplicate.imported = false
         add(duplicate)
         return duplicate
     }
@@ -218,6 +220,7 @@ final class ProjectLibrary: ObservableObject {
         project.rightEar = importedMesh(in: folder, side: "Right")
         project.saveLocation = folder.path
         project.inputHandling = .reference
+        project.imported = true
         let configURL = ["Project Settings.yaml", ".pinna2hrtf_native_run.yaml", "pipeline.yaml"]
             .map { folder.appendingPathComponent($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
         if let configURL {
@@ -263,8 +266,8 @@ final class ProjectLibrary: ObservableObject {
         let folder = Self.realPath(location)
         guard FileManager.default.fileExists(atPath: folder) else { return .listOnly(reason: nil) }
         let kept = "The folder stays at \(folder)."
-        if project.inputHandling == .reference {
-            return .listOnly(reason: "This project was imported from an existing folder, so only the list entry is removed. \(kept)")
+        if project.imported ?? (project.inputHandling == .reference) {
+            return .listOnly(reason: "Only the list entry is removed. \(kept)")
         }
         var request: [String: Any] = [
             "path": folder, "owned": Self.isAppManaged(folder),

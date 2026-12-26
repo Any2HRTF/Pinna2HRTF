@@ -112,11 +112,11 @@ internal sealed class GeneratedOutputManifest
         lock (gate) { session?.Dispose(); session = null; }
     }
 
-    public ResetResult Reset(OutputStage? stage, string? recovery = null, bool preview = false)
+    public ResetResult Reset(OutputStage? stage, string? recovery = null)
     {
         if (!Directory.Exists(root)) return new();
         CheckRoot();
-        var request = (JsonObject)Request(preview ? "preflight" : "reset", stage);
+        var request = (JsonObject)Request("reset", stage);
         request["recovery"] = recovery;
         var result = send(request).GetAwaiter().GetResult();
         return new ResetResult {

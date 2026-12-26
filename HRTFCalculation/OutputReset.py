@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .FileIdentity import sha256, write_json
 from .Outputs import DIRECTORIES, EDITOR_FOLDERS, MANIFEST_RELATIVE, STAGES, classify, fingerprint, may_redirect
-from .SolverProjectFiles import preprocessing_outputs
+from .SolverProjectFiles import EXPORT_RECORD, preprocessing_outputs
 
 
 def setup_intermediates(root):
@@ -54,6 +54,12 @@ def verified_sides(store):
 
 
 def solver_result(path):
+    if path.name == "Memory.txt":
+        try:
+            rows = [[float(value) for value in line.split()] for line in path.read_text(encoding="utf-8").splitlines()]
+        except ValueError:
+            return False
+        return bool(rows) and all(len(row) == 3 for row in rows)
     with path.open("rb") as stream:
         header = stream.read(1024)
         stream.seek(max(0, path.stat().st_size - 1024))
@@ -165,7 +171,7 @@ def reset(store, boundary, recovery, preview):
         relative = path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
         expected = owned.get(relative, {}).get("Sha256") or exports.get(str(path))
         actual = hashes[path]
-        if expected and actual == expected.upper():
+        if expected and (actual == expected.upper() or path.name == EXPORT_RECORD):
             continue
         parts = Path(relative).parts
         if (not expected and stage == "Numcalc" and len(parts) >= 5 and parts[0] == "Projects"

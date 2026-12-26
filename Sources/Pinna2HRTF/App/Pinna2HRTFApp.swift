@@ -78,9 +78,10 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
             case .alertFirstButtonReturn:
                 EditorWindowController.reviewAll { closed in
                     guard closed else { return }
-                    DispatchQueue.main.async {
+                    Task { @MainActor in
+                        while store.runner.hasOutputOperations { try? await Task.sleep(for: .milliseconds(100)) }
                         store.updates.relaunchesAfterInstall = relaunchesAfterReview
-                        NSApp.terminate(nil)
+                        RunLoop.main.perform { NSApp.terminate(nil) }
                     }
                 }
                 return .terminateCancel
@@ -90,8 +91,10 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
                 return .terminateCancel
             }
         }
-        EditorWindowController.discardAll()
-        guard !store.runner.runningProcesses.isEmpty || store.viewer.isCalculatingAutomaticMicrophone else { return .terminateNow }
+        guard !store.runner.runningProcesses.isEmpty || store.viewer.isCalculatingAutomaticMicrophone else {
+            EditorWindowController.discardAll()
+            return .terminateNow
+        }
         let alert = NSAlert()
         alert.messageText = "Quit while a task is running?"
         alert.informativeText = "The task stops and its outputs may be incomplete."
@@ -99,6 +102,7 @@ final class Pinna2HRTFAppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Quit").hasDestructiveAction = true
         alert.addButton(withTitle: "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return .terminateCancel }
+        EditorWindowController.discardAll()
         store.stopAllRunningProcesses { sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
     }

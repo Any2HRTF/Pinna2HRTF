@@ -448,8 +448,8 @@ public partial class MainWindow
         selectedProject = project;
         RefreshProjectList();
         LoadSelectedProject();
-        var section = settingSections.FirstOrDefault(x => Equals(x.Header, "Mesh2HRTF"));
-        if (section != null) section.IsExpanded = true;
+        if (!workflowPaneVisible) ToggleWorkflowPane();
+        SelectWorkflowStep(HeadPage);
         await Task.Delay(120);
         earDistanceBox.StartBringIntoView();
         earDistanceBox.Focus(FocusState.Programmatic);

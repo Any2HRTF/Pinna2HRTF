@@ -67,7 +67,7 @@ public partial class MainWindow
         editor.ViewportHost.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(16), Children = { AxesToggle(editor.Viewport), camera } });
         editor.Toolbar.Children.Add(undo); editor.Toolbar.Children.Add(redo);
-        var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 }; cancel.Click += (_, _) => editor.Window.Close();
+        var cancel = new Button { Content = "Cancel", FontSize = 12, MinWidth = 88, MinHeight = 32 };
         editor.FooterActions.Children.Add(cancel); editor.FooterActions.Children.Add(save); editor.FooterHost.Visibility = Visibility.Visible;
         editor.CombineStatusAndActions();
 
@@ -127,7 +127,7 @@ public partial class MainWindow
         var numbers = new List<NumberBox>();
         string? savedControls = null;
         string CurrentControls() => JsonSerializer.Serialize(values.OrderBy(pair => pair.Key).ToArray());
-        ProtectEditorClose(editor.Window, () => busy && !lifetime.IsCancellationRequested,
+        ProtectEditorClose(editor.Window, cancel, () => busy && !lifetime.IsCancellationRequested,
             () => savedControls != null && savedControls != CurrentControls());
         string? draggingControl=null;
         void PushHistory(Stack<Dictionary<string,double>> stack,Dictionary<string,double> snapshot)
@@ -350,7 +350,7 @@ public partial class MainWindow
                 var freshTarget = await Task.Run(() => { using var fresh = FileFingerprints.Fresh(); return MeshIdentity(source); });
                 if (freshTarget != identity) throw new IOException("The target changed; review the fit against the current target before saving.");
                 if (!projects.Contains(project) || (await RefreshStatusSnapshotAsync(project, true))?.SourceEar(side) != source || MeshIdentity(source)!=identity || runs.ContainsKey(project.Id) || outputOperations.Contains(project.Id)) throw new IOException("The target or project changed; reopen fitting before saving.");
-                if (HasOutputsFrom(Stage.Preprocessing,project) && !await ConfirmOutputChangeAsync(project, reservation)) return;
+                if (HasOutputsFrom(Stage.Preprocessing,project) && !await ConfirmOutputChangeAsync(project, reservation, ((FrameworkElement)editor.Window.Content).XamlRoot)) return;
                 var generated=Path.Combine(workspace,"fit.stl"); var blend=Path.Combine(workspace,"fit.blend");
                 var result=await worker.ExecuteAsync(new { action="save",parameters,controls=values,output=generated,blend_output=blend,mirror_y=side=="right" },lifetime.Token);
                 freshTarget = await Task.Run(() => { using var fresh = FileFingerprints.Fresh(); return MeshIdentity(source); });

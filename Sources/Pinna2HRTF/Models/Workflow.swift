@@ -178,7 +178,7 @@ extension AppStore {
 
     func performWorkflowAction() {
         if let id = library.selectedProjectID, runner.runningProcesses[id] != nil { stopRunningProcess(); return }
-        guard !selectedProjectIsRunning else { return }
+        guard !selectedProjectIsRunning || activeWorkflowAlignment != nil else { return }
         let action = workflowNextAction
         workflowStep = action.step
         workflowRevealRequest = UUID()

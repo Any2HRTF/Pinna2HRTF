@@ -186,7 +186,7 @@ struct MeshViewerView: View {
 
     var logSummary: String {
         if let project = store.library.selectedProject, let stage = store.runner.runningStages[project.id] { return "\(stage.title) running" }
-        if store.selectedProjectIsRunning { return "Checking outputs" }
+        if store.selectedProjectIsRunning && !store.isEditingSelectedProject { return "Checking outputs" }
         if let project = store.library.selectedProject, let status = store.activity.liveStatusByProject[project.id] { return status }
         if store.activity.text.isEmpty { return store.activity.selectedTechnicalLogURL == nil ? "No activity yet" : "Log available" }
         return "Ready"

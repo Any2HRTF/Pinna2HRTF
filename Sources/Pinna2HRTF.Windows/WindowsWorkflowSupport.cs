@@ -92,11 +92,11 @@ public partial class MainWindow
         InvalidateManualPositions(p);
     }
 
-    async Task<bool> ConfirmOutputChangeAsync(ProjectRecord p, IDisposable? parent = null)
+    async Task<bool> ConfirmOutputChangeAsync(ProjectRecord p, IDisposable parent, XamlRoot owner)
     {
         var dialog = new ContentDialog { Title = "Reset workflow outputs?", Content = "This change resets Simulation setup and later results. Inputs and saved editor work are kept.",
-            PrimaryButtonText = "Reset and apply", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = Root.XamlRoot };
-        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary && await ResetProjectOutputsAsync(p, Stage.Preprocessing, parent);
+            PrimaryButtonText = "Reset and apply", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close, XamlRoot = owner };
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary && await ResetProjectOutputsAsync(p, Stage.Preprocessing, parent, owner);
     }
 
     async Task DuplicateSelectedProjectAsync()
@@ -119,15 +119,8 @@ public partial class MainWindow
         outputOperations.Add(original.Id);
         try
         {
-            Task<JsonElement> CopyAsync(string? recovery) => RequestPythonAsync("project", new { action = "duplicate", recovery, source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original, reset_from = resetFrom?.Value,
+            var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original, reset_from = resetFrom?.Value,
                 config = ProjectDocument.Build(original, environment), project_roots = projects.Select(item => item.SaveLocation).ToArray() });
-            var result = await CopyAsync(null);
-            if (result.TryGetProperty("conflicts", out var conflicts))
-            {
-                if (!await ConfirmRecoveryAsync(original, conflicts.Deserialize<string[]>()!)) return null;
-                result = await CopyAsync(result.GetProperty("recovery").GetString());
-                if (result.TryGetProperty("conflicts", out _)) throw new IOException("Outputs changed. Review the project before duplicating again.");
-            }
             var duplicate = JsonSerializer.Deserialize<ProjectRecord>(result.GetProperty("project").GetRawText(), jsonOptions) ?? throw new IOException("The project copy returned no data.");
             var currentFits = await RefreshStatusSnapshotAsync(original, true) is { } status ? new[] { "left", "right" }.Where(status.FitCurrent).ToArray() : Array.Empty<string>();
             await Task.Run(() => {
@@ -136,19 +129,16 @@ public partial class MainWindow
                     if (duplicate.Settings.ManualPPM.For(side) is { } fit)
                         fit.SourceIdentity = MeshIdentity(fit.Source);
             });
-            if (resetFrom != null)
-            {
-                var destination = duplicate.Settings.Postprocessing?.OutputFolder;
-                if (!string.IsNullOrWhiteSpace(destination) && Path.IsPathRooted(destination) && !ContainsPath(duplicate.SaveLocation, destination))
-                    duplicate.Settings.Postprocessing!.OutputFolder = "";
-                ReconcileEditorReferences(duplicate);
-            }
+            var destination = duplicate.Settings.Postprocessing?.OutputFolder;
+            if (!string.IsNullOrWhiteSpace(destination) && Path.IsPathRooted(destination) && !ContainsPath(duplicate.SaveLocation, destination))
+                duplicate.Settings.Postprocessing!.OutputFolder = "";
+            if (resetFrom != null) ReconcileEditorReferences(duplicate);
             RecordCreatedFolder(duplicate); duplicate.InputHandling = original.InputHandling;
             projects.Add(duplicate); selectedProject = duplicate; failedStages[duplicate.Id] = [];
             Persist(); LoadSelectedProject(); RefreshProjectList(); RefreshArtifacts(); RefreshPipelineStatus();
             return duplicate;
         }
-        catch (Exception error) { AppendLog("Could not duplicate project: " + error.Message, original.Id); await ShowProjectRemovalErrorAsync(error.Message); return null; }
+        catch (Exception error) { AppendLog("Could not duplicate project: " + error.Message, original.Id); await ShowDialogAsync(new ContentDialog { Title = "Could not duplicate project", Content = error.Message, CloseButtonText = "OK" }); return null; }
         finally { outputOperations.Remove(original.Id); }
     }
 }

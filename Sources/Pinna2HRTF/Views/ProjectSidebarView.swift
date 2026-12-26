@@ -34,23 +34,25 @@ struct ProjectSidebarView: View {
                     Button("New Project", action: store.createProject)
                     Button("New Folder…") { folderEditor = FolderEditorRequest() }
                     Divider()
+                    Button("Duplicate Project…", action: store.duplicateSelectedProject)
+                        .disabled(selectedFolderID != nil || !store.canDuplicateSelectedProject)
                     Button("Import Project…", action: store.importProject)
                 } label: {
-                    Label("Add", systemImage: "plus")
-                } primaryAction: {
-                    store.createProject()
+                    symbol("Add", "plus")
                 }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .fixedSize()
-                .help("New Project")
+                .tint(.secondary)
+                .help("Add")
                 Button(action: removeSelection) {
-                    Label(selectedFolderID == nil ? "Remove Project" : "Remove Folder", systemImage: "minus")
+                    symbol(selectedFolderID == nil ? "Remove Project" : "Remove Folder", "minus")
                 }
-                .buttonStyle(.borderless)
                 .help(selectedFolderID == nil ? "Remove Project" : "Remove Folder")
                 .disabled(selectedFolderID == nil && !store.canRemoveSelectedProject)
                 Spacer(minLength: 0)
             }
+            .buttonStyle(.borderless)
             .labelStyle(.iconOnly)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -65,6 +67,14 @@ struct ProjectSidebarView: View {
                     if let projectID = request.movingProjectID { store.library.moveProject(projectID, toFolder: id) }
                 }
             }
+        }
+    }
+
+    private func symbol(_ title: String, _ name: String) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: name).frame(width: 24, height: 20).contentShape(Rectangle())
         }
     }
 

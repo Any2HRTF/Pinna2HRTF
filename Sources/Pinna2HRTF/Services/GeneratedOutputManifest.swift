@@ -109,8 +109,8 @@ final class GeneratedOutputManifest {
         let alert = NSAlert()
         alert.messageText = "Move files before resetting?"
         alert.informativeText = paths.count == 1
-            ? "Pinna2HRTF didn’t create this file. It moves to Recovered files."
-            : "Pinna2HRTF didn’t create these \(paths.count) files. They move to Recovered files."
+            ? "This file was added or changed outside Pinna2HRTF. It moves to Recovered files. A simulation folder that contains it moves as a whole."
+            : "These \(paths.count) files were added or changed outside Pinna2HRTF. They move to Recovered files. A simulation folder that contains one of them moves as a whole."
         alert.alertStyle = .warning
         let list = NSTextView.scrollableTextView()
         list.frame = NSRect(x: 0, y: 0, width: 360, height: min(160, CGFloat(paths.count) * 15 + 6))
@@ -136,20 +136,20 @@ final class GeneratedOutputManifest {
             switch alert.runModal() {
             case .alertFirstButtonReturn: return true
             case .alertSecondButtonReturn: return false
-            default: NSWorkspace.shared.activateFileViewerSelecting([root.appendingPathComponent("Projects")])
+            default: NSWorkspace.shared.activateFileViewerSelecting(Set(paths.compactMap { $0.split(separator: "/").first }).map { root.appendingPathComponent(String($0)) })
             }
         }
     }
 
-    func prepareSimulation() async throws -> Bool {
+    func prepareSimulation(confirmReset: @MainActor () async -> Bool) async throws -> Bool {
         guard ["Left", "Right"].contains(where: {
             FileManager.default.fileExists(atPath: root.appendingPathComponent("Projects").appendingPathComponent($0).path)
         }) else { return true }
-        let data = try perform(["action": "preflight", "stage": OutputStage.preprocessing.rawValue])
-        let check = try JSONDecoder().decode(ResetResult.self, from: data)
-        guard let paths = check.conflicts, let token = check.recovery else { return check.success }
-        guard await Self.approveRecovery(paths, root: root) else { return false }
-        let result = await reset(from: .preprocessing, recovery: token)
+        if try hasOutputs(from: .numcalc) {
+            guard await confirmReset() else { return false }
+        }
+        let result = await reset(from: .preprocessing)
+        if result.cancelled == true { return false }
         if !result.success { throw ProjectValidation.Failure(message: result.summary) }
         return true
     }

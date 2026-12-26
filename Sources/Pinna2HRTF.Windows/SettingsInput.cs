@@ -99,9 +99,9 @@ public partial class MainWindow
     {
         if (loading || box.Tag is not string id || !HasSettingDraft(box) ||
             selectedProject == null || !committingSettingInputs.Add(box)) return;
+        var originalProject = selectedProject;
         try
         {
-            var originalProject = selectedProject;
             if (SettingsCatalog.IsNumeric(id))
             {
                 try
@@ -122,7 +122,9 @@ public partial class MainWindow
                     {
                         var candidate = System.Text.Json.JsonSerializer.Deserialize<ProjectRecord>(System.Text.Json.JsonSerializer.Serialize(originalProject))!;
                         binding.Write(candidate, canonical);
-                        if ((await FieldMessagesAsync(ProjectDocument.FormValues(candidate))).TryGetValue(id, out var validation)) throw new InvalidDataException(validation);
+                        var messages = await FieldMessagesAsync(ProjectDocument.FormValues(candidate));
+                        if (selectedProject != originalProject) return;
+                        if (messages.TryGetValue(id, out var validation)) throw new InvalidDataException(validation);
                     }
                     box.Text = canonical;
                     DraftError(box, originalProject, id, null);
@@ -139,7 +141,7 @@ public partial class MainWindow
         }
         catch (Exception error)
         {
-            if (selectedProject != null) DraftError(box, selectedProject, id, error.Message);
+            if (selectedProject == originalProject) DraftError(box, originalProject, id, error.Message);
             AppendLog("Could not commit the setting: " + error.Message);
         }
         finally
