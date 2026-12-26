@@ -239,6 +239,12 @@
     ]
   },
   {
+    "id": "numcalc.automatic_instances",
+    "title": "Choose instances automatically",
+    "description": "Runs as many NumCalc jobs at once as the processor cores and the free memory allow. Results do not change. Off by default.",
+    "publications": []
+  },
+  {
     "id": "numcalc.parallel_instances",
     "title": "Parallel instances",
     "description": "Maximum concurrent NumCalc jobs. More jobs may be faster but use more CPU and memory. Default: 1.",
@@ -248,6 +254,12 @@
     "id": "numcalc.cpu_limit",
     "title": "CPU limit (%)",
     "description": "Scheduler CPU-load threshold for starting another NumCalc job. Default: 90%.",
+    "publications": []
+  },
+  {
+    "id": "numcalc.keep_computer_awake",
+    "title": "Keep computer awake",
+    "description": "Prevents sleep while NumCalc runs, also on battery. The display can still turn off. Closing the lid still puts a laptop to sleep. On by default.",
     "publications": []
   },
   {

@@ -282,11 +282,15 @@ struct PreprocessingSettings: Codable, Equatable {
 struct NumCalcSettings: Codable, Equatable {
     var maxInstances = SettingsCatalog.text("numcalc.max_instances")
     var maxCPULoad = SettingsCatalog.text("numcalc.max_cpu_load")
+    var automaticInstances = SettingsCatalog.flag("numcalc.automatic_instances")
+    var keepComputerAwake = SettingsCatalog.flag("numcalc.keep_computer_awake")
     var adaptiveFmmLength = SettingsCatalog.flag("numcalc.adaptive_fmm_length")
 
     enum CodingKeys: String, CodingKey {
         case maxInstances
         case maxCPULoad
+        case automaticInstances
+        case keepComputerAwake
         case adaptiveFmmLength
     }
 
@@ -296,6 +300,8 @@ struct NumCalcSettings: Codable, Equatable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         if let value = try container.decodeIfPresent(String.self, forKey: .maxInstances) { maxInstances = value }
         if let value = try container.decodeIfPresent(String.self, forKey: .maxCPULoad) { maxCPULoad = value }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .automaticInstances) { automaticInstances = value }
+        if let value = try container.decodeIfPresent(Bool.self, forKey: .keepComputerAwake) { keepComputerAwake = value }
         if let value = try container.decodeIfPresent(Bool.self, forKey: .adaptiveFmmLength) { adaptiveFmmLength = value }
     }
 }

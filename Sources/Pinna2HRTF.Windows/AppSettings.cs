@@ -100,6 +100,8 @@ internal sealed class WorkflowPreferences
     public double MeshGamma { get; set; } = SettingsCatalog.Decimal("preprocessing.mesh_gamma");
     public double MeshGammaOpposite { get; set; } = SettingsCatalog.Decimal("preprocessing.mesh_gamma_opposite");
     public bool SkipMeshGrading { get; set; } = SettingsCatalog.Flag("preprocessing.skip_mesh_grading");
+    public bool AutomaticInstances { get; set; } = SettingsCatalog.Flag("numcalc.automatic_instances");
+    public bool KeepComputerAwake { get; set; } = SettingsCatalog.Flag("numcalc.keep_computer_awake");
     public bool AdaptiveFmmLength { get; set; } = SettingsCatalog.Flag("numcalc.adaptive_fmm_length");
     public bool Normalize { get; set; } = SettingsCatalog.Flag("postprocessing.normalize");
     public double LevelOffsetDb { get; set; } = SettingsCatalog.Decimal("postprocessing.level_offset_db");
@@ -469,8 +471,17 @@ public partial class MainWindow
                     NumberRow(controls, "Gamma opposite", "mesh_grading.gamma_opposite", () => defaults.MeshGammaOpposite, v => defaults.MeshGammaOpposite = v);
                 }, "mesh_grading.skip");
                 var computing = SettingsSection(panel, "Calculation");
+                UIElement[] manualInstances = [];
+                void ShowManualInstances()
+                {
+                    foreach (var row in manualInstances) row.Visibility = defaults.AutomaticInstances ? Visibility.Collapsed : Visibility.Visible;
+                }
+                SwitchRow(computing, "Choose instances automatically", defaults.AutomaticInstances, v => { defaults.AutomaticInstances = v; ShowManualInstances(); }, helpId: "numcalc.automatic_instances");
                 IntegerRow(computing, "Parallel NumCalc instances", "numcalc.parallel_instances", () => appPreferences.MaxInstances, v => appPreferences.MaxInstances = v);
                 IntegerRow(computing, "CPU load limit (%)", "numcalc.cpu_limit", () => appPreferences.MaxCpuLoad, v => appPreferences.MaxCpuLoad = v);
+                manualInstances = computing.Children.TakeLast(2).ToArray();
+                ShowManualInstances();
+                SwitchRow(computing, "Keep computer awake", defaults.KeepComputerAwake, v => defaults.KeepComputerAwake = v, helpId: "numcalc.keep_computer_awake");
                 SwitchRow(computing, "Adaptive FMM expansion length", defaults.AdaptiveFmmLength, v => defaults.AdaptiveFmmLength = v, helpId: "numcalc.adaptive_fmm");
                 var sofa = SettingsSection(panel, "SOFA export");
                 SettingsOption(sofa, "Apply level offset", defaults.Normalize, v => defaults.Normalize = v, controls =>

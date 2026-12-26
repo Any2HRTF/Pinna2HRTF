@@ -23,7 +23,7 @@ public partial class MainWindow
     readonly ComboBox workflowMethod = new();
     readonly StackPanel workflowEarInputs = new() { Spacing = 8 }, workflowScanInputs = new() { Spacing = 8 }, workflowPreparation = new() { Spacing = 8 }, workflowManual = new() { Spacing = 8 }, workflowInference = new() { Spacing = 8 }, workflowEarCanal = new() { Spacing = 10 };
     readonly TextBlock workflowMicrophoneNote = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
-    FrameworkElement? workflowLevelOffset, workflowSamplingRate, workflowCloseHoles, workflowCropping, workflowEarsDivider, workflowEarsHeading;
+    FrameworkElement? workflowParallelInstances, workflowCpuLimit, workflowLevelOffset, workflowSamplingRate, workflowCloseHoles, workflowCropping, workflowEarsDivider, workflowEarsHeading;
     readonly TextBlock workflowPrepareLabel = new() { Text = "Prepare", VerticalAlignment = VerticalAlignment.Center };
     TextBlock? workflowFrequencySpacing;
     readonly StackPanel workflowSpatial = new() { Spacing = 8 };
@@ -218,8 +218,10 @@ public partial class MainWindow
         simulation.Children.Add(workflowMeshGradingExpander);
         var numcalc = workflowPages[CalculationPage];
         numCalcStatusText = WorkflowText(""); numcalc.Children.Add(numCalcStatusText);
-        AddSetting(numcalc, "Parallel instances", "numcalc.parallel_instances", maxInstancesBox);
-        AddSetting(numcalc, "CPU limit (%)", "numcalc.cpu_limit", maxCpuLoadBox);
+        AddSetting(numcalc, "Choose instances automatically", "numcalc.automatic_instances", automaticInstancesBox);
+        workflowParallelInstances = AddSettingPanel("Parallel instances", "numcalc.parallel_instances", maxInstancesBox); numcalc.Children.Add(workflowParallelInstances);
+        workflowCpuLimit = AddSettingPanel("CPU limit (%)", "numcalc.cpu_limit", maxCpuLoadBox); numcalc.Children.Add(workflowCpuLimit);
+        AddSetting(numcalc, "Keep computer awake", "numcalc.keep_computer_awake", keepComputerAwakeBox);
         AddSetting(numcalc, "Adaptive FMM expansion length", "numcalc.adaptive_fmm", adaptiveFmmLengthBox);
         var results = workflowPages[ResultsPage];
         AddSetting(results, "Apply level offset", "postprocessing.normalize", normalizeHrtfsBox);
@@ -533,6 +535,8 @@ public partial class MainWindow
             workflowCompact.Content = runAllButton.Content;
             StyleWorkflowRun(runAllButton, stoppable);
             StyleWorkflowRun(workflowCompact, stoppable);
+            if (workflowParallelInstances != null) workflowParallelInstances.Visibility = automaticInstancesBox.IsOn ? Visibility.Collapsed : Visibility.Visible;
+            if (workflowCpuLimit != null) workflowCpuLimit.Visibility = automaticInstancesBox.IsOn ? Visibility.Collapsed : Visibility.Visible;
             if (workflowLevelOffset != null) workflowLevelOffset.Visibility = normalizeHrtfsBox.IsOn ? Visibility.Visible : Visibility.Collapsed;
             if (workflowSamplingRate != null) workflowSamplingRate.Visibility = resampleHrirsBox.IsOn ? Visibility.Visible : Visibility.Collapsed;
             workflowSpatial.Visibility = spatialUpsamplingBox.IsOn ? Visibility.Visible : Visibility.Collapsed;

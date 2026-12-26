@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -93,6 +94,7 @@ def stop_calculation(workspace, prepared, method):
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline and calculation.poll() is None:
             descendants = process.children(recursive=True)
+            names = {child.name() for child in descendants if child.is_running()}
             if any(map(is_solving, descendants)):
                 break
             time.sleep(0.1)
@@ -102,6 +104,8 @@ def stop_calculation(workspace, prepared, method):
         runtime = process.children()[0] if process.name().lower() == "cmd.exe" else process
         getattr(runtime, method)()
         calculation.wait(timeout=30)
+    if sys.platform == "darwin":
+        require("caffeinate" in names, "the computer may sleep during a calculation")
     _, alive = psutil.wait_procs(descendants, timeout=5)
     for child in alive:
         child.kill()
@@ -117,7 +121,7 @@ def stop_calculations(workspace, prepared):
     return stop_calculation(workspace, prepared, "terminate")
 
 
-def result_checks(project, cancelled, results_folder):
+def result_checks(project, prepared, cancelled, results_folder):
     hrtf, hrir = read_sofa(project / "HRTF", "HRTF"), read_sofa(project / "HRTF", "HRIR")
     angles = angles_to_ears(hrtf.SourcePosition)
     levels = levels_db(hrtf)
@@ -232,6 +236,21 @@ def result_checks(project, cancelled, results_folder):
         require_equal(workspace.run("calculation", "--config", copied / "project.yaml").returncode, 0, "second calculation")
         require_equal(solver_files(), before, "solver results after a second calculation")
 
+    def automatic_instances_give_the_same_solver_results(workspace):
+        automatic = workspace.folder / "Automatic"
+        shutil.copytree(prepared, automatic)
+        settings = dict(SETTINGS, numcalc={"automatic_instances": True, "max_instances": 1})
+        (automatic / "project.yaml").write_text(yaml.safe_dump(settings), encoding="utf-8")
+        completed = workspace.run("calculation", "--config", automatic / "project.yaml", timeout_s=600)
+        require_equal(completed.returncode, 0, f"calculation with automatic instances: {completed.stderr[-1000:]}")
+        require("Choosing instances automatically" in completed.stdout, "the calculation ignored automatic instances")
+
+        def solver_results(folder):
+            return {name: value for name, value in contents(folder).items() if "/be.out/" in name}
+
+        require_equal(len(solver_results(automatic)), 16, "solver result files with automatic instances")
+        require_equal(solver_results(automatic), solver_results(project), "solver results with automatic instances")
+
     def copied_project_exports_the_same_results(workspace):
         copied = copy_of_project(workspace)
         shutil.rmtree(copied / "HRTF")
@@ -307,7 +326,7 @@ def run(command, folder, options):
         cancelled = cancellation.result()
         print("pass  stopping or killing a calculation stops NumCalc", flush=True)
     run_stage(workspace, "sofa-export", project)
-    return run_checks(command, folder / "checks", folder / "home", result_checks(project, cancelled, workspace.folder), workers=min(4, os.cpu_count() or 1))
+    return run_checks(command, folder / "checks", folder / "home", result_checks(project, prepared, cancelled, workspace.folder), workers=min(4, os.cpu_count() or 1))
 
 
 if __name__ == "__main__":

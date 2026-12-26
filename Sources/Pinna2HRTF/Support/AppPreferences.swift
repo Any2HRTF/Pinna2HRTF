@@ -74,6 +74,8 @@ enum AppPreferences {
         .init(key: "torso_width_mm", config: "preprocessing.torso_width_mm"),
         .init(key: "torso_depth_mm", config: "preprocessing.torso_depth_mm"),
         .init(key: "torso_height_mm", config: "preprocessing.torso_height_mm"),
+        .init(key: "automatic_instances", config: "numcalc.automatic_instances"),
+        .init(key: "keep_computer_awake", config: "numcalc.keep_computer_awake"),
         .init(key: "adaptive_fmm_length", config: "numcalc.adaptive_fmm_length"),
         .init(key: "normalize", config: "postprocessing.normalize"),
         .init(key: "level_offset_db", config: "postprocessing.level_offset_db"),

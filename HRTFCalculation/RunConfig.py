@@ -398,6 +398,8 @@ def run_numcalc_local(config: PipelineConfig, dry_run: bool, logger: Logger) -> 
         starting_order=config.numcalc.starting_order,
         wait_time=config.numcalc.wait_time,
         adaptive_fmm_length=config.numcalc.adaptive_fmm_length,
+        automatic_instances=config.numcalc.automatic_instances,
+        keep_computer_awake=config.numcalc.keep_computer_awake,
     )
 
 
@@ -927,12 +929,14 @@ def numcalc_cli() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--project-path", required=True)
     parser.add_argument("--numcalc-path", required=True)
+    parser.add_argument("--automatic-instances", action=argparse.BooleanOptionalAction, default=defaults.automatic_instances)
     parser.add_argument("--max-instances", type=int, default=defaults.max_instances)
     parser.add_argument("--max-cpu-load", type=int, default=defaults.max_cpu_load)
     parser.add_argument("--max-ram-load-gb", type=float)
     parser.add_argument("--ram-safety-factor", type=float, default=defaults.ram_safety_factor)
     parser.add_argument("--starting-order", choices=["high", "low", "alternate"], default=defaults.starting_order)
     parser.add_argument("--wait-time", type=int, default=defaults.wait_time)
+    parser.add_argument("--keep-computer-awake", action=argparse.BooleanOptionalAction, default=defaults.keep_computer_awake)
     parser.add_argument("--adaptive-fmm-length", action=argparse.BooleanOptionalAction, default=defaults.adaptive_fmm_length)
     args = parser.parse_args()
     from .NumCalc import run_local_numcalc
@@ -946,6 +950,8 @@ def numcalc_cli() -> None:
         starting_order=args.starting_order,
         wait_time=args.wait_time,
         adaptive_fmm_length=args.adaptive_fmm_length,
+        automatic_instances=args.automatic_instances,
+        keep_computer_awake=args.keep_computer_awake,
     )
 
 

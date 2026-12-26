@@ -103,6 +103,8 @@ internal static class ProjectDocument
         new("preprocessing.seam_smoothing_factor", Kind.Number, p => p.Settings.Preprocessing.SeamSmoothingFactor, (p, v) => p.Settings.Preprocessing.SeamSmoothingFactor = v!),
         new("numcalc.max_instances", Kind.Number, p => p.Settings.NumCalc.MaxInstances, (p, v) => p.Settings.NumCalc.MaxInstances = v!),
         new("numcalc.max_cpu_load", Kind.Number, p => p.Settings.NumCalc.MaxCpuLoad, (p, v) => p.Settings.NumCalc.MaxCpuLoad = v!),
+        new("numcalc.automatic_instances", Kind.Flag, p => Flag(p.Settings.NumCalc.AutomaticInstances), (p, v) => p.Settings.NumCalc.AutomaticInstances = IsTrue(v)),
+        new("numcalc.keep_computer_awake", Kind.Flag, p => Flag(p.Settings.NumCalc.KeepComputerAwake), (p, v) => p.Settings.NumCalc.KeepComputerAwake = IsTrue(v)),
         new("numcalc.adaptive_fmm_length", Kind.Flag, p => Flag(p.Settings.NumCalc.AdaptiveFmmLength), (p, v) => p.Settings.NumCalc.AdaptiveFmmLength = IsTrue(v)),
         new("postprocessing.output_sofa_dir", Kind.OptionalPath, p => Post(p).OutputFolder, (p, v) => EditPost(p).OutputFolder = v),
         new("postprocessing.normalize", Kind.Flag, p => Flag(Post(p).Normalize), (p, v) => EditPost(p).Normalize = IsTrue(v)),

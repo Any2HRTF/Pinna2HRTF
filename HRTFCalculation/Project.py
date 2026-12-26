@@ -252,7 +252,7 @@ EDITABLE_SETTINGS = {
         "delay_model", "model_source_distance_m", "apply_shadow", "normalize_reflection_mix",
     ),
     "numcalc": (
-        "max_instances", "max_cpu_load", "adaptive_fmm_length",
+        "automatic_instances", "max_instances", "max_cpu_load", "keep_computer_awake", "adaptive_fmm_length",
     ),
     "postprocessing": (
         "overwrite", "output_sofa_dir", "normalize", "level_offset_db", "resample_hrirs",
@@ -460,7 +460,7 @@ def new_project_workflow(values: dict) -> dict:
         "preprocessing": ("source_assignment_face_count", "mesh_min_edge_length", "mesh_max_edge_length", "mesh_max_error", "mesh_gamma", "mesh_gamma_opposite", "skip_mesh_grading",
                           "head_width_factor", "head_height_factor", "head_taper_percent", "torso_mode", "torso_width_mm", "torso_depth_mm", "torso_height_mm",
                           "ear_canal_closer_mode", "ear_cut_mode", "ear_cut_clearance_scale", "projected_cut_margin", "seam_smoothing_iterations", "seam_smoothing_factor"),
-        "numcalc": ("adaptive_fmm_length",),
+        "numcalc": ("automatic_instances", "keep_computer_awake", "adaptive_fmm_length"),
         "postprocessing": ("normalize", "level_offset_db", "resample_hrirs", "sampling_rate", "spatial_upsampling", "spatial_subdivisions", "spatial_normalize"),
     }
     workflow = values.get("workflow", {})

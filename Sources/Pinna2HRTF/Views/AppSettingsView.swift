@@ -137,13 +137,7 @@ struct SettingsPaneView: View {
             Text("Simulation Setup")
         }
         Section {
-            HelpRow("Parallel NumCalc instances", helpID: "numcalc.parallel_instances") {
-                NumberStepperField(title: "Parallel NumCalc instances", helpID: "numcalc.parallel_instances", value: $maxInstances, range: SettingsCatalog.range("numcalc.parallel_instances"))
-            }
-            HelpRow("CPU load limit (%)", helpID: "numcalc.cpu_limit") {
-                NumberStepperField(title: "CPU load limit (%)", helpID: "numcalc.cpu_limit", value: $maxCPULoad, range: SettingsCatalog.range("numcalc.cpu_limit"))
-            }
-            AdaptiveFMMDefaultToggle()
+            CalculationDefaultsRows(maxInstances: $maxInstances, maxCPULoad: $maxCPULoad)
         } header: {
             Text("Calculation")
         }

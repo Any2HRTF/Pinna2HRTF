@@ -146,6 +146,7 @@ def older_settings_still_load(workspace):
         require_equal(Path(config["paths"]["right_ear"]), folder / "Ohr ä.stl", f"ear path from {encoding}")
         require_equal(config["preprocessing"]["max_frequency"], 16000, f"frequency from {encoding}")
         require("head_ovalness_strength" not in config["preprocessing"], "a retired setting is still loaded")
+        require_equal((config["numcalc"]["automatic_instances"], config["numcalc"]["keep_computer_awake"]), (False, True), "parallel calculation settings of an older project")
     misspelled = write(folder / "misspelled.yaml", "preprocessing: {max_freqency: 16000}")
     require_equal(workspace.refused("project", "load", path=str(misspelled)), "ValidationError", "error for a misspelled setting")
 
@@ -159,12 +160,16 @@ def invalid_settings_are_named(workspace):
         edited = dict(config, preprocessing=dict(config["preprocessing"], **{key: value}))
         issues = {issue["id"]: issue["message"] for issue in workspace.request("project", "check", config=edited)["issues"]}
         require(issues.get(field), f"{key}={value} was not reported as {field}: {issues}")
+    for automatic, expected in ((False, ["numcalc.cpu_limit"]), (True, [])):
+        edited = dict(config, numcalc=dict(config["numcalc"], max_cpu_load=0, automatic_instances=automatic))
+        found = [issue["id"] for issue in workspace.request("project", "check", config=edited)["issues"]]
+        require_equal(found, expected, f"issues with a CPU limit of 0 and automatic instances {automatic}")
 
 
 @check
 def project_defaults_round_trip(workspace):
     values = {"project_directory": "", "input_handling": "copy", "evaluation_grid": "", "minimum_frequency": 0, "maximum_frequency": 16000,
-              "frequency_steps": 65, "max_instances": 2, "max_cpu_load": 80, "workflow": {}}
+              "frequency_steps": 65, "max_instances": 2, "max_cpu_load": 80, "workflow": {"automatic_instances": True, "keep_computer_awake": False}}
     path = workspace.folder / "defaults.json"
     workspace.request("project", "save-defaults", path=str(path), defaults=values)
     require_equal(workspace.request("project", "read-defaults", path=str(path))["defaults"], values, "defaults")
@@ -173,6 +178,8 @@ def project_defaults_round_trip(workspace):
     require_equal(path.read_bytes(), saved, "defaults after a refused save")
     created = workspace.request("project", "new-defaults", parent=str(workspace.folder / "new"), index=3, defaults=values)
     require_equal(created["config"]["preprocessing"]["max_frequency"], 16000, "maximum frequency of a new project")
+    require_equal(created["config"]["numcalc"]["automatic_instances"], True, "automatic instances of a new project")
+    require_equal(created["config"]["numcalc"]["keep_computer_awake"], False, "keep awake setting of a new project")
     require(not Path(created["save_location"]).exists(), "asking for a new project created its folder")
 
 

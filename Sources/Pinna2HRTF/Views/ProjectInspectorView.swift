@@ -333,8 +333,12 @@ struct ProjectInspectorView: View {
             }
         }
         Section {
-            LabeledTextField("Parallel instances", helpID: "numcalc.parallel_instances", text: binding(\.settings.numcalc.maxInstances, default: ""))
-            LabeledTextField("CPU limit (%)", helpID: "numcalc.cpu_limit", text: binding(\.settings.numcalc.maxCPULoad, default: ""))
+            SettingToggle(title: "Choose instances automatically", helpID: "numcalc.automatic_instances", isOn: binding(\.settings.numcalc.automaticInstances, default: false))
+            if store.library.selectedProject?.settings.numcalc.automaticInstances != true {
+                LabeledTextField("Parallel instances", helpID: "numcalc.parallel_instances", text: binding(\.settings.numcalc.maxInstances, default: ""))
+                LabeledTextField("CPU limit (%)", helpID: "numcalc.cpu_limit", text: binding(\.settings.numcalc.maxCPULoad, default: ""))
+            }
+            SettingToggle(title: "Keep computer awake", helpID: "numcalc.keep_computer_awake", isOn: binding(\.settings.numcalc.keepComputerAwake, default: true))
             SettingToggle(title: "Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: binding(\.settings.numcalc.adaptiveFmmLength, default: true))
         }
     }

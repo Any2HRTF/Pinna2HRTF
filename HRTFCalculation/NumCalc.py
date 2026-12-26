@@ -5,9 +5,11 @@ import os
 import re
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from collections import deque
+from contextlib import ExitStack, contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -109,7 +111,77 @@ def _terminate(process: subprocess.Popen) -> None:
             pass
 
 
-def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_ram_load_gb: float | None, ram_safety_factor: float, max_cpu_load: int, max_instances: int, starting_order: str, wait_time: int, adaptive_fmm_length: bool) -> None:
+@contextmanager
+def _computer_kept_awake():
+    if sys.platform == "darwin":
+        awake = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
+        try:
+            yield
+        finally:
+            awake.terminate()
+            awake.wait()
+    elif os.name == "nt":
+        import ctypes
+        continuous, system_required = 0x80000000, 0x00000001
+        ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous | system_required))
+        try:
+            yield
+        finally:
+            ctypes.windll.kernel32.SetThreadExecutionState(ctypes.c_uint(continuous))
+    else:
+        yield
+
+
+def _available_memory_gb() -> float:
+    import psutil
+    available = psutil.virtual_memory().available
+    if os.name == "nt":
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_uint32), ("load_percent", ctypes.c_uint32),
+                        *((name, ctypes.c_uint64) for name in ("total_physical", "available_physical", "total_commit", "available_commit",
+                                                               "total_virtual", "available_virtual", "available_extended_virtual"))]
+
+        status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            available = min(available, status.available_commit)
+    return available / 1e9
+
+
+def _slurm_allocation_gb() -> float:
+    per_node = int(os.environ.get("SLURM_MEM_PER_NODE", 0))
+    per_cpu = int(os.environ.get("SLURM_MEM_PER_CPU", 0)) * int(os.environ.get("SLURM_CPUS_ON_NODE", 0))
+    return (per_node or per_cpu) * 1048576 / 1e9 or float("inf")
+
+
+class AutomaticInstances:
+    MINIMUM_RESERVE_GB = 1.5
+    RESERVE_SHARE = 0.08
+    POSTPROCESSING_MEMORY_SHARE = 0.6
+
+    def __init__(self, max_ram_load_gb: float | None):
+        import psutil
+        total_gb = psutil.virtual_memory().total / 1e9
+        usable_cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+        self.maximum = min(psutil.cpu_count(logical=False) or usable_cores, usable_cores)
+        self.limit_gb = min(total_gb, max_ram_load_gb or float("inf"), _slurm_allocation_gb())
+        self.reserve_gb = max(self.MINIMUM_RESERVE_GB, self.RESERVE_SHARE * total_gb)
+        self.available_without_solvers_gb = 0.0
+
+    def held_gb(self, required_gb: float, source_dir: Path, step: int, started: float) -> float:
+        boundary = source_dir / "be.out" / f"be.{step}" / "pBoundary"
+        postprocessing = boundary.is_file() and boundary.stat().st_mtime >= started
+        return required_gb * (self.POSTPROCESSING_MEMORY_SHARE if postprocessing else 1)
+
+    def free_gb(self, held_gb: float) -> float:
+        available_gb = _available_memory_gb()
+        self.available_without_solvers_gb = min(max(self.available_without_solvers_gb, available_gb), available_gb + held_gb)
+        return min(min(available_gb, self.available_without_solvers_gb - held_gb) - self.reserve_gb, self.limit_gb - held_gb)
+
+
+def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_ram_load_gb: float | None, ram_safety_factor: float, max_cpu_load: int, max_instances: int, starting_order: str, wait_time: int, adaptive_fmm_length: bool,
+                      automatic_instances: bool = False, keep_computer_awake: bool = True) -> None:
     if max_instances < 1:
         raise ValueError("max_instances must be at least 1")
     import psutil
@@ -118,6 +190,7 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
     running = []
     import threading
     solver_finished = threading.Event()
+    awake = ExitStack()
 
     def notify_when_finished(process):
         process.wait()
@@ -154,7 +227,7 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                 for step, frequency, ram in estimates:
                     if not frequency_step_complete(source_dir, int(step)):
                         pending.append((float(ram), project, source_dir, int(step), frequency))
-        if starting_order == "high":
+        if automatic_instances or starting_order == "high":
             pending.sort(key=lambda item: item[0], reverse=True)
         elif starting_order == "low":
             pending.sort(key=lambda item: item[0])
@@ -164,7 +237,9 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
             pending = [item for pair in zip(pending, low_to_high) for item in pair]
             pending = list(dict.fromkeys(pending))
         total_steps = len(pending)
-        pending = deque(pending)
+        automatic = AutomaticInstances(max_ram_load_gb) if automatic_instances else None
+        too_large = [item for item in pending if automatic and item[0] * ram_safety_factor > automatic.limit_gb]
+        pending = deque(item for item in pending if item not in too_large)
         if total_steps:
             emit_live_event(f"Running {total_steps} unfinished frequency steps", key="numcalc-overview")
         else:
@@ -172,9 +247,15 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
         print(f"Running {len(pending)} unfinished frequency steps with adaptive FMM expansion length={adaptive_fmm_length}", flush=True)
         total_ram = psutil.virtual_memory().total / 1073741824
         ram_budget = max_ram_load_gb or total_ram
+        if automatic:
+            max_instances = automatic.maximum
+            print(f"Choosing instances automatically: at most {max_instances}, with {automatic.reserve_gb:.1f} GB of memory kept free", flush=True)
         warned_memory_steps: set[tuple[str, int, str]] = set()
         completed_steps = 0
         last_start = float("-inf")
+        started_at = {}
+        if pending and keep_computer_awake:
+            awake.enter_context(_computer_kept_awake())
         while pending or running:
             solver_finished.clear()
             finished = []
@@ -197,21 +278,35 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                     key="numcalc-progress",
                 )
             while pending and len(running) < max_instances:
-                ram, project, source_dir, step, frequency = pending[0]
-                required_ram = ram * ram_safety_factor
-                used_ram = sum(item[2] * ram_safety_factor for item in running)
-                if used_ram + required_ram > ram_budget:
-                    break
-                if running:
-                    if time.monotonic() - last_start < wait_time:
+                if automatic:
+                    held_ram = sum(automatic.held_gb(item[2] * ram_safety_factor, item[4], item[5], started_at[item[0]]) for item in running)
+                    safe_available_ram = automatic.free_gb(held_ram)
+                    index = next((index for index, item in enumerate(pending) if item[0] * ram_safety_factor <= safe_available_ram), None)
+                    if index is None:
+                        if running:
+                            break
+                        index = len(pending) - 1
+                    ram, project, source_dir, step, frequency = pending[index]
+                    required_ram = ram * ram_safety_factor
+                    memory_note = f"{max(safe_available_ram, 0):.2f} GB is free for NumCalc"
+                else:
+                    index = 0
+                    ram, project, source_dir, step, frequency = pending[0]
+                    required_ram = ram * ram_safety_factor
+                    used_ram = sum(item[2] * ram_safety_factor for item in running)
+                    if used_ram + required_ram > ram_budget:
                         break
-                    if psutil.cpu_percent(interval=0.1) >= max_cpu_load:
+                    if running:
+                        if time.monotonic() - last_start < wait_time:
+                            break
+                        if psutil.cpu_percent(interval=0.1) >= max_cpu_load:
+                            break
+                    available_ram = psutil.virtual_memory().available / 1073741824
+                    safe_available_ram = available_ram * 0.9
+                    if running and required_ram > safe_available_ram:
                         break
-                available_ram = psutil.virtual_memory().available / 1073741824
-                safe_available_ram = available_ram * 0.9
-                if running and required_ram > safe_available_ram:
-                    break
-                pending.popleft()
+                    memory_note = f"{available_ram:.2f} GB is available with a 10% safety margin"
+                del pending[index]
                 warning_key = (project.name, step, str(source_dir))
                 if required_ram > safe_available_ram and warning_key not in warned_memory_steps:
                     warned_memory_steps.add(warning_key)
@@ -221,29 +316,39 @@ def run_local_numcalc(project_path: Path | list[Path], numcalc_path: Path, max_r
                     )
                     print(
                         f"Warning: estimated RAM for {project.name}, {frequency:g} Hz is {required_ram:.2f} GB; "
-                        f"only {available_ram:.2f} GB is available with a 10% safety margin.",
+                        f"only {memory_note}.",
                         flush=True,
                     )
                 log_path = source_dir / f"NC{step}-{step}_log.txt"
                 log_file = log_path.open("w", encoding="utf-8")
-                import sys
                 command = [sys.executable, str(Path(__file__).with_name("SolverProcess.py")),
                            str(os.getpid()), str(psutil.Process().create_time()), str(executable),
                            *adaptive_arguments, "-istart", str(step), "-iend", str(step)]
-                process = subprocess.Popen(command, cwd=source_dir, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt")
+                priority = {}
+                if automatic and os.name == "nt":
+                    priority["creationflags"] = subprocess.BELOW_NORMAL_PRIORITY_CLASS
+                elif automatic:
+                    command = ["/usr/bin/nice", "-n", "10", *command]
+                started = time.time()
+                process = subprocess.Popen(command, cwd=source_dir, stdout=log_file, stderr=subprocess.STDOUT, start_new_session=os.name != "nt", **priority)
+                started_at[process] = started
                 running.append((process, log_file, ram, project, source_dir, step, frequency))
                 last_start = time.monotonic()
                 threading.Thread(target=notify_when_finished, args=(process,), daemon=True).start()
                 print(f"Started {project.name}, step {step}, {frequency:g} Hz, estimated {ram:.2f} GB", flush=True)
-            if pending and not running and pending[0][0] * ram_safety_factor > ram_budget:
+            if not automatic and pending and not running and pending[0][0] * ram_safety_factor > ram_budget:
                 raise MemoryError(f"The smallest pending NumCalc step requires {pending[0][0] * ram_safety_factor:.2f} GB, above the configured {ram_budget:.2f} GB budget")
             if pending or running:
                 solver_finished.wait(1)
         for project, snapshot in snapshots.items():
             claim_generated_outputs(project, snapshot)
+        if too_large:
+            required_ram = max(item[0] for item in too_large) * ram_safety_factor
+            raise MemoryError(f"{len(too_large)} of {total_steps} frequency steps need up to {required_ram:.1f} GB of memory. NumCalc can use {automatic.limit_gb:.1f} GB on this computer. The other steps are complete.")
     finally:
         if handles_sigterm:
             signal.signal(signal.SIGTERM, previous_sigterm)
         for process, log_file, _, _, _, _, _ in running:
             _terminate(process)
             log_file.close()
+        awake.close()
