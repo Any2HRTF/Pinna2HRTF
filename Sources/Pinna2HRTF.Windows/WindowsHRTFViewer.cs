@@ -167,7 +167,9 @@ public partial class MainWindow
         ToolTipService.SetToolTip(locked, "Keep the color range when changing the plane or display");
         var options = new StackPanel { Spacing = 10, Width = 300, Children = { minimum, maximum, logarithmic, smoothing, dynamicRange, normalize, locked } };
         var optionsButton = new DropDownButton { Content = new SymbolIcon(Symbol.Setting), VerticalAlignment = VerticalAlignment.Bottom, Flyout = new Flyout { Content = options, Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft } };
-        var export = new Button { Content = new SymbolIcon(Symbol.Save), IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
+        var exportIcon = new SymbolIcon(Symbol.Save);
+        var activeExports = 0;
+        var export = new Button { Content = exportIcon, IsEnabled = false, VerticalAlignment = VerticalAlignment.Bottom };
         ToolTipService.SetToolTip(optionsButton, "Options");
         ToolTipService.SetToolTip(export, "Export PNG…");
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { showsDirections, optionsButton, export } };
@@ -770,8 +772,16 @@ public partial class MainWindow
                 if (file == null || lifetime.IsCancellationRequested) return;
                 using var snapshot = CaptureTools(tools);
                 var request = Request("export"); request["output"] = file.Path;
-                await RequestPythonAsync("hrtf", request, lifetime);
-                hrtfStatus.Text = "Saved " + file.Name;
+                if (++activeExports == 1) export.Content = new ProgressRing { Width = 20, Height = 20, IsActive = true };
+                try
+                {
+                    await RequestPythonAsync("hrtf", request, lifetime);
+                    if (!lifetime.IsCancellationRequested) hrtfStatus.Text = "Saved " + file.Name;
+                }
+                finally
+                {
+                    if (--activeExports == 0 && !lifetime.IsCancellationRequested) export.Content = exportIcon;
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception error) { if (!lifetime.IsCancellationRequested) hrtfStatus.Text = error.Message; }
@@ -781,6 +791,7 @@ public partial class MainWindow
         {
             try
             {
+                hrtfStatus.Text = "Loading HRTF…";
                 var catalog = await RequestPythonAsync("hrtf", new { action = "inspect", source }, lifetime);
                 if (lifetime.IsCancellationRequested) return;
                 var hex = catalog.GetProperty("colormap").GetString() ?? "";

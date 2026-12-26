@@ -89,7 +89,7 @@ public partial class MainWindow
         if (((string[])quantities.ItemsSource).Contains(remembered.Quantity)) quantities.SelectedItem = remembered.Quantity;
         locked.IsChecked = remembered.LockScale;
         JsonElement[] catalog = [];
-        JsonElement? frame = null;
+        PressureFrame? frame = null;
         string? loadedSurface = null;
         (double Low, double High)? colorRange = remembered.LockScale && remembered.LockedRange is [var rememberedLow, var rememberedHigh] && rememberedLow < rememberedHigh ? (rememberedLow, rememberedHigh) : null;
 
@@ -126,7 +126,7 @@ public partial class MainWindow
         {
             if (token.IsCancellationRequested || frame is not { } current) return;
             var quantity = quantities.SelectedItem as string ?? "Level";
-            var geometry = PressureGeometry(current, quantity, locked.IsChecked == true ? colorRange : null, out var range);
+            var geometry = current.Recolor(quantity, locked.IsChecked == true ? colorRange : null, out var range);
             colorRange = range;
             if (locked.IsChecked == true && (remembered.LockedRange is not [var storedLow, var storedHigh] || storedLow != range.Low || storedHigh != range.High)) Remember();
             if (pressureVisual != null) meshViewport.Items.Remove(pressureVisual);
@@ -158,7 +158,9 @@ public partial class MainWindow
                 var step = catalog[steps.SelectedIndex].GetProperty("id").GetInt32();
                 var result = await RequestPythonAsync("pressure", new { action = "frame", source, step, surface }, token);
                 if (!IsCurrent(requested)) return;
-                frame = result;
+                var decoded = await Task.Run(() => ReadPressureFrame(result), token);
+                if (!IsCurrent(requested)) return;
+                frame = decoded;
                 Recolor();
                 ShowPreviewLoading(null);
             }
@@ -263,25 +265,40 @@ public partial class MainWindow
         await Inspect();
     }
 
-    static MeshGeometry3D PressureGeometry(JsonElement frame, string quantity, (double Low, double High)? lockedRange,
-        out (double Low, double High) range)
+    sealed record PressureFrame(MeshGeometry3D Mesh, int[] Samples, double[] Real, double[] Imaginary)
+    {
+        public MeshGeometry3D Recolor(string quantity, (double Low, double High)? lockedRange, out (double Low, double High) range)
+        {
+            var values = Real.Zip(Imaginary, (r, i) => FieldColors.Value(quantity, r, i)).ToArray();
+            range = lockedRange ?? FieldColors.Range(quantity, values);
+            var (low, high) = range;
+            var colors = values.Select(value => FieldColors.Color(quantity, value, low, high)).ToArray();
+            var geometry = new MeshGeometry3D { Positions = Mesh.Positions, Indices = Mesh.Indices, Normals = Mesh.Normals, Colors = new Color4Collection(Samples.Length) };
+            foreach (var sample in Samples)
+            {
+                var color = colors[sample];
+                geometry.Colors.Add(new(color.X, color.Y, color.Z, color.W));
+            }
+            geometry.UpdateBounds();
+            return geometry;
+        }
+    }
+
+    static PressureFrame ReadPressureFrame(JsonElement frame)
     {
         var real = frame.GetProperty("real").EnumerateArray().Select(x => x.GetDouble()).ToArray();
         var imaginary = frame.GetProperty("imaginary").EnumerateArray().Select(x => x.GetDouble()).ToArray();
         if (real.Length != imaginary.Length || real.Any(x => !double.IsFinite(x)) || imaginary.Any(x => !double.IsFinite(x)))
             throw new InvalidDataException("Invalid pressure values.");
-        var values = real.Zip(imaginary, (r, i) => FieldColors.Value(quantity, r, i)).ToArray();
-        range = lockedRange ?? FieldColors.Range(quantity, values);
-        var (low, high) = range;
-        var colors = values.Select(value => FieldColors.Color(quantity, value, low, high)).ToArray();
         var points = frame.GetProperty("vertices").EnumerateArray().Select(x => x.EnumerateArray().Select(v => v.GetSingle()).ToArray()).ToArray();
         if (points.Any(p => p.Length != 3 || p.Any(v => !float.IsFinite(v))))
             throw new InvalidDataException("Invalid pressure coordinates.");
-        var geometry = new MeshGeometry3D { Positions = new Vector3Collection(), Indices = new IntCollection(), Colors = new Color4Collection() };
+        var geometry = new MeshGeometry3D { Positions = new Vector3Collection(), Indices = new IntCollection() };
         var cell = frame.GetProperty("association").GetString() == "cell";
         var triangles = frame.GetProperty("triangles").EnumerateArray().ToArray();
-        if (values.Length != (cell ? triangles.Length : points.Length) || points.Length == 0 || triangles.Length == 0)
+        if (real.Length != (cell ? triangles.Length : points.Length) || points.Length == 0 || triangles.Length == 0)
             throw new InvalidDataException("Pressure data does not match the geometry.");
+        var samples = new int[checked(triangles.Length * 3)];
         for (var face = 0; face < triangles.Length; face++)
         {
             var indices = triangles[face].EnumerateArray().Select(x => x.GetInt32()).ToArray();
@@ -290,12 +307,11 @@ public partial class MainWindow
             {
                 var point = points[index];
                 geometry.Positions.Add(new(point[0], point[1], point[2]));
+                samples[geometry.Indices.Count] = cell ? face : index;
                 geometry.Indices.Add(geometry.Indices.Count);
-                var color = colors[cell ? face : index];
-                geometry.Colors.Add(new(color.X, color.Y, color.Z, color.W));
             }
         }
         MeshLoader.CalculateNormals(geometry);
-        return geometry;
+        return new PressureFrame(geometry, samples, real, imaginary);
     }
 }

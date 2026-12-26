@@ -10,7 +10,7 @@ internal sealed class CLIWorker : IDisposable
     readonly OwnedProcess owned;
     readonly SemaphoreSlim gate = new(1);
     readonly Task diagnostics;
-    readonly StringBuilder pending = new();
+    StringBuilder pending = new();
     string diagnosticTail = "";
     readonly TimeSpan requestTimeout;
     readonly bool keepAliveOnCommandError;
@@ -53,7 +53,8 @@ internal sealed class CLIWorker : IDisposable
             if (end < 0) { pending.Append(buffer, 0, count); continue; }
             pending.Append(buffer, 0, end);
             var line = pending.ToString().TrimEnd('\r');
-            pending.Clear();
+            if (pending.Capacity > 1024 * 1024) pending = new();
+            else pending.Clear();
             pending.Append(buffer, end + 1, count - end - 1);
             return line;
         }

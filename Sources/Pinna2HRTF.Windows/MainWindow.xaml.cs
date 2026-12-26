@@ -324,12 +324,17 @@ public partial class MainWindow : Window
         AddAttachmentTextSettings(textSettings);
         AddAcousticTextSettings(textSettings);
         BuildInterface();
+        loading.IsHitTestVisible = false;
+        Grid.SetRow(loading, 1);
+        Root.Children.Add(loading);
         LoadSettingHelp();
         await LoadAppPreferencesAsync();
         AxesPreferenceChanged?.Invoke();
         LoadRegistry();
         registryNeedsPersist = await UseBundledModelsAsync();
         if (shutdownCleanupDone) return;
+        loading.IsActive = false;
+        Root.Children.Remove(loading);
         LoadProjectLogs();
         if (preferencesLoadError != null) AppendLog(preferencesLoadError);
         InitializeNotifications();
@@ -4434,34 +4439,39 @@ static class MeshLoader
         else if (format == "binary_little_endian")
         {
             using var reader = new BinaryReader(new MemoryStream(bytes, headerEnd, bytes.Length - headerEnd), Encoding.ASCII, false);
+            var faceIndices = new List<int>(3);
             foreach (var element in elements)
             {
                 for (var i = 0; i < element.Count; i++)
                 {
                     if (element == vertexElement)
                     {
-                        var coords = new float[3];
+                        var point = System.Numerics.Vector3.Zero;
                         foreach (var property in element.Properties)
                         {
                             if (property.IsList) { var n = checked((int)ReadPlyScalar(reader, property.CountType!)); for (var j = 0; j < n; j++) _ = ReadPlyScalar(reader, property.ItemType!); continue; }
                             var value = ReadPlyScalar(reader, property.Type);
-                            if (property.Name.Equals("x", StringComparison.OrdinalIgnoreCase)) coords[0] = (float)value;
-                            else if (property.Name.Equals("y", StringComparison.OrdinalIgnoreCase)) coords[1] = (float)value;
-                            else if (property.Name.Equals("z", StringComparison.OrdinalIgnoreCase)) coords[2] = (float)value;
+                            if (property.Name.Equals("x", StringComparison.OrdinalIgnoreCase)) point.X = (float)value;
+                            else if (property.Name.Equals("y", StringComparison.OrdinalIgnoreCase)) point.Y = (float)value;
+                            else if (property.Name.Equals("z", StringComparison.OrdinalIgnoreCase)) point.Z = (float)value;
                         }
-                        positions.Add(new System.Numerics.Vector3(coords[0], coords[1], coords[2]));
+                        positions.Add(point);
                     }
                     else if (element == faceElement)
                     {
-                        List<int>? faceIndices = null;
+                        faceIndices.Clear();
                         foreach (var property in element.Properties)
                         {
                             if (!property.IsList) { _ = ReadPlyScalar(reader, property.Type); continue; }
-                            var n = checked((int)ReadPlyScalar(reader, property.CountType!)); var values = new List<int>(Math.Max(0, n));
-                            for (var j = 0; j < n; j++) { var value = ReadPlyScalar(reader, property.ItemType!); values.Add(value is < 0 or > int.MaxValue ? -1 : (int)value); }
-                            if (ReferenceEquals(property, faceList)) faceIndices = values;
+                            var n = checked((int)ReadPlyScalar(reader, property.CountType!));
+                            var isFace = ReferenceEquals(property, faceList);
+                            for (var j = 0; j < n; j++)
+                            {
+                                var value = ReadPlyScalar(reader, property.ItemType!);
+                                if (isFace) faceIndices.Add(value is < 0 or > int.MaxValue ? -1 : (int)value);
+                            }
                         }
-                        if (faceIndices == null || faceIndices.Count < 3 || faceIndices.Any(index => index < 0 || index >= vertexElement.Count)) continue;
+                        if (faceIndices.Count < 3 || faceIndices.Any(index => index < 0 || index >= vertexElement.Count)) continue;
                         for (var j = 1; j < faceIndices.Count - 1; j++) { indices.Add(faceIndices[0]); indices.Add(faceIndices[j]); indices.Add(faceIndices[j + 1]); }
                     }
                     else
