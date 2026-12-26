@@ -13,6 +13,7 @@ final class AppStore: ObservableObject {
     private var subscriptions = Set<AnyCancellable>()
     private var projectsChangePending = false
 
+    @Published private(set) var pendingImports = 0
     @Published var workflowStep: WorkflowStep = .inputs
     @Published var workflowRevealRequest = UUID()
     @Published var meshEditorRequest: MeshEditorRequest?
@@ -382,7 +383,9 @@ final class AppStore: ObservableObject {
     func importProject(from folder: URL) {
         if showExistingProject(at: folder) { return }
         let index = library.projects.count + 1
+        pendingImports += 1
         Task { @MainActor in
+            defer { pendingImports -= 1 }
             do {
                 let imported = try await Task.detached(priority: .userInitiated) {
                     try ProjectLibrary.importedRecord(from: folder, index: index)

@@ -44,6 +44,10 @@ final class CLIWorker: @unchecked Sendable {
     }
 
     func execute(_ request: Data) throws -> Data {
+        try response(to: request).data
+    }
+
+    func response(to request: Data) throws -> (data: Data, error: String?) {
         lock.lock()
         defer { lock.unlock() }
 
@@ -69,7 +73,9 @@ final class CLIWorker: @unchecked Sendable {
                 searched = 0
                 let candidate = Data(buffer[buffer.startIndex..<newline])
                 buffer.removeSubrange(buffer.startIndex...newline)
-                if let reply = Self.jsonReply(candidate) { return reply }
+                if let object = try? JSONSerialization.jsonObject(with: candidate) as? [String: Any] {
+                    return (candidate, object["error"] as? String)
+                }
                 if !candidate.allSatisfy({ $0 == 0x20 || $0 == 0x09 || $0 == 0x0D }) {
                     NSLog("Pinna2HRTF: ignored non-JSON CLI worker output: %@", String(decoding: candidate.prefix(500), as: UTF8.self))
                 }
@@ -93,11 +99,6 @@ final class CLIWorker: @unchecked Sendable {
                 throw ProjectValidation.Failure(message: "The CLI worker closed its output unexpectedly.")
             }
         }
-    }
-
-    private static func jsonReply(_ line: Data) -> Data? {
-        guard let object = try? JSONSerialization.jsonObject(with: line), object is [String: Any] else { return nil }
-        return line
     }
 
     func cancel() { stop() }

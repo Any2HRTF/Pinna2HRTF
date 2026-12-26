@@ -17,6 +17,13 @@ struct MeshViewerView: View {
                 logPanel
             }
         }
+        .overlay(alignment: .top) {
+            if store.pendingImports > 0 {
+                ProgressView("Importing project…").controlSize(.small)
+                    .padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                    .padding().allowsHitTesting(false)
+            }
+        }
         .onExitCommand {
             store.viewer.cancelMicrophonePlacement()
         }

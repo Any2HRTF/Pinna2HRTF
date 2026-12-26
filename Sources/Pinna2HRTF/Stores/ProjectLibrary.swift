@@ -327,7 +327,7 @@ final class ProjectLibrary: ObservableObject {
         if !fileManager.fileExists(atPath: next.environment.externalDir) {
             next.environment.externalDir = defaultEnvironment.externalDir
         }
-        guard Defaults.isPackagedApp else { return next }
+        guard Defaults.isPackagedApp, !next.projects.isEmpty else { return next }
         let models = ProjectConfigDocument.bundledModels(next.projects.map { ($0.settings.inference.modelConfig, $0.settings.inference.modelCheckpoint) })
         for (index, model) in models.enumerated() {
             (next.projects[index].settings.inference.modelConfig, next.projects[index].settings.inference.modelCheckpoint) = model

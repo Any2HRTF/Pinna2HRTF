@@ -47,7 +47,7 @@ final class StatusService: @unchecked Sendable {
         guard let pythonURL = ProjectConfigDocument.pythonURL else { return nil }
         let input = try JSONSerialization.data(withJSONObject: command)
         let deadline = Date().addingTimeInterval(Self.timeout)
-        let reply: Data
+        let reply: (data: Data, error: String?)
         do {
             let worker: CLIWorker
             if let current = lane.worker.value, current.isRunning {
@@ -56,7 +56,7 @@ final class StatusService: @unchecked Sendable {
                 worker = try CLIWorker(pythonURL: pythonURL, workingDirectory: Defaults.pipelineRoot, command: lane.command, timeout: Self.timeout)
                 lane.worker.value = worker
             }
-            reply = try worker.execute(input)
+            reply = try worker.response(to: input)
         } catch {
             lane.worker.value?.cancel()
             lane.worker.value = nil
@@ -64,10 +64,10 @@ final class StatusService: @unchecked Sendable {
             NSLog("Pinna2HRTF: %@ failed, repeating the request in a separate process: %@", lane.command, error.localizedDescription)
             return nil
         }
-        if let object = try JSONSerialization.jsonObject(with: reply) as? [String: Any], let message = object["error"] as? String {
+        if let message = reply.error {
             throw ProjectConfigDocument.CommandFailure(operation: operation, detail: message, reason: message)
         }
-        return reply
+        return reply.data
     }
 
     @MainActor func plotViewerOpened() { openPlotViewers += 1 }

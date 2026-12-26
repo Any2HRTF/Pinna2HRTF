@@ -239,6 +239,7 @@ final class HRTFViewerModel: ObservableObject {
     @Published private(set) var scale: ClosedRange<Double> = -50...0
     @Published private(set) var loading = false
     @Published private(set) var error: String?
+    @Published private(set) var pendingExports = 0
     @Published var exportError: String?
 
     init(selection: HRTFSelection) {
@@ -355,7 +356,9 @@ final class HRTFViewerModel: ObservableObject {
         panel.nameFieldStringValue = "\(source.deletingPathExtension().lastPathComponent)_\(ear)_\(settings.plane.rawValue)\(request["upsampled"] == nil ? "" : "_upsampled").png"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let command = request.merging(["action": "export", "output": url.path]) { $1 }
+        pendingExports += 1
         Task {
+            defer { pendingExports -= 1 }
             do {
                 _ = try await Self.call(command, as: [String: String].self)
             } catch {

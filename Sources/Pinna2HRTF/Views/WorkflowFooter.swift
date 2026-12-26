@@ -57,7 +57,8 @@ struct WorkflowFooter: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .modifier(FooterBackground())
-        .task(id: store.library.selectedProjectID) {
+        .task(id: runningNow ? store.library.selectedProjectID : nil) {
+            guard runningNow else { return }
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 5_000_000_000) } catch { return }
                 if runningNow { store.status.refreshDuringRun() }

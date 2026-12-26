@@ -43,6 +43,8 @@ struct HRTFViewerView: View {
                     .background(.regularMaterial)
                 } else if model.plot == nil {
                     ProgressView("Loading HRTF…")
+                } else if model.loading {
+                    ProgressView().controlSize(.small)
                 }
             }
             .frame(maxHeight: .infinity)
@@ -100,6 +102,9 @@ struct HRTFViewerView: View {
     }
 
     @ViewBuilder private var actions: some View {
+        if model.pendingExports > 0 {
+            ProgressView().controlSize(.small).accessibilityLabel("Exporting PNG")
+        }
         Toggle("Directions", systemImage: "globe", isOn: $model.settings.showsDirections)
             .toggleStyle(.button)
             .labelStyle(.iconOnly)

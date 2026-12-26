@@ -149,6 +149,7 @@ final class MeshEditorModel: EditorDocument {
             originalSHA256 = result["source_sha256"] as? String ?? ""
             versions = [first]
             try install(result)
+            refreshOverlays()
         } catch { self.error = error.localizedDescription }
     }
 
@@ -167,7 +168,13 @@ final class MeshEditorModel: EditorDocument {
             command["frame"] = workspace.appendingPathComponent("frame").path
             let result = try await send(command)
             try install(result)
+            let discarded = versions.dropFirst(currentVersion + 1)
             versions = Array(versions.prefix(currentVersion + 1)) + [next]
+            if !discarded.isEmpty {
+                DispatchQueue.global(qos: .utility).async {
+                    for url in discarded { try? FileManager.default.removeItem(at: url) }
+                }
+            }
             var operation = arguments
             operation["action"] = action
             for key in ["transform", "alignment_method", "landmark_labels", "aligned_points"] {
@@ -287,7 +294,6 @@ final class MeshEditorModel: EditorDocument {
         }
         if cameraNode == nil { configureCamera() }
         selectedFaces.removeAll()
-        refreshOverlays()
     }
 
     private func geometry(indices: Data) -> SCNGeometry {
