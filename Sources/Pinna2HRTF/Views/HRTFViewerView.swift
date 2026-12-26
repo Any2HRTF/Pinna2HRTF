@@ -113,7 +113,7 @@ struct HRTFViewerView: View {
             .labelStyle(.iconOnly)
             .help("Options")
             .popover(isPresented: $showsOptions, arrowEdge: .bottom) { options }
-        Button("Export PNG…", systemImage: "square.and.arrow.up") { model.export() }
+        Button("Export PNG…", systemImage: "square.and.arrow.down") { model.export() }
             .labelStyle(.iconOnly)
             .help("Export PNG…")
             .disabled(model.plot == nil)
