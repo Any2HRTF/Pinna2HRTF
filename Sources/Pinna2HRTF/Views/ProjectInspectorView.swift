@@ -14,6 +14,7 @@ struct ProjectInspectorView: View {
                     stepList
                     Divider()
                     Form { stageContent }
+                        .id(store.library.selectedProjectID)
                         .formStyle(.grouped)
                         .environment(\.fieldMessages, store.fieldMessages)
                         .environment(\.fieldCheck, FieldCheck(formValues: { store.library.selectedProject.map(ProjectValidation.formValues) ?? [:] },
@@ -299,7 +300,7 @@ struct ProjectInspectorView: View {
                     ForEach(store.workflowSides) { side in
                         Button("\(usesWholeHead ? "Place" : "Adjust") \(side.title)…") { store.viewer.beginMicrophonePlacement(side) }
                             .accessibilityLabel("\(usesWholeHead ? "Place" : "Adjust") \(side.title) Microphone")
-                            .disabled(!(store.selectedProjectStatus?.pipelineSides.contains(side) ?? false))
+                            .disabled(store.viewer.isPlacingMicrophone || !(store.selectedProjectStatus?.pipelineSides.contains(side) ?? false))
                     }
                 }
                 .fixedSize()
@@ -364,6 +365,7 @@ struct ProjectInspectorView: View {
                 Button("Open Output Folder") {
                     if let folder = store.selectedProjectStatus?.outputFolder { NSWorkspace.shared.open(folder) }
                 }
+                .disabled(store.selectedProjectStatus?.outputFolder.map { !FileManager.default.fileExists(atPath: $0.path) } ?? true)
             }
         }
     }

@@ -370,7 +370,7 @@ public partial class MainWindow
         if (selectedProject is not { } p) return new("Create or select a project", 0, Enabled: false);
         var status = CurrentStatus(p);
         if (runs.ContainsKey(p.Id) || queuedStages.ContainsKey(p.Id)) return new("Stop", workflowStep);
-        if (placementSide != null) return new("Finish microphone placement", SimulationPage);
+        if (placementSide != null) return new("Finish microphone placement", SimulationPage, Enabled: donePositionButton.IsEnabled);
         if (scanAlignmentMode) return new("Save alignment", PreparationPage, Enabled: applyScanAlignmentButton.IsEnabled);
         if (WorkflowInputIssue(p) is string input) return new(input, string.IsNullOrWhiteSpace(p.SaveLocation) ? SetupPage : PreparationPage);
         if (p.Settings.ScanPreparation.Enabled && status?.Done(Stage.ScanPreparation) != true) return new("Run " + WorkflowStageTitle(Stage.ScanPreparation), PreparationPage, Stage.ScanPreparation);
@@ -390,6 +390,7 @@ public partial class MainWindow
         var action = NextWorkflowAction(); SelectWorkflowStep(action.Step);
         if (!workflowPaneVisible) ToggleWorkflowPane();
         if (!action.Enabled) return;
+        if (placementSide != null) { DonePositionClicked(this, new RoutedEventArgs()); return; }
         if (scanAlignmentMode) { _ = ApplyScanAlignmentAsync(); return; }
         if ((action.Step == SetupPage || action.Step == PreparationPage && action.Stage == null && selectedProject is { } pending && WorkflowInputIssue(pending) != null) && selectedProject is { } project) {
             if (string.IsNullOrWhiteSpace(project.SaveLocation)) BrowseSaveLocationClicked(this, new RoutedEventArgs());
@@ -531,6 +532,7 @@ public partial class MainWindow
             var retry = p != null && next.Stage != null && FailedStages(p.Id).Contains(next.Stage);
             if (retry && reason == null) runAllButton.Content = "Retry " + WorkflowStageTitle(next.Stage!);
             workflowCompact.Content = runAllButton.Content;
+            workflowCompact.IsEnabled = runAllButton.IsEnabled;
             StyleWorkflowRun(runAllButton, stoppable);
             StyleWorkflowRun(workflowCompact, stoppable);
             if (workflowLevelOffset != null) workflowLevelOffset.Visibility = normalizeHrtfsBox.IsOn ? Visibility.Visible : Visibility.Collapsed;

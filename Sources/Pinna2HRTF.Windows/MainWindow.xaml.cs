@@ -229,7 +229,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         Root.KeyDown += (_, args) =>
         {
-            if (args.Key != VirtualKey.Escape) return;
+            if (appSettingsPage != null || args.Key != VirtualKey.Escape) return;
             if (placementSide != null) EndPlacement();
             else if (scanAlignmentMode) _ = ConfirmCancelAlignmentAsync();
             else if (workflowStopItem?.IsEnabled == true) StopClicked(this, new RoutedEventArgs());
@@ -237,7 +237,7 @@ public partial class MainWindow : Window
             args.Handled = true;
         };
         AddEditorSaveShortcut(Root, () => pendingAlignment != null && applyScanAlignmentButton.IsEnabled
-            ? ApplyScanAlignmentAsync() : Task.CompletedTask, () => scanAlignmentMode);
+            ? ApplyScanAlignmentAsync() : Task.CompletedTask, () => appSettingsPage == null && scanAlignmentMode);
         foreach (var (shortcut, action) in new (string, RoutedEventHandler)[]
         {
             ("Ctrl+,", (_, _) => ShowAppSettings()),
@@ -249,7 +249,7 @@ public partial class MainWindow : Window
             var accelerator = TryCreateKeyboardAccelerator(shortcut)!;
             accelerator.Invoked += (_, args) =>
             {
-                if (workspaceReady) action(this, new RoutedEventArgs());
+                if (workspaceReady && (appSettingsPage == null || shortcut == "F1")) action(this, new RoutedEventArgs());
                 args.Handled = true;
             };
             Root.KeyboardAccelerators.Add(accelerator);
@@ -812,6 +812,7 @@ public partial class MainWindow : Window
         automaticPositionButton.Click += AutomaticPositionClicked;
         cancelPositionButton.Click += CancelPositionClicked;
         donePositionButton.Click += DonePositionClicked;
+        donePositionButton.IsEnabledChanged += (_, _) => { if (placementSide != null) RefreshWorkflow(); };
         placementPanel.Children.Add(placementCoordinates);
         placementPanel.Children.Add(automaticPositionButton);
         placementPanel.Children.Add(cancelPositionButton);
@@ -1236,7 +1237,6 @@ public partial class MainWindow : Window
 
     void RenameProjectFromContext(ProjectRecord project)
     {
-        SelectProjectFromContext(project);
         if (!workflowPaneVisible) ToggleWorkflowPane();
         SelectWorkflowStep(0);
         DispatcherQueue.TryEnqueue(() => { projectNameBox.StartBringIntoView(); projectNameBox.Focus(FocusState.Keyboard); projectNameBox.SelectAll(); });
@@ -1597,15 +1597,30 @@ public partial class MainWindow : Window
             return;
         var project = selectedProject;
         if (ProjectBusy(project.Id)) { LoadSelectedProject(); return; }
-        if (projectsBeingRemoved.Count != 0 && !SamePath(project.SaveLocation, saveLocationBox.Text.Trim()))
-        { AppendLog("Wait for project removal before changing a save location.", project.Id); LoadSelectedProject(); return; }
+        var location = saveLocationBox.Text.Trim();
+        if (location != project.SaveLocation && !SamePath(project.SaveLocation, location))
+        {
+            if (projectsBeingRemoved.Count != 0 || location.Length > 0 && File.Exists(Path.Combine(location, "Project Settings.yaml")))
+            {
+                var message = projectsBeingRemoved.Count != 0 ? "Wait for project removal before changing a save location."
+                    : "This folder already contains a project. Import it or choose another folder.";
+                LoadSelectedProject();
+                _ = ShowDialogAsync(new ContentDialog { Title = "Could not change save location", Content = message, CloseButtonText = "OK" });
+                return;
+            }
+            project.SettingsRevision = null;
+            project.FolderProvenance = "Unknown";
+            project.OwnedFolderIdentity = null;
+            knownOutputs.Remove(project.Id);
+            lastOutputScan.Remove(project.Id);
+        }
         var previousLeftEar = project.LeftEar;
         var previousRightEar = project.RightEar;
         var previousScanPath = project.Settings.ScanPreparation.ScanPath;
         project.Name = projectNameBox.Text.Trim();
         project.LeftEar = leftEarBox.Text.Trim();
         project.RightEar = rightEarBox.Text.Trim();
-        project.SaveLocation = saveLocationBox.Text.Trim();
+        project.SaveLocation = location;
         foreach (var binding in flagSettings.Values) binding.Write(project, binding.IsOn);
         UpdatePlacementButtons();
         if (placementSide != null && !PlacementIsCurrent()) EndPlacement();
@@ -1704,7 +1719,13 @@ public partial class MainWindow : Window
 
     ProjectRowUi AddProjectListRow(ProjectRecord project)
     {
-        var ui = new ProjectRowUi(project, SelectProjectFromContext, RenameProjectFromContext, DuplicateProject, RemoveProject, MoveProjectToFolder, registry.Folders, project.FolderId != null);
+        async Task<bool> SelectForActionAsync()
+        {
+            if (!await ConfirmCancelAlignmentAsync() || !projects.Contains(project) || shutdownCleanupDone) return false;
+            SelectProjectFromContext(project);
+            return selectedProject == project;
+        }
+        var ui = new ProjectRowUi(project, SelectForActionAsync, RenameProjectFromContext, DuplicateProject, RemoveProject, MoveProjectToFolder, registry.Folders, project.FolderId != null);
         ui.Root.Tapped += (_, _) => SelectProjectFromContext(project);
         ui.Root.CanDrag = true;
         ui.Root.AllowDrop = true;
@@ -2028,12 +2049,19 @@ public partial class MainWindow : Window
 
     async Task ImportProjectAsync()
     {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder != null)
-            await ImportProjectFolderAsync(folder.Path);
+        try
+        {
+            var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(this));
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder != null && !shutdownCleanupDone) await ImportProjectFolderAsync(folder.Path);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception error)
+        {
+            await ShowDialogAsync(new ContentDialog { Title = "Could not import project", Content = error.Message, CloseButtonText = "OK" });
+        }
     }
 
     async Task ImportProjectFolderAsync(string folder)
@@ -2048,12 +2076,7 @@ public partial class MainWindow : Window
         project.LeftEar = ImportedMesh(folder, "Left");
         project.RightEar = ImportedMesh(folder, "Right");
         project.Settings.Inference.UsePredictionsForPreprocessing = false;
-        try { await TryReadProjectSettingsAsync(project); }
-        catch (Exception error)
-        {
-            AppendLog("Could not import project settings: " + error.Message);
-            return;
-        }
+        await TryReadProjectSettingsAsync(project);
         if (ExistingProjectRoot(folder) is { } duplicate) { SelectProjectFromContext(duplicate); return; }
         if (shutdownCleanupDone || projectsBeingRemoved.Count != 0) return;
         projects.Add(project);
@@ -2110,7 +2133,12 @@ public partial class MainWindow : Window
         if (!await ConfirmCancelAlignmentAsync()) return;
         var project = NewProject(projects.Count + 1);
         try { await ApplyNewProjectDefaultsAsync(project); }
-        catch (Exception error) { AppendLog("Could not create project: " + error.Message); return; }
+        catch (Exception error)
+        {
+            await ShowDialogAsync(new ContentDialog { Title = "Could not create project", Content = error.Message, CloseButtonText = "OK" });
+            return;
+        }
+        if (shutdownCleanupDone) return;
         projects.Add(project);
         failedStages[project.Id] = [];
         selectedProject = project;
@@ -2179,14 +2207,11 @@ public partial class MainWindow : Window
             projects.Remove(project);
             SaveProjectLogs();
             selectedProject = projects.FirstOrDefault();
+            Persist();
+            RefreshProjectList();
+            LoadSelectedProject();
+            RefreshArtifacts();
             if (selectedProject == null) CreateProject();
-            else
-            {
-                Persist();
-                RefreshProjectList();
-                LoadSelectedProject();
-                RefreshArtifacts();
-            }
         }
         catch (Exception error) { AppendLog("Project removal failed: " + error, project.Id); await ShowProjectRemovalErrorAsync(error.Message); }
         finally { projectsBeingRemoved.Remove(project.Id); }
@@ -2785,7 +2810,6 @@ public partial class MainWindow : Window
 
     async Task SaveMicrophonePositionAsync(ProjectRecord project, string side, ManualMicrophonePosition position)
     {
-        var placementEndedForReset = false;
         try { await ReconcileOutputsAsync(project, true); }
         catch { AppendLog("Could not inspect output ownership; microphone position was not changed.", project.Id); return; }
         if (!PlacementIsCurrent() || selectedProject != project) return;
@@ -2801,14 +2825,12 @@ public partial class MainWindow : Window
                 XamlRoot = Root.XamlRoot
             };
             if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return;
-            EndPlacement();
-            placementEndedForReset = true;
             if (!await ResetProjectOutputsAsync(project, Stage.Preprocessing)) return;
         }
         if (side == "left") project.Settings.Preprocessing.SourcePositionInputLeft = position; else project.Settings.Preprocessing.SourcePositionInputRight = position;
         Persist();
         AppendLog($"Saved {side} microphone position.", project.Id);
-        if (!placementEndedForReset) EndPlacement();
+        if (placementProjectId == project.Id) EndPlacement();
         RefreshArtifacts();
     }
 
@@ -2978,8 +3000,8 @@ public partial class MainWindow : Window
         }
         if (stage == Stage.ScanPreparation && CurrentStatus(project) is { } edits && (edits.EarEditCurrent("left") || edits.EarEditCurrent("right")))
         {
-            var question = new ContentDialog { Title = "Run Preparation again?",
-                Content = "Saved ear edits don't match the new prepared ears. You have to edit the ears again.",
+            var question = new ContentDialog { Title = $"Run Preparation again for {project.Name}?",
+                Content = "Running Preparation again may make saved ear edits out of date. You may need to edit the ears again.",
                 PrimaryButtonText = "Run Preparation", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
             if (await ShowDialogAsync(question) != ContentDialogResult.Primary || !SequenceIsCurrent() || !projects.Contains(project) || shutdownCleanupDone)
             {
@@ -3000,42 +3022,53 @@ public partial class MainWindow : Window
         {
             if (stage == Stage.Preprocessing)
             {
-                if (!await ConfirmEarDistanceAsync(project)) return;
+                if (!await ConfirmEarDistanceAsync(project) || !SequenceIsCurrent()) return;
                 if (!ValidateExternalRuntime(project)) return;
             }
             var folder = await RequestPythonAsync("project", new { action = "prepare-folder", path = project.SaveLocation });
             var createdRoot = folder.GetProperty("created").GetBoolean();
             if (createdRoot) { RecordCreatedFolder(project); Persist(); }
+            if (!SequenceIsCurrent()) return;
             outputStore = await OutputsForAsync(project);
+            if (!SequenceIsCurrent()) return;
+            string? config = null;
             if (stage == Stage.Preprocessing && new[] { "Left", "Right" }.Any(side =>
                 Directory.Exists(Path.Combine(project.SaveLocation, "Projects", side))))
             {
                 var existing = await Task.Run(outputStore.Reconcile);
+                if (!SequenceIsCurrent()) return;
                 if (existing.Any(entry => entry >= OutputStageFor(Stage.Numcalc)))
                 {
-                    var question = new ContentDialog { Title = "Reset workflow outputs?",
+                    var question = new ContentDialog { Title = $"Reset workflow outputs for {project.Name}?",
                         Content = "Running Simulation setup again resets outputs from Simulation setup and all following steps.",
                         PrimaryButtonText = "Reset outputs", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close };
                     if (await ShowDialogAsync(question) != ContentDialogResult.Primary) { ClearSequence(); return; }
                 }
-                var reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage)));
-                if (reset.Conflicts.Length > 0)
+                if (!SequenceIsCurrent()) return;
+                var plan = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), preview: true));
+                if (!SequenceIsCurrent()) return;
+                if (plan.Conflicts.Length > 0)
                 {
-                    if (!await ConfirmRecoveryAsync(project, reset.Conflicts)) { ClearSequence(); return; }
-                    var recovery = reset.Recovery;
-                    reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), recovery));
+                    if (plan.Recovery == null) throw new IOException(plan.Summary(OutputStageFor(stage)));
+                    if (!await ConfirmRecoveryAsync(project, plan.Conflicts) || !SequenceIsCurrent()) return;
                 }
+                else if (!plan.Success) throw new IOException(plan.Summary(OutputStageFor(stage)));
+                config = await PrepareConfigAsync(project);
+                if (!SequenceIsCurrent()) return;
+                var reset = await Task.Run(() => outputStore.Reset(OutputStageFor(stage), plan.Recovery));
+                if (!reset.Success) throw new IOException(reset.Summary(OutputStageFor(stage)));
                 AppendLog(reset.Summary(OutputStageFor(stage)), project.Id);
-                if (!reset.Success) { ClearSequence(); return; }
             }
+            if (!SequenceIsCurrent()) return;
             await Task.Run(() => outputStore.Begin(OutputStageFor(stage)));
+            if (!SequenceIsCurrent()) return;
             if (stage == Stage.Inference)
             {
                 project.Settings.Preprocessing.SourcePositionInputLeft = null;
                 project.Settings.Preprocessing.SourcePositionInputRight = null;
                 Persist();
             }
-            var config = await PrepareConfigAsync(project);
+            config ??= await PrepareConfigAsync(project);
             if (shutdownCleanupDone) { outputStore.ReleaseForRecovery(); return; }
             if (!SequenceIsCurrent()) return;
             var executable = BundledPythonExecutable() ?? Path.Combine(packageRoot, ".venv", "Scripts", "python.exe");
@@ -3079,6 +3112,8 @@ public partial class MainWindow : Window
             if (error is not OperationCanceledException) SendStageNotification(project, stage, false);
             RefreshPipelineStatus();
             if (error is SettingsRevisionConflictException) _ = OfferSettingsReloadAsync(project);
+            else if (error is not OperationCanceledException)
+                await ShowDialogAsync(new ContentDialog { Title = $"Could not start {stage.Title} for {project.Name}", Content = error.Message, CloseButtonText = "OK" });
         }
         finally
         {
@@ -3275,8 +3310,7 @@ public partial class MainWindow : Window
         foreach (var side in new[] { "left", "right" })
             if (preprocessing["source_position_input_" + side] is null || !PositionMatchesMesh(ManualPosition(project, side), status?.PreprocessingMesh(side))) preprocessing.Remove("source_position_input_" + side);
         var request = new System.Text.Json.Nodes.JsonObject { ["action"] = "save", ["path"] = config, ["config"] = document, ["preserved"] = preserved, ["merge"] = true };
-        if (project.SettingsRevision != null) request["revision"] = project.SettingsRevision;
-        else if (!File.Exists(config)) request["revision"] = null;
+        request["revision"] = project.SettingsRevision;
         var saved = await RequestPythonAsync("project", request);
         project.SettingsRevision = saved.GetProperty("revision").GetString();
         Persist();
@@ -3288,7 +3322,7 @@ public partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             Title = "Project settings changed",
-            Content = "Project Settings.yaml changed after it was loaded. Reloading replaces the settings in the app with the settings in the file.",
+            Content = $"Project Settings.yaml was added, changed or removed in {project.SaveLocation}. Reloading replaces the settings in the app if the file exists.",
             PrimaryButtonText = "Reload",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary,
@@ -3310,7 +3344,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or KeyNotFoundException)
         {
-            AppendLog("Could not reload project settings: " + error.Message, project.Id);
+            await ShowDialogAsync(new ContentDialog { Title = "Could not reload project settings", Content = error.Message, CloseButtonText = "OK" });
         }
     }
 
@@ -3376,7 +3410,7 @@ public partial class MainWindow : Window
             catch (Exception error) { AppendLog(error.Message, project.Id); }
         };
         panel.Children.Add(open);
-        var dialog = new ContentDialog { Title = "Move files before resetting?", Content = panel,
+        var dialog = new ContentDialog { Title = $"Move files before resetting {project.Name}?", Content = panel,
             PrimaryButtonText = "Move and reset", CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close, XamlRoot = owner ?? Root.XamlRoot };
         return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
@@ -3387,25 +3421,27 @@ public partial class MainWindow : Window
         if (shutdownCleanupDone || runs.ContainsKey(project.Id) || parent == null && ProjectBusy(project.Id)) return false;
         var boundary = fromStage == null ? (GeneratedOutputManifest.OutputStage?)null : OutputStageFor(fromStage);
         GeneratedOutputManifest.ResetResult result;
+        var cancelled = false;
         using (var reservation = projectOperations.TryReserve(project.Id, parent))
         {
             if (reservation == null || !outputOperations.TryAdd(project.Id)) return false;
             try
             {
-                if (placementProjectId == project.Id) EndPlacement();
                 queuedStages.Remove(project.Id);
                 RefreshPipelineStatus();
                 var store = await OutputsForAsync(project);
                 result = await Task.Run(() => store.Reset(boundary));
                 if (result.Conflicts.Length > 0)
                 {
-                    if (!await ConfirmRecoveryAsync(project, result.Conflicts, dialogRoot)) return false;
-                    result = await Task.Run(() => store.Reset(boundary, result.Recovery));
+                    if (await ConfirmRecoveryAsync(project, result.Conflicts, dialogRoot))
+                        result = await Task.Run(() => store.Reset(boundary, result.Recovery));
+                    else cancelled = true;
                 }
             }
             catch (Exception error) { result = new GeneratedOutputManifest.ResetResult { Failure = error.Message }; }
             finally { outputOperations.Remove(project.Id); }
         }
+        if (cancelled) { RefreshPipelineStatus(); return false; }
         InvalidateStatus(project.Id);
         AppendLog(result.Summary(boundary), project.Id);
         if (!result.Success || result.Modified > 0)
@@ -3806,6 +3842,7 @@ public partial class MainWindow : Window
         foreach (var store in runs.Values.Select(run => run.Outputs).Distinct()) store?.ReleaseForRecovery();
         runs.Clear();
         queuedStages.Clear();
+        if (!workspaceReady) return;
         try { Persist(); } catch { }
         try { SaveUiState(); } catch { }
         try { WriteViewerStates(); } catch { }
@@ -4105,7 +4142,7 @@ public partial class MainWindow : Window
         public TextBlock Status { get; }
         public ProgressRing Spinner { get; }
 
-        public ProjectRowUi(ProjectRecord project, Action<ProjectRecord> select, Action<ProjectRecord> rename, Action duplicate, Action remove, Action<ProjectRecord, Guid?> move, IReadOnlyList<ProjectFolder> folders, bool nested)
+        public ProjectRowUi(ProjectRecord project, Func<Task<bool>> select, Action<ProjectRecord> rename, Action duplicate, Action remove, Action<ProjectRecord, Guid?> move, IReadOnlyList<ProjectFolder> folders, bool nested)
         {
             Root = new Grid { Margin = new Thickness(nested ? 25 : 8, 7, 8, 7), Tag = project, HorizontalAlignment = HorizontalAlignment.Stretch };
             Root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -4121,11 +4158,11 @@ public partial class MainWindow : Window
             Root.Children.Add(Spinner);
             var menu = new MenuFlyout();
             var renameItem = new MenuFlyoutItem { Text = "Rename Project" };
-            renameItem.Click += (_, _) => rename(project);
+            renameItem.Click += async (_, _) => { if (await select()) rename(project); };
             var duplicateItem = new MenuFlyoutItem { Text = "Duplicate Project" };
-            duplicateItem.Click += (_, _) => { select(project); duplicate(); };
+            duplicateItem.Click += async (_, _) => { if (await select()) duplicate(); };
             var removeItem = new MenuFlyoutItem { Text = "Remove Project" };
-            removeItem.Click += (_, _) => { select(project); remove(); };
+            removeItem.Click += async (_, _) => { if (await select()) remove(); };
             var moveItem = new MenuFlyoutSubItem { Text = "Move to Folder" };
             menu.Opening += (_, _) =>
             {

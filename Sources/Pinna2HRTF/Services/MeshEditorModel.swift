@@ -66,10 +66,10 @@ final class MeshEditorModel: EditorDocument {
 
     var tools: [Tool] { request.isAlignment ? [.landmarks] : [.selection, .plane] }
     var hasAlignment: Bool { operations.prefix(currentVersion).contains { $0["action"] as? String == "align" } }
-    var canSaveDocument: Bool { !busy && !versions.isEmpty && (!request.isAlignment || hasAlignment) }
-    var canSave: Bool { canSaveDocument && selectedFaces.isEmpty && tool != .plane }
+    private var hasSaveableMesh: Bool { !busy && !versions.isEmpty && (!request.isAlignment || hasAlignment) }
+    var canSaveDocument: Bool { hasSaveableMesh && selectedFaces.isEmpty && tool != .plane }
     var saveBlockedReason: String? {
-        guard canSaveDocument else { return nil }
+        guard hasSaveableMesh else { return nil }
         if tool == .plane { return "Apply the cut or switch to Select Faces to save" }
         return selectedFaces.isEmpty ? nil : "Delete or clear the selection to save"
     }

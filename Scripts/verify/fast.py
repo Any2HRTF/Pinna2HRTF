@@ -125,6 +125,11 @@ def moved_project_loads_with_its_new_paths(workspace):
     require_equal(Path(paths["output_dir"]), moved, "output folder")
     require_equal(Path(paths["right_ear"]), moved / "Input" / "Right ear.stl", "ear inside the project")
     require_equal(Path(paths["left_ear"]), external, "ear outside the project")
+    copy = Path(workspace.request("project", "duplicate", source=str(moved), parent=str(workspace.folder), name="After moving")["path"])
+    paths = workspace.request("project", "load", path=str(copy / SETTINGS))["config"]["paths"]
+    require_equal(Path(paths["output_dir"]), copy, "output folder after moving and duplicating")
+    require_equal(Path(paths["right_ear"]), copy / "Input" / "Right ear.stl", "copied ear after moving")
+    require_equal(Path(paths["left_ear"]), external, "external ear after moving and duplicating")
 
 
 @check
@@ -249,6 +254,36 @@ def duplicate_recognizes_files_of_an_interrupted_step(workspace):
     copy = workspace.request("project", "duplicate", source=str(folder), parent=str(workspace.folder / "copies"), name="Second")["path"]
     preflight = workspace.request("outputs", action="preflight", root=copy, stage="Preprocessing")
     require_equal(preflight.get("conflicts"), None, "files of the interrupted step reported as unknown")
+
+
+@check
+def interrupted_steps_leave_unrelated_files_alone(workspace):
+    for stage in ("Preprocessing", "Numcalc", "Postprocessing"):
+        folder, config, _ = new_project(workspace, stage)
+        worker = workspace.start("output-worker", stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            worker.stdin.write(json.dumps({"root": str(folder), "stage": stage, "config": config}) + "\n")
+            worker.stdin.flush()
+            require(json.loads(worker.stdout.readline())["ready"], "the project was not reserved")
+        finally:
+            worker.kill()
+            worker.communicate()
+        comparison = write(folder / "HRTF" / "HRTF_comparison.pdf", "personal comparison")
+        workspace.request("outputs", action="reset", root=str(folder), stage=stage)
+        require(comparison.exists() and comparison.read_text(encoding="utf-8") == "personal comparison",
+                f"reset after {stage} removed a personal file")
+
+
+@check
+def ear_model_refuses_to_replace_a_personal_mesh(workspace):
+    folder, _, _ = new_project(workspace)
+    personal = folder / "Intermediates" / "Right" / "Prediction_Right ear.stl"
+    personal.parent.mkdir(parents=True)
+    shutil.copy2(EARS["Right"], personal)
+    before = digest(personal)
+    result = workspace.run("ear-model", "--config", folder / SETTINGS)
+    require(result.returncode != 0 and personal.name in result.stderr, "the ear model did not report the conflicting mesh")
+    require_equal(digest(personal), before, "personal mesh after a refused prediction")
 
 
 @check
@@ -516,6 +551,12 @@ def whole_head_refuses_unsuitable_meshes_and_settings(workspace):
     def everything(centers):
         return np.ones(len(centers), dtype=bool)
 
+    conflict = whole_head_project(workspace, "Personal mesh", everything)
+    personal = conflict / "Prepared" / "Right.stl"
+    personal.parent.mkdir()
+    shutil.copy2(EARS["Right"], personal)
+    refused_step(workspace, conflict, "preparation", "Right.stl")
+    require(not (personal.parent / "Left.stl").exists(), "Preparation replaced one side before checking the other")
     refused_step(workspace, whole_head_project(workspace, "Holes", forehead_hole_and_open_neck, close_holes=False), "preparation", "2 holes")
     refused_step(workspace, whole_head_project(workspace, "Metres", everything, scale=0.001), "preparation", "millimetres")
     second = trimesh.creation.icosphere(subdivisions=4, radius=30)

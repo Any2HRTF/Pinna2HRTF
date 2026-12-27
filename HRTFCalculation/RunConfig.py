@@ -151,6 +151,20 @@ def run_inference(config: PipelineConfig, dry_run: bool, logger: Logger) -> None
         logger(f"Right input mesh: {config.paths.right_ear}")
     if dry_run:
         return
+    from .Outputs import check_output_replacements
+    from .StageReceipt import receipt_path
+    root = config.paths.output_dir
+    destinations = [root / "Intermediates/Results Inference.csv", receipt_path(config, "inference")]
+    if config.scan_preparation.enabled:
+        destinations.append(root / "Prepared/inference.json")
+    for side, source in (("left", config.paths.left_ear), ("right", config.paths.right_ear)):
+        if source is not None:
+            destinations.extend([
+                root / "Intermediates" / side.title() / f"ICP_{source.stem}.stl",
+                root / getattr(config.inference, f"prediction_{side}_folder") / f"Prediction_{source.stem}.stl",
+                root / getattr(config.inference, f"prediction_parameters_{side}_folder") / f"Prediction_Parameters_{source.stem}.csv",
+            ])
+    check_output_replacements(root, destinations)
     emit_live_event("Starting Mesh2PPM")
     config.paths.output_dir.mkdir(parents=True, exist_ok=True)
     from .Inference.inference_stl import main

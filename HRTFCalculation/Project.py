@@ -120,6 +120,12 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
         external_ownership = staging / ".pinna2hrtf/external-sofa-outputs.json"
         if external_ownership.exists():
             external_ownership.unlink()
+        settings_path = staging / "Project Settings.yaml"
+        saved_roots = roots
+        if settings_path.is_file():
+            saved_root = (settings_mapping(settings_path.read_bytes()).get("paths") or {}).get("output_dir")
+            if saved_root and Path(saved_root).is_absolute():
+                saved_roots = (saved_root, *roots)
         for path in staging.rglob("*"):
             if path.suffix.lower() not in {".json", ".yaml", ".yml"} or not path.is_file():
                 continue
@@ -135,7 +141,7 @@ def _duplicate_locked(command: dict, source: Path | None) -> dict:
             else:
                 data = yaml.safe_load(raw)
             original_data = data
-            data = relocate(data, roots, destination)
+            data = relocate(data, saved_roots, destination)
             if path.suffix != ".json" and isinstance(data, dict):
                 if relative == "Project Settings.yaml":
                     settings = data.get("postprocessing") or {}

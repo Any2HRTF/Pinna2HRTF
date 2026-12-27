@@ -112,6 +112,10 @@ public partial class MainWindow
         var browse = new Button { Content = "Choose folder…" }; browse.Click += async (_, _) => { var result = await PickFolderAsync(folder.Text); if (result != null) folder.Text = result; };
         var panel = new StackPanel { Spacing = 10 }; panel.Children.Add(name); panel.Children.Add(folder); panel.Children.Add(browse);
         var dialog = new ContentDialog { Title = "Duplicate project", Content = panel, PrimaryButtonText = "Duplicate", CloseButtonText = "Cancel", XamlRoot = Root.XamlRoot };
+        void ValidateDestination() => dialog.IsPrimaryButtonEnabled = Path.IsPathFullyQualified(folder.Text.Trim()) && !string.IsNullOrWhiteSpace(name.Text);
+        folder.TextChanged += (_, _) => ValidateDestination();
+        name.TextChanged += (_, _) => ValidateDestination();
+        ValidateDestination();
         if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary) return null;
         if (!projects.Contains(original) || ProjectBusy(original.Id)) return null;
         using var reservation = projectOperations.TryReserve(original.Id);
@@ -119,7 +123,11 @@ public partial class MainWindow
         outputOperations.Add(original.Id);
         try
         {
-            var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text, name = name.Text, project = original, reset_from = resetFrom?.Value,
+            var scan = original.Settings.ScanPreparation;
+            var fits = original.Settings.ManualPPM;
+            var empty = string.IsNullOrEmpty(original.LeftEar) && string.IsNullOrEmpty(original.RightEar) && string.IsNullOrEmpty(scan.ScanPath)
+                && fits.Left == null && fits.Right == null && original.SettingsRevision == null && original.FolderProvenance == "Unknown";
+            var result = await RequestPythonAsync("project", new { action = "duplicate", source = original.SaveLocation, parent = folder.Text.Trim(), name = name.Text, project = original, reset_from = resetFrom?.Value, empty_project = empty,
                 config = ProjectDocument.Build(original, environment), project_roots = projects.Select(item => item.SaveLocation).ToArray() });
             var duplicate = JsonSerializer.Deserialize<ProjectRecord>(result.GetProperty("project").GetRawText(), jsonOptions) ?? throw new IOException("The project copy returned no data.");
             var currentFits = await RefreshStatusSnapshotAsync(original, true) is { } status ? new[] { "left", "right" }.Where(status.FitCurrent).ToArray() : Array.Empty<string>();

@@ -142,7 +142,7 @@ extension AppStore {
                 ownsPreflightGuard = false
                 geometryEditing = false
                 runner.prepareAndRun(stage: .preprocessing, project: project)
-            } catch { activity.append("Could not measure ear distance: \(error.localizedDescription)", for: project.id) }
+            } catch { showProjectError("Couldn’t measure the ear distance for “\(project.name)”.", error) }
         }
     }
 }

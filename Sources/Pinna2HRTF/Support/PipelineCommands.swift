@@ -45,6 +45,7 @@ struct PipelineCommands: Commands {
                 commands?.createProject()
             }
             .keyboardShortcut("n", modifiers: [.command])
+            .disabled(commands == nil)
             Button("New Folder…") {
                 commands?.createFolder()
             }
@@ -54,6 +55,7 @@ struct PipelineCommands: Commands {
                 commands?.importProject()
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(commands == nil)
         }
         CommandGroup(after: .newItem) {
             Divider()

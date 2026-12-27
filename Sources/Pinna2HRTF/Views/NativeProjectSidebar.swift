@@ -244,8 +244,7 @@ struct NativeProjectSidebar: NSViewRepresentable {
                 guard let folder = parent.store.library.folders.first(where: { $0.id == id }) else { return nil }
                 add("Rename Folder…", to: menu) { self.parent.editFolder(folder, nil) }
                 add("New Project in Folder", to: menu) {
-                    self.parent.store.createProject()
-                    if let projectID = self.parent.store.library.selectedProjectID { self.parent.store.library.moveProject(projectID, toFolder: id) }
+                    self.parent.store.createProject(in: id)
                 }
                 menu.addItem(.separator())
                 add("Remove Folder", to: menu) {
@@ -264,7 +263,7 @@ struct NativeProjectSidebar: NSViewRepresentable {
                 add("New Folder…", to: submenu) { self.parent.editFolder(nil, id) }
                 move.submenu = submenu
                 menu.addItem(move)
-                add("Show in Finder", to: menu) { self.parent.store.library.selectedProjectID = id; self.parent.store.showSelectedProjectInFinder() }
+                add("Show in Finder", to: menu, enabled: parent.store.canShowProjectInFinder(id)) { self.parent.store.library.selectedProjectID = id; self.parent.store.showSelectedProjectInFinder() }
                 add("Duplicate Project…", to: menu, enabled: parent.store.canDuplicateProject(id)) { self.parent.store.library.selectedProjectID = id; self.parent.store.duplicateSelectedProject() }
                 menu.addItem(.separator())
                 add("Remove Project", to: menu, enabled: parent.store.canRemoveProject(id)) { self.parent.store.library.selectedProjectID = id; self.parent.store.removeSelectedProject() }

@@ -16,8 +16,8 @@ struct MeshEditorView: View {
             content: { model, actions in
                 MeshEditorView(model: model, actions: actions)
                     .onReceive(model.objectWillChange.receive(on: DispatchQueue.main)) { _ in
-                        if request.isAlignment, store.meshEditorRequest?.id == request.id, store.alignmentCanSave != model.canSave {
-                            store.alignmentCanSave = model.canSave
+                        if request.isAlignment, store.meshEditorRequest?.id == request.id, store.alignmentCanSave != model.canSaveDocument {
+                            store.alignmentCanSave = model.canSaveDocument
                         }
                     }
             },
@@ -31,7 +31,7 @@ struct MeshEditorView: View {
 
     var body: some View {
         EditorWindowLayout(saveTitle: model.request.isAlignment ? "Save Alignment" : "Save Ear",
-                           canSave: model.canSave, saveBlockedReason: model.saveBlockedReason,
+                           canSave: model.canSaveDocument, saveBlockedReason: model.saveBlockedReason,
                            isSaving: model.isSaving, actions: actions) {
             EditorSceneView(model: model)
                 .overlay(alignment: .bottomTrailing) {

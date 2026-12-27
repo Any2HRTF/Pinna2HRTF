@@ -152,8 +152,10 @@ extension AppStore {
         if activeWorkflowAlignment != nil {
             return .init(title: "Save Alignment", step: .prepare, enabled: alignmentCanSave)
         }
+        if viewer.isPlacingMicrophone {
+            return .init(title: "Finish Microphone Placement", step: .simulation, enabled: viewer.pendingMicrophonePosition != nil)
+        }
         if let issue = workflowInputIssue { return .init(title: issue, step: library.selectedProject?.saveLocation.isEmpty == false ? .prepare : .inputs) }
-        if viewer.isPlacingMicrophone { return .init(title: "Finish Microphone Placement", step: .simulation) }
         if status.isCheckingProjectFiles { return .init(title: "Checking project files…", step: workflowStep, enabled: false) }
         if let p = library.selectedProject, p.scanPreparation.enabled,
            !(selectedProjectStatus?.completed.contains(.scanPreparation) ?? false) {
@@ -187,7 +189,9 @@ extension AppStore {
             EditorWindowController.saveEditor(requestID: request.id)
             return
         }
-        if action.step == .results && action.stage == nil, let folder = selectedProjectStatus?.outputFolder {
+        if viewer.isPlacingMicrophone {
+            viewer.completeMicrophonePlacement()
+        } else if action.step == .results && action.stage == nil, let folder = selectedProjectStatus?.outputFolder {
             NSWorkspace.shared.open(folder)
         } else if let side = action.fit { beginManualPPMFitting(side) }
         else if let side = action.editEar { beginEarEditing(side) }

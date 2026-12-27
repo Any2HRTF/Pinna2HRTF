@@ -136,7 +136,10 @@ final class ProjectLibrary: ObservableObject {
         projectRevealToken = UUID()
     }
 
-    func newProject() -> ProjectRecord {
+    func newProject() throws -> ProjectRecord {
+        guard !registryStore.savingBlocked else {
+            throw ProjectValidation.Failure(message: "Restore the project list before adding a project.")
+        }
         let index = projects.count + 1
         var project = Defaults.newProject(index: index)
         project.imported = false
@@ -163,11 +166,13 @@ final class ProjectLibrary: ObservableObject {
                 "workflow": AppPreferences.workflowPayload()
             ]
         ]
-        guard let data = try? ProjectConfigDocument.request("new-defaults", request),
-              let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let data = try ProjectConfigDocument.request("new-defaults", request)
+        guard let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let location = reply["save_location"] as? String,
-              let config = reply["config"] as? [String: [String: Any]] else { return project }
-        guard var created = try? ProjectConfigDocument.restore(config, into: project) else { return project }
+              let config = reply["config"] as? [String: [String: Any]] else {
+            throw ProjectValidation.Failure(message: "The project defaults are incomplete.")
+        }
+        var created = try ProjectConfigDocument.restore(config, into: project)
         created.saveLocation = location
         created.preservedConfigJSON = nil
         if grid.isEmpty { created.settings.preprocessing.evaluationGrid = nil }
@@ -213,6 +218,11 @@ final class ProjectLibrary: ObservableObject {
         return duplicate
     }
 
+    nonisolated static func settingsFile(in folder: URL) -> URL? {
+        ["Project Settings.yaml", ".pinna2hrtf_native_run.yaml", "pipeline.yaml"]
+            .map { folder.appendingPathComponent($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
     nonisolated static func importedRecord(from folder: URL, index: Int) throws -> (project: ProjectRecord, note: String?) {
         var project = Defaults.newProject(index: index)
         project.name = folder.lastPathComponent
@@ -221,9 +231,7 @@ final class ProjectLibrary: ObservableObject {
         project.saveLocation = folder.path
         project.inputHandling = .reference
         project.imported = true
-        let configURL = ["Project Settings.yaml", ".pinna2hrtf_native_run.yaml", "pipeline.yaml"]
-            .map { folder.appendingPathComponent($0) }.first { FileManager.default.fileExists(atPath: $0.path) }
-        if let configURL {
+        if let configURL = settingsFile(in: folder) {
             project = try ProjectConfigDocument.restore(project, from: configURL, folder: folder)
         }
         var note: String?

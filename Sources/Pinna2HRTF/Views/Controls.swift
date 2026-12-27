@@ -330,8 +330,10 @@ struct NumberStepperField: View {
         Binding(get: { draftNumber ?? value }, set: { newValue in
             draft = String(newValue)
             pendingStep?.cancel()
+            let check = fieldCheck
+            let scope = check.scope()
             pendingStep = Task {
-                guard (try? await Task.sleep(for: .milliseconds(800))) != nil else { return }
+                guard (try? await Task.sleep(for: .milliseconds(800))) != nil, check.scope() == scope else { return }
                 commit()
             }
         })

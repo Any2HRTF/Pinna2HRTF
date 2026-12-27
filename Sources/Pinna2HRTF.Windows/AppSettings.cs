@@ -152,6 +152,7 @@ public partial class MainWindow
     Action? refreshAppSettingsStatus;
     Action? refreshToolSettings;
     string? preferencesLoadError;
+    InfoBar? preferencesWarning;
     ProjectRecord? initialProject;
     string AppPreferencesPath => Path.Combine(appData, "app-settings.json");
     readonly AsyncLocal<ToolEnvironment?> operationTools = new();
@@ -203,10 +204,17 @@ public partial class MainWindow
                 preferencesLoadError = null;
             }
             HeadGeometry.AtomicWrite(AppPreferencesPath, JsonSerializer.Serialize(appPreferences, new JsonSerializerOptions { WriteIndented = true }));
+            preferencesLoadError = null;
+            if (preferencesWarning != null) preferencesWarning.IsOpen = false;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             preferencesLoadError = "App settings could not be saved. " + error.Message;
+            if (preferencesWarning != null)
+            {
+                preferencesWarning.Message = preferencesLoadError;
+                preferencesWarning.IsOpen = true;
+            }
             AppendLog(preferencesLoadError);
         }
     }
@@ -356,8 +364,8 @@ public partial class MainWindow
                 Text = "Default settings used for newly created projects.", Foreground = mutedTextBrush, TextWrapping = TextWrapping.Wrap
             });
             panel.Children.Add(heading);
-            if (preferencesLoadError != null)
-                panel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = preferencesLoadError });
+            preferencesWarning = new InfoBar { IsOpen = preferencesLoadError != null, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = preferencesLoadError ?? "" };
+            panel.Children.Add(preferencesWarning);
             var scroller = new ScrollViewer {
                 Content = panel, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
@@ -775,6 +783,7 @@ public partial class MainWindow
         Title = settingsWorkspaceTitle ?? Title;
         settingsWorkspaceTitle = null;
         appSettingsPage = null;
+        preferencesWarning = null;
         refreshToolSettings = null;
         refreshAppSettingsStatus = null;
         Root.RowDefinitions[0].Height = settingsWorkspaceTitleHeight;

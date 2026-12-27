@@ -50,14 +50,16 @@ final class GeneratedOutputManifest {
     }
     private let request: [String: Any]
     private(set) var protectedInputs: [String] = []
+    private let projectName: String
     private let root: URL
     private let gate = NSLock()
     private var worker: CLIWorker?
     private(set) var token = ""
 
-    init(request: [String: Any]) throws {
+    init(request: [String: Any], projectName: String) throws {
         guard let projectRoot = request["root"] as? String, !projectRoot.isEmpty, projectRoot != "/" else { throw Failure.invalidRoot }
         root = URL(fileURLWithPath: projectRoot)
+        self.projectName = projectName
         self.request = request
     }
 
@@ -105,9 +107,9 @@ final class GeneratedOutputManifest {
         return try JSONDecoder().decode(Status.self, from: data).stages.contains { $0.order >= stage.order }
     }
 
-    @MainActor static func approveRecovery(_ paths: [String], root: URL) -> Bool {
+    @MainActor private func approveRecovery(_ paths: [String]) -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Move files before resetting?"
+        alert.messageText = "Move files before resetting “\(projectName)”?"
         alert.informativeText = paths.count == 1
             ? "This file was added or changed outside Pinna2HRTF. It moves to Recovered files. A simulation folder that contains it moves as a whole."
             : "These \(paths.count) files were added or changed outside Pinna2HRTF. They move to Recovered files. A simulation folder that contains one of them moves as a whole."
@@ -141,17 +143,21 @@ final class GeneratedOutputManifest {
         }
     }
 
-    func prepareSimulation(confirmReset: @MainActor () async -> Bool) async throws -> Bool {
+    func preflightSimulation(confirmReset: @MainActor () async -> Bool) async throws -> ResetResult? {
         guard ["Left", "Right"].contains(where: {
             FileManager.default.fileExists(atPath: root.appendingPathComponent("Projects").appendingPathComponent($0).path)
-        }) else { return true }
+        }) else { return nil }
         if try hasOutputs(from: .numcalc) {
-            guard await confirmReset() else { return false }
+            guard await confirmReset() else { return ResetResult(cancelled: true) }
         }
-        let result = await reset(from: .preprocessing)
-        if result.cancelled == true { return false }
-        if !result.success { throw ProjectValidation.Failure(message: result.summary) }
-        return true
+        let data = try perform(["action": "preflight", "stage": OutputStage.preprocessing.rawValue])
+        let result = try JSONDecoder().decode(ResetResult.self, from: data)
+        if let paths = result.conflicts, result.recovery != nil {
+            guard await approveRecovery(paths) else { return ResetResult(cancelled: true) }
+        } else if !result.success {
+            throw ProjectValidation.Failure(message: result.summary)
+        }
+        return result
     }
 
     func reset(from stage: OutputStage? = nil, recovery: String = "") async -> ResetResult {
@@ -160,7 +166,7 @@ final class GeneratedOutputManifest {
             let data = try perform(["action": "reset", "stage": stage?.rawValue ?? "", "recovery": recovery])
             var result = try JSONDecoder().decode(ResetResult.self, from: data)
             if let paths = result.conflicts, let token = result.recovery, recovery.isEmpty {
-                guard await Self.approveRecovery(paths, root: root) else {
+                guard await approveRecovery(paths) else {
                     return ResetResult(fromStage: stage, failure: "Reset cancelled.", cancelled: true)
                 }
                 return await reset(from: stage, recovery: token)

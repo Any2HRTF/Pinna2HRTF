@@ -107,6 +107,11 @@ final class AppStore: ObservableObject {
         Dictionary((status.latestStatus(for: library.selectedProjectID)?.issues ?? []).map { ($0.id, $0.message) }, uniquingKeysWith: { first, _ in first })
     }
 
+    func canShowProjectInFinder(_ id: UUID) -> Bool {
+        guard let project = library.projects.first(where: { $0.id == id }) else { return false }
+        return FileManager.default.fileExists(atPath: project.saveLocation)
+    }
+
     func showSelectedProjectInFinder() {
         guard let project = library.selectedProject, !project.saveLocation.isEmpty else { return }
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.saveLocation, isDirectory: true)])
@@ -181,6 +186,7 @@ final class AppStore: ObservableObject {
         guard let index = library.projects.firstIndex(where: { $0.id == id }) else { return }
         var project = library.projects[index]
         update(&project)
+        if project.saveLocation != library.projects[index].saveLocation { project.settingsRevision = nil }
         library.projects[index] = project
         library.persist()
     }
@@ -190,6 +196,14 @@ final class AppStore: ObservableObject {
         var proposed = original
         update(&proposed)
         guard proposed != original else { completion?(); return }
+        if proposed.saveLocation != original.saveLocation {
+            guard ProjectLibrary.realPath(proposed.saveLocation) != ProjectLibrary.realPath(original.saveLocation) else { return }
+            let folder = URL(fileURLWithPath: proposed.saveLocation, isDirectory: true)
+            if ProjectLibrary.settingsFile(in: folder) != nil || library.existingProject(at: folder) != nil {
+                showProjectError("Couldn’t change the save location.", ProjectValidation.Failure(message: "This folder already contains a project. Import it or choose another folder."))
+                return
+            }
+        }
         guard !original.saveLocation.isEmpty, FileManager.default.fileExists(atPath: original.saveLocation) else {
             mutateProject(original.id, update)
             completion?()
@@ -340,9 +354,18 @@ final class AppStore: ObservableObject {
     }
 
     func createProject() {
-        let project = library.newProject()
-        runner.failedStagesByProject[project.id] = []
-        library.add(project)
+        createProject(in: nil)
+    }
+
+    func createProject(in folder: UUID?) {
+        do {
+            let project = try library.newProject()
+            runner.failedStagesByProject[project.id] = []
+            library.add(project)
+            if let folder { library.moveProject(project.id, toFolder: folder) }
+        } catch {
+            showProjectError("Couldn’t create the project.", error)
+        }
     }
 
     func canDuplicateProject(_ id: UUID) -> Bool {
@@ -400,12 +423,15 @@ final class AppStore: ObservableObject {
                     try ProjectLibrary.importedRecord(from: folder, index: index)
                 }.value
                 if showExistingProject(at: folder) { return }
+                guard !library.registryStore.savingBlocked else {
+                    throw ProjectValidation.Failure(message: "Restore the project list before importing a project.")
+                }
                 runner.failedStagesByProject[imported.project.id] = []
                 library.add(imported.project)
                 activity.append("Imported. Checking project files…")
                 if let note = imported.note { activity.append(note) }
             } catch {
-                library.persistenceMessage = "Project import failed. Files were kept unchanged. \(error.localizedDescription)"
+                showProjectError("Couldn’t import the project.", error)
             }
         }
     }
@@ -476,7 +502,7 @@ final class AppStore: ObservableObject {
         library.removeRecord(id)
     }
 
-    private func showProjectError(_ title: String, _ error: Error) {
+    func showProjectError(_ title: String, _ error: Error) {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = (error as? ProjectConfigDocument.CommandFailure)?.reason ?? error.localizedDescription
@@ -486,10 +512,10 @@ final class AppStore: ObservableObject {
     }
 
     func offerSettingsReload(for projectID: UUID) {
-        guard library.projects.contains(where: { $0.id == projectID }) else { return }
+        guard let project = library.projects.first(where: { $0.id == projectID }) else { return }
         let alert = NSAlert()
-        alert.messageText = "Project settings changed"
-        alert.informativeText = "Project Settings.yaml changed after it was loaded. Reloading replaces the settings in the app with the settings in the file."
+        alert.messageText = "Project settings changed for “\(project.name)”"
+        alert.informativeText = "Project Settings.yaml was added, changed or removed. Reloading replaces the settings in the app if the file exists."
         alert.addButton(withTitle: "Reload")
         alert.addButton(withTitle: "Cancel")
         presentProjectAlert(alert) { [self] response in
@@ -518,7 +544,7 @@ final class AppStore: ObservableObject {
                 mutateProject(projectID) { $0 = reloaded }
                 activity.append("Reloaded project settings.", for: projectID)
             } catch {
-                activity.append("Could not reload project settings: \(error.localizedDescription)", for: projectID)
+                showProjectError("Couldn’t reload settings for “\(project.name)”.", error)
             }
         }
     }
@@ -846,7 +872,7 @@ final class AppStore: ObservableObject {
     private func confirmRerunPreparation(then run: @escaping () -> Void) {
         let alert = NSAlert()
         alert.messageText = "Run Preparation again?"
-        alert.informativeText = "Saved ear edits don’t match the new prepared ears. You have to edit the ears again."
+        alert.informativeText = "Running Preparation again replaces the prepared ears. You may need to edit them again."
         alert.alertStyle = .warning
         let rerun = alert.addButton(withTitle: "Run Preparation")
         rerun.hasDestructiveAction = true
@@ -868,9 +894,9 @@ final class AppStore: ObservableObject {
         }
     }
 
-    func confirmSimulationReset() async -> Bool {
+    func confirmSimulationReset(for projectName: String) async -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Reset workflow outputs?"
+        alert.messageText = "Reset workflow outputs for “\(projectName)”?"
         alert.informativeText = "Running Simulation setup again resets outputs from Simulation setup and all following steps."
         alert.alertStyle = .warning
         let reset = alert.addButton(withTitle: "Reset Outputs")
@@ -903,7 +929,6 @@ final class AppStore: ObservableObject {
         do {
             let outputs = try runner.outputsFor(project, resettingOutputs: true)
             runner.beginOutputOperation(project.id)
-            if viewer.isPlacingMicrophone { viewer.cancelMicrophonePlacement() }
             Task { @MainActor in
                 let result = await Task.detached(priority: .userInitiated) { await outputs.reset() }.value
                 runner.endOutputOperation(project.id)
@@ -914,7 +939,10 @@ final class AppStore: ObservableObject {
                     if result.success { record.stageOutcomes = nil }
                 }
                 if library.selectedProjectID == project.id {
-                    viewer.resetViewer()
+                    if result.success {
+                        viewer.clearMicrophonePlacementSession()
+                        viewer.resetViewer()
+                    }
                     refreshArtifacts()
                 }
                 reportOutputReset(result, for: project.id)

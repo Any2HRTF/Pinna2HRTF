@@ -16,6 +16,7 @@ MANIFEST_RELATIVE = Path(".pinna2hrtf") / "generated-output-manifest.json"
 EDITOR_FOLDERS = {"meshedits", "manual ppm"}
 PROJECT_WORK_FOLDERS = {".pinna2hrtf", "input", "prepared", "meshedits", "manual ppm", "projects", "intermediates", "logs"}
 STAGES = ("Scan-Preparation", "Inference", "Preprocessing", "Numcalc", "Postprocessing")
+SOLVER_REPORT = re.compile(r"^Projects/(Left|Right)/Output2HRTF/(report_source_[0-9]+\.csv|report_issues\.(txt|csv))$", re.IGNORECASE)
 FILES = (
     ("Preprocessing", re.compile(r"^Intermediates/AcousticTorsoGrids/[0-9a-f]{64}/((requested/)?(Nodes|Elements)\.txt|torso_grid_manifest\.json|pinna_torso_grid\.json)$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^Intermediates/Output2HRTF/HRTF_[^/]+\.sofa$", re.IGNORECASE)),
@@ -34,7 +35,7 @@ FILES = (
     ("Preprocessing", re.compile(r"^\.pinna2hrtf-preprocessing-inputs-v1\.json$", re.IGNORECASE)),
     ("Numcalc", re.compile(r"^Projects/(Left|Right)/NumCalc/source_[0-9]+/(NC[0-9]+-[0-9]+_log\.txt|NC([0-9]+-[0-9]+|from[0-9]+|until[0-9]+)?\.out|Memory\.txt|be\.out/be\.[0-9]+/(pBoundary|pEvalGrid|vBoundary|vEvalGrid))$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^(HRTF|Projects/(Left|Right)/Output2HRTF)/(HRIR|HRTF)_[^/]+\.(sofa|png|jpg|jpeg|pdf)$", re.IGNORECASE)),
-    ("Postprocessing", re.compile(r"^Projects/(Left|Right)/Output2HRTF/(report_source_[0-9]+\.csv|report_issues\.(txt|csv))$", re.IGNORECASE)),
+    ("Postprocessing", SOLVER_REPORT),
     ("Inference", re.compile(r"^\.pinna2hrtf-inference-receipt\.json$", re.IGNORECASE)),
     ("Postprocessing", re.compile(r"^\.pinna2hrtf-postprocessing-receipt\.json$", re.IGNORECASE)),
     ("Preprocessing", re.compile(r"^Projects/(Left|Right)/\.pinna2hrtf-export\.json$", re.IGNORECASE)),
@@ -113,6 +114,20 @@ def read_output_manifest(project_root):
     document.setdefault("Files", {})
     document.setdefault("Directories", {})
     return document
+
+
+def check_output_replacements(root, destinations):
+    owned = read_output_manifest(root)["Files"]
+    resolved_root = root.resolve()
+    for path in destinations:
+        relative = path.relative_to(root).as_posix() if path.is_relative_to(root) else None
+        if path.is_symlink() or relative and path.resolve() != resolved_root / relative:
+            raise ValueError(f"Choose an output path without links: {path}")
+        if not path.exists():
+            continue
+        expected = owned.get(relative, {}).get("Sha256", "")
+        if not path.is_file() or sha256(path).upper() != expected.upper():
+            raise FileExistsError(f"Move the untracked or modified file before running this step again: {path}")
 
 
 def output_manifest_lock(project_root):
@@ -253,8 +268,15 @@ class Outputs:
                 before = pending["Before"].get(relative)
                 if before and all(before[k] == now[k] for k in now):
                     continue
-                producer = classify(self.normalized(relative))
-                if stage in ("Scan-Preparation", "Inference", "Postprocessing") and producer != stage:
+                name = self.normalized(relative)
+                producer = classify(name)
+                if producer != stage:
+                    prepares_scan = stage == "Preprocessing" and producer == "Scan-Preparation" and name.startswith("Prepared/")
+                    solver_report = stage == "Numcalc" and SOLVER_REPORT.fullmatch(name)
+                    export_record = stage in ("Numcalc", "Postprocessing") and name.endswith("/.pinna2hrtf-export.json")
+                    if not (prepares_scan or solver_report or export_record):
+                        continue
+                if stage == "Postprocessing" and name.startswith("HRTF/") and name.count("/") == 1 and not name.endswith(".sofa"):
                     continue
                 current = owned.get(relative)
                 if current and current["Stage"] == producer and all(current[k] == now[k] for k in now):

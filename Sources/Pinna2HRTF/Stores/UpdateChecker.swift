@@ -37,6 +37,7 @@ final class UpdateChecker: ObservableObject {
     private var installation: Task<Void, Never>?
     private var download: UpdateDownload?
     private var staged: StagedUpdate?
+    private var installOnQuit = false
     var relaunchesAfterInstall = false
     private var reportsResult = false
     private var lastAttempt = Date.distantPast
@@ -92,6 +93,7 @@ final class UpdateChecker: ObservableObject {
         request = nil
         reportsResult = false
         installation?.cancel()
+        installOnQuit = false
         installation = nil
         discardDownload()
         if let staged { UpdateInstaller.discard(staged) }
@@ -184,6 +186,7 @@ final class UpdateChecker: ObservableObject {
 
     private func install(relaunching: Bool) {
         closeWindow()
+        installOnQuit = !relaunching
         relaunchesAfterInstall = relaunching
         if relaunching { NSApp.terminate(nil) }
     }
@@ -192,6 +195,7 @@ final class UpdateChecker: ObservableObject {
         if installation != nil, let download { UpdateInstaller.abandonAfterExit(download.folder) }
         installation?.cancel()
         guard let staged else { return }
+        guard installOnQuit || relaunchesAfterInstall else { UpdateInstaller.discard(staged); return }
         let app = Bundle.main.bundleURL
         do { try UpdateInstaller.swap(staged, with: app) }
         catch {
@@ -254,6 +258,7 @@ final class UpdateChecker: ObservableObject {
             alert.suppressionButton?.title = "Don’t check for updates automatically"
         }
         store?.presentProjectAlert(alert) { [self] response in
+            guard response == .alertFirstButtonReturn || response == .alertThirdButtonReturn else { return }
             if alert.suppressionButton?.state == .on { UserDefaults.standard.set(false, forKey: AppPreferences.checkForUpdates) }
             if response == .alertFirstButtonReturn {
                 if let package { prepare(update, package) } else { NSWorkspace.shared.open(update.url) }

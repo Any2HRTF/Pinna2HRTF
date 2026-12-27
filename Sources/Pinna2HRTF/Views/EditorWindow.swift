@@ -146,7 +146,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         } else {
             alert.messageText = "Discard unsaved changes?"
             alert.informativeText = "Your changes will be lost."
-            alert.addButton(withTitle: "Keep Editing")
+            alert.addButton(withTitle: "Keep Editing").keyEquivalent = "\u{1b}"
             alert.addButton(withTitle: "Discard Changes").hasDestructiveAction = true
         }
         alert.beginSheetModal(for: sender) { [weak self] response in

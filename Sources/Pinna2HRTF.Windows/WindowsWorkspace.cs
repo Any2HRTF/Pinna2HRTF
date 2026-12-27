@@ -100,7 +100,7 @@ public partial class MainWindow
     void AddWorkspaceShortcut(VirtualKey key, VirtualKeyModifiers modifiers, Action action)
     {
         var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
-        accelerator.Invoked += (_, args) => { action(); args.Handled = true; }; Root.KeyboardAccelerators.Add(accelerator);
+        accelerator.Invoked += (_, args) => { if (appSettingsPage == null) action(); args.Handled = true; }; Root.KeyboardAccelerators.Add(accelerator);
     }
 
     void SetProjectSidebar(bool collapsed)

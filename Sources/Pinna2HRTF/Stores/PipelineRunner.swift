@@ -57,7 +57,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
                                       "resetting": resettingOutputs, "other_projects": others]
         let key = String(decoding: try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys]), as: UTF8.self)
         if let existing = outputStores[key] { return existing }
-        let outputs = try GeneratedOutputManifest(request: request)
+        let outputs = try GeneratedOutputManifest(request: request, projectName: project.name)
         outputStores[key] = outputs
         return outputs
     }
@@ -75,53 +75,45 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
     }
 
     func prepareAndRun(stage: Stage, project: ProjectRecord) {
-        guard let environment = store?.environment, !isManagingOutputs(project.id), runs[project.id] == nil else { return }
+        guard let store, !isBusy(project.id) else { return }
+        let environment = store.environment
         beginOutputOperation(project.id)
         Task { @MainActor in
+            defer { endOutputOperation(project.id); store.refreshArtifacts() }
             do {
-                _ = try outputsFor(project)
+                let initialOutputs = try outputsFor(project)
                 try prepareRuntimeProject()
+                var resetPlan: GeneratedOutputManifest.ResetResult?
+                if stage == .preprocessing {
+                    resetPlan = try await initialOutputs.preflightSimulation {
+                        await store.confirmSimulationReset(for: project.name)
+                    }
+                    guard resetPlan?.cancelled != true else { return }
+                }
                 let settings = try await Task.detached(priority: .userInitiated) {
                     try PipelineConfigWriter.prepare(project: project, environment: environment, stage: stage)
                 }.value
-                endOutputOperation(project.id)
-                guard store?.library.projects.contains(where: { $0.id == project.id }) == true else { return }
-                store?.mutateProject(project.id) { $0.settingsRevision = settings.revision }
-                startProcess(stage: stage, project: project, configURL: settings.url, environment: environment)
+                guard store.library.projects.contains(where: { $0.id == project.id }) else { return }
+                store.mutateProject(project.id) { $0.settingsRevision = settings.revision }
+                let outputs = try outputsFor(project)
+                if let resetPlan {
+                    let result = await outputs.reset(from: .preprocessing, recovery: resetPlan.recovery ?? "")
+                    guard result.cancelled != true else { return }
+                    guard result.success else { throw ProjectValidation.Failure(message: result.summary) }
+                }
+                try await Task.detached(priority: .userInitiated) {
+                    try outputs.begin(GeneratedOutputManifest.OutputStage(rawValue: stage.rawValue.capitalized)!)
+                }.value
+                await launchProcess(stage: stage, project: project, configURL: settings.url, outputs: outputs, environment: environment)
             } catch {
-                endOutputOperation(project.id)
-                store?.setStageOutcome(stage, for: project.id, to: .failed)
-                store?.refreshArtifacts()
+                store.setStageOutcome(stage, for: project.id, to: .failed)
                 log("Could not prepare project: \(error.localizedDescription)", for: project.id)
-                if error is ProjectConfigDocument.SettingsRevisionConflict { store?.offerSettingsReload(for: project.id) }
-            }
-        }
-    }
-
-    private func startProcess(stage: Stage, project: ProjectRecord, configURL: URL, environment: EnvironmentConfig) {
-        guard !isManagingOutputs(project.id), runs[project.id] == nil else { return }
-        do {
-            let outputs = try outputsFor(project)
-            beginOutputOperation(project.id)
-            Task { @MainActor in
-                defer { endOutputOperation(project.id); store?.refreshArtifacts() }
-                do {
-                    if stage == .preprocessing {
-                        guard let store,
-                              try await outputs.prepareSimulation(confirmReset: { await store.confirmSimulationReset() }) else { return }
-                    }
-                    try await Task.detached(priority: .userInitiated) {
-                        try outputs.begin(GeneratedOutputManifest.OutputStage(rawValue: stage.rawValue.capitalized)!)
-                    }.value
-                    await launchProcess(stage: stage, project: project, configURL: configURL, outputs: outputs, environment: environment)
-                } catch {
-                    store?.setStageOutcome(stage, for: project.id, to: .failed)
-                    log("Could not track project outputs: \(error.localizedDescription)", for: project.id)
+                if error is ProjectConfigDocument.SettingsRevisionConflict {
+                    store.offerSettingsReload(for: project.id)
+                } else {
+                    store.showProjectError("Could not start \(stage.title) for “\(project.name)”", error)
                 }
             }
-        } catch {
-            store?.setStageOutcome(stage, for: project.id, to: .failed)
-            log("Could not track project outputs: \(error.localizedDescription)", for: project.id)
         }
     }
 
@@ -141,6 +133,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
         } catch {
             store?.setStageOutcome(stage, for: project.id, to: .failed)
             log("Could not start \(stage.title): \(error.localizedDescription)", for: project.id)
+            store?.showProjectError("Could not start \(stage.title) for “\(project.name)”", error)
             do { try await Task.detached { try outputs.complete() }.value }
             catch { log("Output tracking is pending; it will be retried before reset.", for: project.id) }
             return
@@ -194,6 +187,7 @@ final class PipelineRunner: NSObject, ObservableObject, UNUserNotificationCenter
             activity?.liveStatusByProject[project.id] = "Could not start · \(stage.title)"
             store?.refreshArtifacts()
             log("Could not start \(stage.title): \(error.localizedDescription)", for: project.id)
+            store?.showProjectError("Could not start \(stage.title) for “\(project.name)”", error)
             do { try await Task.detached { try outputs.complete() }.value }
             catch { log("Output tracking is pending; it will be retried before reset.", for: project.id) }
         }

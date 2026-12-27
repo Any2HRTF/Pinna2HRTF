@@ -549,6 +549,9 @@ def prepare_scan(config, logger=print):
                                     "metrics": mesh_metrics(ready)}
         if signature != preparation_signature(settings, cached=False):
             raise ValueError("The source scan changed during preparation; outputs were not published.")
+        from .Outputs import check_output_replacements
+        destinations = [output / f"{side.title()}.stl" for side in report["ears"]]
+        check_output_replacements(config.paths.output_dir, [output / "mesh_preparation.json", *destinations])
         output.mkdir(parents=True, exist_ok=True)
         for side in report["ears"]:
             shutil.copy2(work / f"{side.title()}.stl", output / f"{side.title()}.stl")

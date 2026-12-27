@@ -12,6 +12,10 @@ enum PipelineConfigWriter {
             throw ProjectValidation.Failure(message: issue.message)
         }
         let output = URL(fileURLWithPath: project.saveLocation)
+        let configURL = output.appendingPathComponent("Project Settings.yaml")
+        if project.settingsRevision == nil && FileManager.default.fileExists(atPath: configURL.path) {
+            throw ProjectConfigDocument.SettingsRevisionConflict(message: "The folder already contains project settings.")
+        }
         let manualPositions = Dictionary(uniqueKeysWithValues: EarSide.allCases.compactMap { side in status.microphonePosition(side).map { (side, $0) } })
         var prepared = project
         if project.inputHandling == .copy && project.scanPreparation.enabled {
@@ -25,13 +29,12 @@ enum PipelineConfigWriter {
                 prepared.rightEar = try copyInput(project.rightEar, to: output.appendingPathComponent("Input/Right"))
             }
         }
-        let configURL = output.appendingPathComponent("Project Settings.yaml")
         let generated = mapping(project: prepared, environment: environment, manualPositions: manualPositions)
         var request: [String: Any] = ["config": generated, "path": configURL.path, "preserve_fields": true, "merge": true]
         if let stage { request["stage"] = stage.rawValue }
         if let revision = project.settingsRevision {
             request["revision"] = revision
-        } else if !FileManager.default.fileExists(atPath: configURL.path) {
+        } else {
             request["revision"] = NSNull()
         }
         if let preserved = project.preservedConfigJSON {
