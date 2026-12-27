@@ -216,6 +216,8 @@ public partial class MainWindow : Window
     readonly ToggleSwitch closeHolesBox = new() { IsOn = true };
     readonly Button alignScanButton = new() { Content = "Align head scan…" };
     readonly Button applyScanAlignmentButton = new() { Content = "Save alignment", IsEnabled = false };
+    readonly ToggleSwitch automaticInstancesBox = new();
+    readonly ToggleSwitch keepComputerAwakeBox = new();
     readonly ToggleSwitch adaptiveFmmLengthBox = new();
     readonly ToggleSwitch normalizeHrtfsBox = new();
     readonly ToggleSwitch resampleHrirsBox = new();
@@ -1333,6 +1335,10 @@ public partial class MainWindow : Window
             (p, value) => p.Settings.ScanPreparation.CloseHoles = value),
         ["mesh_grading.skip"] = new(meshGradingBox, p => !p.Settings.Preprocessing.SkipMeshGrading,
             (p, value) => p.Settings.Preprocessing.SkipMeshGrading = !value),
+        ["numcalc.automatic_instances"] = new(automaticInstancesBox, p => p.Settings.NumCalc.AutomaticInstances,
+            (p, value) => p.Settings.NumCalc.AutomaticInstances = value),
+        ["numcalc.keep_computer_awake"] = new(keepComputerAwakeBox, p => p.Settings.NumCalc.KeepComputerAwake,
+            (p, value) => p.Settings.NumCalc.KeepComputerAwake = value),
         ["numcalc.adaptive_fmm"] = new(adaptiveFmmLengthBox, p => p.Settings.NumCalc.AdaptiveFmmLength,
             (p, value) => p.Settings.NumCalc.AdaptiveFmmLength = value),
         ["postprocessing.normalize"] = new(normalizeHrtfsBox, p => p.Settings.Postprocessing?.Normalize ?? true,

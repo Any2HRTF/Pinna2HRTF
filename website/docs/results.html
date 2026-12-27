@@ -56,6 +56,8 @@
 <section id="run-and-monitor">
 <div class="text"><h2>Run it</h2>
 <p>More parallel instances are faster but need more memory. Another instance starts only when enough memory is free for it. You can also cap the CPU load.</p>
+<p>Turn on <b>Choose instances automatically</b> to let the app decide. It starts the largest frequency step that fits in the free memory, up to one step per processor core, and leaves some memory for other programs. If no step fits, it runs the smallest one alone. The results are the same. With 16 GB of memory it often runs only one or two steps at once, and closing other programs helps. Calculate one project at a time. Two projects that run together can use too much memory.</p>
+<p><b>Keep computer awake</b> prevents sleep while NumCalc runs. It is on by default and also works on battery. The display can still turn off, and closing the lid still puts a laptop to sleep.</p>
 <p>Leave <b>Adaptive FMM expansion length</b> as it is unless you know why you want to change it.</p></div>
 <div class="side"><figure><a href="../assets/screenshots/numcalc-settings.jpg" data-light-href="../assets/screenshots/numcalc-settings.jpg" data-dark-href="../assets/screenshots/numcalc-settings-dark.png"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/screenshots/numcalc-settings-dark.png"><img src="../assets/screenshots/numcalc-settings.jpg" alt="Calculation settings with parallel instances and CPU limit" width="2484" height="1600" loading="lazy"></picture></a></figure></div></section>
 

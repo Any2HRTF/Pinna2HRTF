@@ -144,6 +144,15 @@ acoustic_torso:
   --mesh-grading-executable External/bin/hrtf_mesh_grading \
   --Mesh2HRTF-path External/src/Mesh2HRTF/mesh2hrtf</code></pre></div></section>
 
+<section id="parallel-calculation">
+<div class="text"><h2>Parallel calculation</h2>
+<p>Set <code>numcalc.automatic_instances: true</code> to run as many frequency steps at once as the processor cores and the free memory allow. It replaces <code>max_instances</code>, <code>max_cpu_load</code>, <code>wait_time</code> and <code>starting_order</code>. <code>max_ram_load_gb</code> still limits the memory. Steps that need more memory than the computer has are left out, and the command fails after the others have finished.</p>
+<p><code>numcalc.keep_computer_awake</code> is on by default and prevents sleep during a calculation on Mac and Windows.</p>
+<p>Neither setting affects Slurm jobs. Versions before these settings existed can't open a settings file that contains them.</p></div>
+<div class="side"><pre><code>numcalc:
+  automatic_instances: true
+  keep_computer_awake: true</code></pre></div></section>
+
 <section id="slurm">
 <div class="text"><h2>Slurm</h2>
 <p>Set <code>numcalc.mode: slurm</code> and your partition, QoS, memory, time limit and array size. Submit again to continue an interrupted run. Finished frequencies are skipped.</p>

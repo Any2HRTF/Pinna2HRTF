@@ -215,6 +215,8 @@ struct ProjectSettingField {
         .init("preprocessing.skip_mesh_grading", .flag(\.settings.preprocessing.meshGradingSkipped)),
         .init("numcalc.max_instances", .number(\.settings.numcalc.maxInstances)),
         .init("numcalc.max_cpu_load", .number(\.settings.numcalc.maxCPULoad)),
+        .init("numcalc.automatic_instances", .flag(\.settings.numcalc.automaticInstances)),
+        .init("numcalc.keep_computer_awake", .flag(\.settings.numcalc.keepComputerAwake)),
         .init("numcalc.adaptive_fmm_length", .flag(\.settings.numcalc.adaptiveFmmLength)),
         .init("postprocessing.output_sofa_dir", .optionalText(\.settings.postprocessing.outputFolder)),
         .init("postprocessing.normalize", .flag(\.settings.postprocessing.normalize)),

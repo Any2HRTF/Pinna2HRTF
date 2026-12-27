@@ -203,11 +203,25 @@ struct HeadTorsoDefaultsSections: View {
     }
 }
 
-struct AdaptiveFMMDefaultToggle: View {
+struct CalculationDefaultsRows: View {
+    @Binding var maxInstances: Int
+    @Binding var maxCPULoad: Int
     @AppStorage(AppPreferences.workflow) private var workflowJSON = ""
 
+    private var defaults: WorkflowDefaults { WorkflowDefaults(workflowJSON) }
+
     var body: some View {
-        HelpToggle("Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: WorkflowDefaults(workflowJSON).flag("adaptive_fmm_length"))
+        HelpToggle("Choose instances automatically", helpID: "numcalc.automatic_instances", isOn: defaults.flag("automatic_instances"))
+        if !defaults.flag("automatic_instances").wrappedValue {
+            HelpRow("Parallel NumCalc instances", helpID: "numcalc.parallel_instances") {
+                NumberStepperField(title: "Parallel NumCalc instances", helpID: "numcalc.parallel_instances", value: $maxInstances, range: SettingsCatalog.range("numcalc.parallel_instances"))
+            }
+            HelpRow("CPU load limit (%)", helpID: "numcalc.cpu_limit") {
+                NumberStepperField(title: "CPU load limit (%)", helpID: "numcalc.cpu_limit", value: $maxCPULoad, range: SettingsCatalog.range("numcalc.cpu_limit"))
+            }
+        }
+        HelpToggle("Keep computer awake", helpID: "numcalc.keep_computer_awake", isOn: defaults.flag("keep_computer_awake"))
+        HelpToggle("Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: defaults.flag("adaptive_fmm_length"))
     }
 }
 
