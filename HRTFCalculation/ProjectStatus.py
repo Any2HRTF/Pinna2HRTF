@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .Config import PipelineConfig
+from .Config import PipelineConfig, evaluation_grid_missing
 from .FileIdentity import mesh_identity_matches
 from .NumCalc import frequency_step_complete
 from .Outputs import output_location_conflict, protected_inputs, sofa_folder_prefix
@@ -347,6 +347,10 @@ class ProjectStatus:
             return "Choose a separate SOFA folder that does not contain inputs or project work."
         return None
 
+    @cached_property
+    def grid_missing(self):
+        return evaluation_grid_missing(self.config)
+
     def blocked_reason(self, stage, completed):
         if not self.pipeline_sides:
             return "Choose at least one ear mesh."
@@ -373,6 +377,8 @@ class ProjectStatus:
             if not self.config.inference.model_config_file.exists() or not self.config.inference.model_checkpoint.exists():
                 return "The selected model or checkpoint is missing."
         if stage == "preprocessing":
+            if self.grid_missing:
+                return f"Evaluation grid not found: {paths.evaluation_grid}. Choose the folder again."
             if self.config.inference.use_predictions_for_preprocessing and ("inference" not in completed or self.outcome("inference")):
                 return "Run Mesh2PPM first."
             if self.config.manual_ppm.enabled:
@@ -462,6 +468,8 @@ class ProjectStatus:
             return ""
         if needs_rerun:
             return "Simulation setup is out of date"
+        if self.grid_missing:
+            return "Evaluation grid not found"
         for stage, text in (("postprocessing", "HRTFs ready"), ("numcalc", "Simulation complete"), ("preprocessing", "Simulation ready")):
             if stage in completed:
                 return text
@@ -471,6 +479,8 @@ class ProjectStatus:
 
     def report(self, include_solver_results=True):
         completed = {stage for stage in STAGES if (include_solver_results or stage != "numcalc") and self.complete(stage)}
+        if self.grid_missing:
+            completed -= {"preprocessing", "numcalc", "postprocessing"}
         needs_rerun = "preprocessing" in completed and not self.receipt_current("preprocessing")
         stages = {}
         for stage in STAGES:
@@ -510,6 +520,7 @@ class ProjectStatus:
             "output_location_conflict": self.conflict,
             "scan_preparation_current": bool(self.output) and self.scan_preparation_current,
             "preprocessing_needs_rerun": needs_rerun,
+            "evaluation_grid_missing": self.grid_missing,
             "checking_solver_results": not include_solver_results,
         }
 

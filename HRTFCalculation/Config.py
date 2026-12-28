@@ -15,6 +15,7 @@ DEFAULT_HEAD_TAPER_PERCENT = 20.0
 DEFAULT_HEAD_RADIUS_FACTOR = 1.01
 DEFAULT_EVALUATION_GRID = "ARI_Grid"
 BUNDLED_EVALUATION_GRID_PATH = Path(__file__).resolve().parent / "EvaluationGrids" / DEFAULT_EVALUATION_GRID
+EVALUATION_GRID_FILES = ("Nodes.txt", "Elements.txt")
 OUTPUT_DIR_REQUIRED = "Set paths.output_dir to a writable project folder. Only settings loaded from a YAML file default to that file's folder."
 
 
@@ -390,6 +391,10 @@ def evaluation_grid_path(config: PipelineConfig) -> Path:
     if not grid.is_absolute():
         return config.paths.mesh2hrtf_path / "Mesh2Input" / "EvaluationGrids" / "Data" / grid
     return grid
+
+
+def evaluation_grid_missing(config: PipelineConfig) -> bool:
+    return not all((evaluation_grid_path(config) / name).is_file() for name in EVALUATION_GRID_FILES)
 
 
 def settings_text(raw: bytes) -> str:

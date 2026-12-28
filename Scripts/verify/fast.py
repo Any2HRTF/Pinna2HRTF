@@ -207,6 +207,43 @@ def status_reports_the_next_step_without_writing(workspace):
 
 
 @check
+def moved_project_recovers_only_its_own_evaluation_grid(workspace):
+    folder, config, revision = new_project(workspace)
+    missing = workspace.folder / "old place" / "My Grid"
+    config["paths"]["evaluation_grid"] = str(missing)
+    workspace.request("project", "save", path=str(folder / SETTINGS), config=config, revision=revision)
+    used = folder / "Projects" / "Right" / "EvaluationGrids" / "Grid_0123456789ab"
+    grid = {name: digest(write(used / name, f"{name} of the calculation\n")) for name in ("Nodes.txt", "Elements.txt")}
+    record = folder / ".pinna2hrtf-preprocessing-inputs-v1.json"
+    request = {"path": str(folder / SETTINGS), "folder": str(folder), "as_saved": True}
+
+    def loaded_grid():
+        return Path(workspace.request("project", "load", **request)["config"]["paths"]["evaluation_grid"])
+
+    require_equal(loaded_grid(), missing, "missing grid without a record of the simulation")
+    write(record, json.dumps({"ears": {"right": {"grid": {**grid, "Nodes.txt": "0" * 64}}}}))
+    require_equal(loaded_grid(), missing, "missing grid when the project holds a different one")
+    require(not (folder / "Input" / "EvaluationGrids").exists(), "a different evaluation grid was copied")
+    status = workspace.request("project", "status", config=config)
+    require(status["evaluation_grid_missing"] and str(missing) in (status["stages"]["preprocessing"]["blocked_reason"] or ""), "the missing evaluation grid is not named")
+    write(record, json.dumps({"ears": {"right": {"grid": grid}}}))
+    before = contents(folder)
+    require_equal(Path(workspace.request("project", "load", path=request["path"])["config"]["paths"]["evaluation_grid"]), missing, "grid when only reading the settings")
+    require_equal(contents(folder), before, "project files after reading the settings")
+    reply = workspace.request("project", "load", **request)
+    recovered = folder / "Input" / "EvaluationGrids" / "My Grid"
+    require_equal(Path(reply["config"]["paths"]["evaluation_grid"]), recovered, "recovered grid")
+    require(any(str(missing) in warning for warning in reply["warnings"]), "the recovered grid is not reported")
+    require_equal({name: digest(recovered / name) for name in grid}, grid, "contents of the recovered grid")
+    write(recovered / "Nodes.txt", "edited\n")
+    require_equal(loaded_grid(), missing, "grid when the recovered copy was changed")
+    require_equal((recovered / "Nodes.txt").read_text(encoding="utf-8"), "edited\n", "changed copy after loading")
+    shutil.copy2(used / "Nodes.txt", recovered / "Nodes.txt")
+    shutil.rmtree(folder / "Projects")
+    require_equal(loaded_grid(), recovered, "grid after loading again without the solver files")
+
+
+@check
 def duplicate_is_independent(workspace):
     folder, config, _ = new_project(workspace)
     before = contents(folder)

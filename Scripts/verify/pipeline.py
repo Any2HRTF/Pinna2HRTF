@@ -194,6 +194,20 @@ def result_checks(project, prepared, cancelled, results_folder):
             require(workspace.request("project", "verify-outputs", config=config, stage=stage)["valid"], f"{stage} results are reported as incomplete")
         require_equal(contents(copied), before, "project files after asking for the status")
 
+    def moved_project_without_its_evaluation_grid_stays_finished(workspace):
+        copied = copy_of_project(workspace)
+        settings = copied / "project.yaml"
+        config = yaml.safe_load(settings.read_text(encoding="utf-8"))
+        config["paths"]["evaluation_grid"] = str(workspace.folder / "old place" / "ARI_Grid")
+        settings.write_text(yaml.safe_dump(config), encoding="utf-8")
+        config = workspace.request("project", "load", path=str(settings))["config"]
+        status = workspace.request("project", "status", config=config, include_solver_results=True)
+        require_equal(status["summary"], "Evaluation grid not found", "summary without the evaluation grid")
+        config = workspace.request("project", "load", path=str(settings), folder=str(copied))["config"]
+        status = workspace.request("project", "status", config=config, include_solver_results=True)
+        for stage in ("preprocessing", "numcalc", "postprocessing"):
+            require_equal(status["stages"][stage]["state"], "done", f"state of {stage} with the recovered grid")
+
     def whole_head_with_closed_holes_gives_the_same_levels(workspace):
         whole = workspace.folder / "Whole head"
         (whole / "Input").mkdir(parents=True)

@@ -310,6 +310,7 @@ struct ProjectInspectorView: View {
         Section("Frequencies") {
             PathField("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", text: text(\.settings.preprocessing.evaluationGrid), mode: .directory,
                       defaultName: Defaults.evaluationGrid)
+            if store.selectedProjectStatus?.evaluationGridMissing == true { FieldWarning("Evaluation grid not found") }
             LabeledTextField("Max frequency", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
             numberRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
             if let settings = store.library.selectedProject?.settings.preprocessing {

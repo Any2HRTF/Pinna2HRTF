@@ -7,7 +7,7 @@ import json
 import os
 import stat as stat_module
 import tempfile
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import sys
 import uuid
@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 import yaml
 
 from . import __version__
-from .Config import DEFAULT_EVALUATION_GRID, RETIRED_SETTINGS, PipelineConfig, config_from_text, default_resource, settings_text
+from .Config import DEFAULT_EVALUATION_GRID, EVALUATION_GRID_FILES, RETIRED_SETTINGS, PipelineConfig, config_from_text, default_resource, evaluation_grid_missing, settings_text
 from .FileIdentity import file_lock, replace_text, sha256, windows_mesh_identity, write_json
 from .MicrophonePlacement import ignore_stale_placements, placements_path, read_placements, statuses, updated_placements
 
@@ -507,7 +507,7 @@ def new_project_workflow(values: dict) -> dict:
 
 def validate_grid(command: dict) -> dict:
     grid = Path(command["path"]).expanduser().resolve()
-    if not all((grid / name).is_file() for name in ("Nodes.txt", "Elements.txt")):
+    if not all((grid / name).is_file() for name in EVALUATION_GRID_FILES):
         raise ValueError("Choose a folder with Nodes.txt and Elements.txt.")
     return {"path": str(grid)}
 
@@ -564,6 +564,36 @@ def read(command: dict) -> dict:
             "microphone_placements": statuses(config, placements) if config is not None else {}}
 
 
+def recorded_evaluation_grid(root: Path) -> dict | None:
+    from .RunConfig import PREPROCESSING_INPUT_RECEIPT
+    try:
+        ears = json.loads((root / PREPROCESSING_INPUT_RECEIPT).read_text(encoding="utf-8"))["ears"]
+        grids = [{name: ear["grid"][name] for name in EVALUATION_GRID_FILES} for ear in ears.values()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return grids[0] if grids and all(grid == grids[0] for grid in grids) else None
+
+
+def recover_evaluation_grid(config: PipelineConfig) -> Path | None:
+    root = config.paths.output_dir
+    recorded = recorded_evaluation_grid(root)
+    if recorded is None:
+        return None
+    destination = root / "Input" / "EvaluationGrids" / PureWindowsPath(config.paths.evaluation_grid).name
+    try:
+        if any((destination / name).exists() and sha256(destination / name) != digest for name, digest in recorded.items()):
+            return None
+        for pattern in ("Input/EvaluationGrids/*", "Projects/*/EvaluationGrids/*", "Intermediates/AcousticTorsoGrids/*/requested"):
+            for grid in sorted(root.glob(pattern)):
+                if all((grid / name).is_file() and sha256(grid / name) == digest for name, digest in recorded.items()):
+                    for name in recorded:
+                        copy_input(grid / name, destination)
+                    return destination
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def load(command: dict) -> dict:
     path = Path(command["path"]).expanduser().resolve()
     with settings_lock(path, create=False):
@@ -579,6 +609,11 @@ def load(command: dict) -> dict:
         relocated["paths"]["output_dir"] = str(new_root)
         config = PipelineConfig.model_validate(relocated)
     notices = []
+    if folder and evaluation_grid_missing(config):
+        recovered = recover_evaluation_grid(config)
+        if recovered:
+            notices.append(f"Evaluation grid not found: {config.paths.evaluation_grid}. The project now uses its own copy: {recovered}")
+            config.paths.evaluation_grid = str(recovered)
     ignore_stale_placements(config, notices.append)
     mapping = config.model_dump(mode="json")
     if as_saved:

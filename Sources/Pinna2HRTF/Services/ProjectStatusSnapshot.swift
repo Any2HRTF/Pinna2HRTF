@@ -32,6 +32,7 @@ struct ProjectStatusSnapshot {
         let outputLocationConflict: String?
         let scanPreparationCurrent: Bool
         let preprocessingNeedsRerun: Bool
+        let evaluationGridMissing: Bool
         let checkingSolverResults: Bool
     }
 
@@ -44,6 +45,7 @@ struct ProjectStatusSnapshot {
     var summary: String { reply.summary ?? "" }
     var numcalcStatus: String { reply.numcalcStatus }
     var preprocessingNeedsRerun: Bool { reply.preprocessingNeedsRerun }
+    var evaluationGridMissing: Bool { reply.evaluationGridMissing }
     var checkingSolverResults: Bool { reply.checkingSolverResults }
     var scanPreparationCurrent: Bool { reply.scanPreparationCurrent }
     var outputLocationConflict: String? { reply.outputLocationConflict }
