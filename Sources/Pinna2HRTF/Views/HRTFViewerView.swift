@@ -124,9 +124,9 @@ struct HRTFViewerView: View {
             if model.settings.display == .magnitude && model.settings.frequencyRange == .custom {
                 LabeledContent("Frequency range") {
                     HStack(spacing: 4) {
-                        TextField("Minimum", value: $model.settings.minimumFrequency, format: .number.grouping(.never)).labelsHidden().frame(width: 64)
+                        TextField("Minimum", value: $model.settings.minimumFrequency, format: DecimalFieldFormat()).labelsHidden().frame(width: 64)
                         Text("–")
-                        TextField("Maximum", value: $model.settings.maximumFrequency, format: .number.grouping(.never)).labelsHidden().frame(width: 64)
+                        TextField("Maximum", value: $model.settings.maximumFrequency, format: DecimalFieldFormat()).labelsHidden().frame(width: 64)
                         Text("Hz")
                     }
                 }
@@ -247,7 +247,7 @@ private struct HRTFReadout: View {
 
     var body: some View {
         if let cell = hover.cell, cell.row < plot.y.count, cell.column < plot.x.count {
-            Text("\(HRTFHeatmap.label(plot.x[cell.column], frequency: plot.xLabel.hasPrefix("Frequency"))) · \(Int(plot.y[cell.row].rounded()))° · \(plot.values[cell.row][cell.column], format: .number.precision(.fractionLength(1))) dB")
+            Text("\(HRTFHeatmap.label(plot.x[cell.column], frequency: plot.xLabel.hasPrefix("Frequency"))) · \(Int(plot.y[cell.row].rounded()))° · \(NumberText.decimal(plot.values[cell.row][cell.column], .fractionLength(1))) dB")
                 .font(.caption.monospacedDigit())
                 .padding(.horizontal, 8).padding(.vertical, 5)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
@@ -276,13 +276,13 @@ struct HRTFHeatmap: View {
     private let inset = EdgeInsets(top: 4, leading: 62, bottom: 42, trailing: 92)
 
     static func label(_ value: Double, frequency: Bool) -> String {
-        if frequency { return value >= 1000 ? "\((value / 1000).formatted(.number.precision(.fractionLength(0...2)))) kHz" : "\(Int(value.rounded())) Hz" }
-        return "\(value.formatted(.number.precision(.fractionLength(0...2)))) ms"
+        if frequency { return value >= 1000 ? "\(NumberText.decimal(value / 1000, .fractionLength(0...2))) kHz" : "\(Int(value.rounded())) Hz" }
+        return "\(NumberText.decimal(value, .fractionLength(0...2))) ms"
     }
 
     static func tickLabel(_ value: Double, frequency: Bool) -> String {
-        guard frequency else { return (value + 0).formatted(.number.precision(.fractionLength(0...2))) }
-        return value >= 1000 ? "\((value / 1000).formatted(.number.precision(.fractionLength(0...1))))k" : "\(Int(value.rounded()))"
+        guard frequency else { return NumberText.decimal(value + 0, .fractionLength(0...2)) }
+        return value >= 1000 ? "\(NumberText.decimal(value / 1000, .fractionLength(0...1)))k" : "\(Int(value.rounded()))"
     }
 
     static func axisTicks(_ values: [Double], logarithmic: Bool, count: Int) -> [Double] {

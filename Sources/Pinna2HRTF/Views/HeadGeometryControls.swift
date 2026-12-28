@@ -27,7 +27,7 @@ struct HeadGeometryControls: View {
         focused = true
         store.earDistanceFocusRequest = nil
     }
-    var body: some View {
+    @ViewBuilder var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             LabeledTextField("Ear distance from head center (mm)", helpID: "mesh2hrtf.ear_distance", text: Binding(get: { distance }, set: commit))
                 .focused($focused)
@@ -35,7 +35,7 @@ struct HeadGeometryControls: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if let values = store.geometryValues {
-                        Text("Left \(values.left.map { display($0) } ?? "—") mm · Right \(values.right.map { display($0) } ?? "—") mm")
+                        Text("Left \(values.left.map { NumberText.localized(display($0)) } ?? "—") mm · Right \(values.right.map { NumberText.localized(display($0)) } ?? "—") mm")
                             .textSelection(.enabled)
                     }
                     if !store.geometryMessage.isEmpty { Text(store.geometryMessage) }
@@ -44,10 +44,6 @@ struct HeadGeometryControls: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: Binding(get: { offset.isEmpty ? store.geometryValues.map { display($0.offset) } ?? "" : offset }, set: { value in
-                if !value.isEmpty, let current = store.geometryValues, value == display(current.offset) { return }
-                offset = value
-            }))
         }
         .disabled(store.selectedProjectIsRunning || store.geometryEditing)
         .onAppear { store.refreshGeometry(); sync() }
@@ -55,5 +51,10 @@ struct HeadGeometryControls: View {
         .onChange(of: store.geometryValues) { sync() }
         .onChange(of: store.library.selectedProjectID) { focused = false; sync() }
         .onChange(of: focused) { _, value in if value { editStart = distance } else { sync() } }
+        LabeledTextField("Ear offset (mm)", helpID: "head.ear_offset", text: Binding(get: { offset.isEmpty ? store.geometryValues.map { display($0.offset) } ?? "" : offset }, set: { value in
+            if !value.isEmpty, let current = store.geometryValues, value == display(current.offset) { return }
+            offset = value
+        }))
+        .disabled(store.selectedProjectIsRunning || store.geometryEditing)
     }
 }

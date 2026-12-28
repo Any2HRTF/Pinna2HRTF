@@ -91,7 +91,7 @@ struct PPMFittingView: View {
             Section("Distance") {
                 LabeledContent("Symmetric RMSE") {
                     if let metric = model.metrics.first(where: { $0.label == "Symmetric RMSE" }) {
-                        Text(metric.value.formatted(.number.precision(.fractionLength(3)).grouping(.never).locale(.posix))) + Text(" mm")
+                        Text(NumberText.decimal(metric.value, .fractionLength(3))) + Text(" mm")
                     } else {
                         Text("—")
                     }
@@ -101,7 +101,7 @@ struct PPMFittingView: View {
                 DisclosureGroup("Distance Details") {
                     ForEach(model.metrics) { metric in
                         LabeledContent(metric.label) {
-                            Text(metric.value.formatted(.number.precision(.fractionLength(3)).grouping(.never).locale(.posix))) + Text(" mm")
+                            Text(NumberText.decimal(metric.value, .fractionLength(3))) + Text(" mm")
                         }
                         .monospacedDigit()
                     }
@@ -230,7 +230,7 @@ private struct PPMFittingParameterRow: View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent(parameterLabel) {
                 HStack(spacing: 4) {
-                    TextField(parameterLabel, value: value, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
+                    TextField(parameterLabel, value: value, format: DecimalFieldFormat(fractionDigits: 2...2))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)

@@ -232,7 +232,7 @@ struct HRTFDirectionSphere: View {
             })
             .overlay(alignment: .bottom) {
                 if let hovered, hovered < directions.azimuth.count {
-                    Text("\(directions.title(hovered)) · \(level(hovered, column: column), format: .number.precision(.fractionLength(1))) dB")
+                    Text("\(directions.title(hovered)) · \(NumberText.decimal(level(hovered, column: column), .fractionLength(1))) dB")
                         .font(.caption.monospacedDigit())
                         .padding(.horizontal, 8).padding(.vertical, 4)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))

@@ -114,7 +114,7 @@ struct ProjectInspectorView: View {
             }
         }
         if store.library.selectedProject?.scanPreparation.enabled == true {
-            Section("Head Scan") {
+            Section("Head scan") {
                 SettingToggle(title: "Simulate whole head", helpID: "scan.whole_head", isOn: wholeHead)
                 if usesWholeHead {
                     SettingToggle(title: "Close holes", helpID: "scan.close_holes", isOn: binding(\.scanPreparation.closesHoles, default: true))
@@ -132,12 +132,14 @@ struct ProjectInspectorView: View {
                     .toggleStyle(.checkbox)
                 }
                 if !usesWholeHead {
-                    DisclosureGroup("Ear Cropping & Remeshing") {
-                        LabeledTextField("Target edge length (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
-                        LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
-                        LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
-                        LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: binding(\.scanPreparation.sideMinMM, default: ""))
-                        LabeledTextField("Outer crop limit (mm)", helpID: "scan.side_max", text: binding(\.scanPreparation.sideMaxMM, default: ""))
+                    DisclosureGroup("Ear cropping & remeshing") {
+                        SettingGroupContent {
+                            LabeledTextField("Target edge length (mm)", helpID: "scan.target_edge", text: binding(\.scanPreparation.targetEdgeMM, default: ""))
+                            LabeledTextField("Left crop margin (mm)", helpID: "scan.left_margin", text: binding(\.scanPreparation.leftMarginMM, default: ""))
+                            LabeledTextField("Right crop margin (mm)", helpID: "scan.right_margin", text: binding(\.scanPreparation.rightMarginMM, default: ""))
+                            LabeledTextField("Inner crop limit (mm)", helpID: "scan.side_min", text: binding(\.scanPreparation.sideMinMM, default: ""))
+                            LabeledTextField("Outer crop limit (mm)", helpID: "scan.side_max", text: binding(\.scanPreparation.sideMaxMM, default: ""))
+                        }
                     }
                 }
             }
@@ -175,7 +177,7 @@ struct ProjectInspectorView: View {
             }
         }
         if !usesWholeHead {
-            Section("Ear Canal") {
+            Section("Ear canal") {
                 choiceRow("Canal closure", id: "ear.canal_closure", options: [("legacy", "Direct"), ("interpolated", "Interpolated")])
             }
         }
@@ -228,6 +230,7 @@ struct ProjectInspectorView: View {
                     Button("Fit…") { store.beginManualPPMFitting(side) }
                         .disabled(!canFitManually(side))
                 }
+                .fixedSize()
             } label: {
                 Text("\(side.title) ear")
             }
@@ -283,12 +286,14 @@ struct ProjectInspectorView: View {
 
     @ViewBuilder var earAttachmentSection: some View {
         Section {
-            DisclosureGroup("Ear Attachment") {
-                choiceRow("Head opening", id: "attachment.cut_mode", options: [("ellipse", "Ellipse"), ("projected_footprint", "Bounding box"), ("exact", "Ear outline")])
-                if earCutMode == "ellipse" { LabeledTextField("Opening clearance", helpID: "attachment.clearance", text: preprocessingField("attachment.clearance")) }
-                if earCutMode == "projected_footprint" { LabeledTextField("Opening margin (mm)", helpID: "attachment.margin", text: preprocessingField("attachment.margin")) }
-                LabeledTextField("Smoothing passes", helpID: "attachment.smoothing_passes", text: preprocessingField("attachment.smoothing_passes"))
-                LabeledTextField("Smoothing strength", helpID: "attachment.smoothing_strength", text: preprocessingField("attachment.smoothing_strength"))
+            DisclosureGroup("Ear attachment") {
+                SettingGroupContent {
+                    choiceRow("Head opening", id: "attachment.cut_mode", options: [("ellipse", "Ellipse"), ("projected_footprint", "Bounding box"), ("exact", "Ear outline")])
+                    if earCutMode == "ellipse" { LabeledTextField("Opening clearance", helpID: "attachment.clearance", text: preprocessingField("attachment.clearance")) }
+                    if earCutMode == "projected_footprint" { LabeledTextField("Opening margin (mm)", helpID: "attachment.margin", text: preprocessingField("attachment.margin")) }
+                    LabeledTextField("Smoothing passes", helpID: "attachment.smoothing_passes", text: preprocessingField("attachment.smoothing_passes"))
+                    LabeledTextField("Smoothing strength", helpID: "attachment.smoothing_strength", text: preprocessingField("attachment.smoothing_strength"))
+                }
             }
         }
     }
@@ -311,7 +316,7 @@ struct ProjectInspectorView: View {
             PathField("Evaluation grid", helpID: "mesh2hrtf.evaluation_grid", text: text(\.settings.preprocessing.evaluationGrid), mode: .directory,
                       defaultName: Defaults.evaluationGrid)
             if store.selectedProjectStatus?.evaluationGridMissing == true { FieldWarning("Evaluation grid not found") }
-            LabeledTextField("Max frequency", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
+            LabeledTextField("Max frequency (Hz)", helpID: "mesh2hrtf.max_frequency", text: binding(\.settings.preprocessing.maxFrequency, default: ""))
             numberRow("Frequency steps (including 0 Hz)", helpID: "mesh2hrtf.frequency_steps", value: clampedInt(binding(\.settings.preprocessing.frequencyStepCount, default: ""), rule: "mesh2hrtf.frequency_steps", config: "preprocessing.frequency_step_count"), range: SettingsCatalog.range("mesh2hrtf.frequency_steps"))
             if let settings = store.library.selectedProject?.settings.preprocessing {
                 FrequencySpacingRow(maximumFrequency: Int(settings.maxFrequency), steps: Int(settings.frequencyStepCount))
@@ -319,9 +324,9 @@ struct ProjectInspectorView: View {
         }
         Section {
             ToggleDisclosureGroup(title: "Mesh grading", helpID: "mesh_grading.skip", isOn: meshGrading) {
-                LabeledTextField("Min edge length", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
-                LabeledTextField("Max edge length", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""))
-                LabeledTextField("Max error", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
+                LabeledTextField("Min edge length (mm)", helpID: "mesh_grading.min_edge_length", text: binding(\.settings.preprocessing.meshMinEdgeLength, default: ""))
+                LabeledTextField("Max edge length (mm)", helpID: "mesh_grading.max_edge_length", text: binding(\.settings.preprocessing.meshMaxEdgeLength, default: ""))
+                LabeledTextField("Max error (mm)", helpID: "mesh_grading.max_error", text: binding(\.settings.preprocessing.meshMaxError, default: ""))
                 LabeledTextField("Gamma", helpID: "mesh_grading.gamma", text: binding(\.settings.preprocessing.meshGamma, default: ""))
                 LabeledTextField("Gamma opposite", helpID: "mesh_grading.gamma_opposite", text: binding(\.settings.preprocessing.meshGammaOpposite, default: ""))
             }

@@ -78,7 +78,7 @@ struct MeshEditorView: View {
         } status: {
             if model.busy { ProgressView().controlSize(.small) }
             if model.faceCount > 0 {
-                Text("\(model.faceCount.formatted()) faces")
+                Text("\(NumberText.count(model.faceCount)) faces")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
@@ -130,7 +130,7 @@ struct MeshEditorView: View {
     private var selectionSection: some View {
         Section("Selection") {
             LabeledContent("Selected faces") {
-                Text(model.selectedFaces.count.formatted()).monospacedDigit()
+                Text(NumberText.count(model.selectedFaces.count)).monospacedDigit()
             }
             Toggle("Select through mesh", isOn: $model.throughSelection)
             if NavigableSCNView.hasTouchDisplay {
@@ -187,9 +187,9 @@ struct MeshEditorView: View {
         Section("Plane Settings") {
             LabeledContent("Normal") {
                 HStack(spacing: 6) {
-                    TextField("X", value: $model.planeNormalX, format: .number.grouping(.never).locale(.posix)).accessibilityLabel("Plane normal X")
-                    TextField("Y", value: $model.planeNormalY, format: .number.grouping(.never).locale(.posix)).accessibilityLabel("Plane normal Y")
-                    TextField("Z", value: $model.planeNormalZ, format: .number.grouping(.never).locale(.posix)).accessibilityLabel("Plane normal Z")
+                    TextField("X", value: $model.planeNormalX, format: DecimalFieldFormat()).accessibilityLabel("Plane normal X")
+                    TextField("Y", value: $model.planeNormalY, format: DecimalFieldFormat()).accessibilityLabel("Plane normal Y")
+                    TextField("Z", value: $model.planeNormalZ, format: DecimalFieldFormat()).accessibilityLabel("Plane normal Z")
                 }
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)
@@ -209,7 +209,7 @@ struct MeshEditorView: View {
                 }
             }
             LabeledContent("Offset (mm)") {
-                TextField("Offset (mm)", value: $model.planeOffset, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
+                TextField("Offset (mm)", value: $model.planeOffset, format: DecimalFieldFormat(fractionDigits: 2...2))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
@@ -221,14 +221,14 @@ struct MeshEditorView: View {
             Toggle("Fit plane preview to mesh", isOn: $model.fitPlanePreview)
             if !model.fitPlanePreview {
                 LabeledContent("Width (mm)") {
-                    TextField("Width (mm)", value: $model.planePreviewWidth, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
+                    TextField("Width (mm)", value: $model.planePreviewWidth, format: DecimalFieldFormat(fractionDigits: 2...2))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 80)
                 }
                 LabeledContent("Height (mm)") {
-                    TextField("Height (mm)", value: $model.planePreviewHeight, format: .number.precision(.fractionLength(2)).grouping(.never).locale(.posix))
+                    TextField("Height (mm)", value: $model.planePreviewHeight, format: DecimalFieldFormat(fractionDigits: 2...2))
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)

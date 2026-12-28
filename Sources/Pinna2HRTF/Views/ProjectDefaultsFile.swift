@@ -22,24 +22,6 @@ struct HelpRow<Content: View>: View {
     }
 }
 
-struct HelpToggle: View {
-    let title: String
-    let helpID: String
-    @Binding var isOn: Bool
-
-    init(_ title: String, helpID: String, isOn: Binding<Bool>) {
-        self.title = title
-        self.helpID = helpID
-        self._isOn = isOn
-    }
-
-    var body: some View {
-        Toggle(isOn: $isOn) {
-            SettingLabel(title: title, helpID: helpID)
-        }
-    }
-}
-
 enum ProjectDefaultsFile {
     static let preferenceKeys = [
         AppPreferences.projectDirectory, AppPreferences.inputHandling, AppPreferences.evaluationGrid,

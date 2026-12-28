@@ -9,7 +9,7 @@ struct HeadDimensionsView: View {
     private static let captionHeight: CGFloat = 16
 
     private func millimetres(_ value: Double) -> String {
-        "\(value.formatted(.number.precision(.fractionLength(1)).locale(.current))) mm"
+        "\(NumberText.decimal(value, .fractionLength(1))) mm"
     }
 
     private var summary: String {
@@ -99,7 +99,7 @@ struct HeadDimensionsView: View {
                       label: millimetres(values.headHeight), vertical: true, in: context)
 
             for (title, x) in [("Top", top.x), ("Front", front.x)] {
-                context.draw(Text(title).font(.caption2).foregroundStyle(.tertiary), at: CGPoint(x: x, y: 0), anchor: .top)
+                context.draw(Text(title).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: x, y: 0), anchor: .top)
             }
         }
         .frame(height: 170)
@@ -124,7 +124,7 @@ struct TorsoDimensionsView: View {
     var neckHeight: Double? = nil
 
     private func millimetres(_ value: Double) -> String {
-        "\(value.formatted(.number.precision(.fractionLength(1)).locale(.current))) mm"
+        "\(NumberText.decimal(value, .fractionLength(1))) mm"
     }
 
     private var summary: String {
@@ -193,7 +193,7 @@ struct TorsoDimensionsView: View {
                         dimensions.addLine(to: CGPoint(x: right + 3, y: y))
                     }
                     context.stroke(dimensions, with: .color(Color(nsColor: .tertiaryLabelColor)), lineWidth: 1)
-                    context.draw(Text(view == 0 ? "Top" : "Front").font(.caption2).foregroundStyle(.tertiary), at: CGPoint(x: center.x, y: 3), anchor: .top)
+                    context.draw(Text(view == 0 ? "Top" : "Front").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: center.x, y: 3), anchor: .top)
                     context.draw(Text(millimetres(width)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary), at: CGPoint(x: center.x, y: bottom + 10))
                     var rotated = context
                     rotated.translateBy(x: right + 9, y: (shapeTop + shapeBottom) / 2)

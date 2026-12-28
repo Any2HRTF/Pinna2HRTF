@@ -117,7 +117,7 @@ struct SettingsPaneView: View {
                 .fixedSize()
             }
         } header: {
-            Text("Project Setup")
+            Text("Project setup")
         }
         ProjectDefaultsSections(store: store)
         HeadTorsoDefaultsSections()
@@ -134,7 +134,7 @@ struct SettingsPaneView: View {
             FrequencySpacingRow(maximumFrequency: maximumFrequency, steps: frequencySteps)
             SimulationDefaultsRows()
         } header: {
-            Text("Simulation Setup")
+            Text("Simulation setup")
         }
         Section {
             CalculationDefaultsRows(maxInstances: $maxInstances, maxCPULoad: $maxCPULoad)

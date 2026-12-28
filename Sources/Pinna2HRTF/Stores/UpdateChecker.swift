@@ -365,5 +365,5 @@ private struct UpdateProgressView: View {
 
     private var cancelButton: some View { Button("Cancel", action: cancel).keyboardShortcut(.cancelAction) }
 
-    private func size(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
+    private func size(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
 }

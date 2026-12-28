@@ -24,14 +24,11 @@ struct AcousticTorsoControls: View {
     }
 
     var body: some View {
-        Divider()
         number("Reflection gain", "gain")
         SettingToggle(title: "Apply torso shadow", helpID: "acoustic_torso.apply_shadow", isOn: flag("apply_shadow"))
         SettingToggle(title: "Normalize reflection mix", helpID: "acoustic_torso.normalize_reflection_mix", isOn: flag("normalize_reflection_mix"))
-        Divider()
         choice("Delay model", "delay_model", [("Algazi", "algazi"), ("Reijniers", "reijniers")])
         if settings.text("delay_model") == "reijniers" { number("Model source distance (m)", "model_source_distance_m") }
-        Divider()
         number("Maximum angular gap (°)", "max_angular_gap_deg")
     }
 }
@@ -53,21 +50,25 @@ struct AcousticTorsoDefaultsControls: View {
 
 struct AcousticTorsoGridStatus: View {
     let request: String
-    @State private var message = "Checking grid…"
+    @State private var summary = "Checking…"
+    @State private var message = ""
 
     var body: some View {
-        LabeledContent("Evaluation grid", value: message)
+        LabeledContent("Evaluation grid", value: summary)
+            .help(message)
             .task(id: request) {
-                message = "Checking grid…"
-                let result = await Task.detached { () -> String in
+                summary = "Checking…"
+                message = ""
+                let result = await Task.detached { () -> (summary: String, message: String) in
                     do {
                         let payload = try JSONSerialization.jsonObject(with: Data(request.utf8)) as? [String: Any] ?? [:]
                         let reply = try ProjectConfigDocument.request("acoustic-torso-status", payload)
                         let value = try JSONSerialization.jsonObject(with: reply) as? [String: Any]
-                        return value?["message"] as? String ?? "Grid status unavailable."
-                    } catch { return error.localizedDescription }
+                        let directions = (value?["simulation_directions"] as? Int).map { "\(NumberText.count($0)) directions" }
+                        return (directions ?? "Not prepared", value?["message"] as? String ?? "")
+                    } catch { return ("Unavailable", error.localizedDescription) }
                 }.value
-                if !Task.isCancelled { message = result }
+                if !Task.isCancelled { (summary, message) = result }
             }
     }
 }

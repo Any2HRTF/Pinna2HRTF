@@ -6,7 +6,7 @@ struct PressureStep: Decodable, Identifiable {
     let id: Int
     let frequency: Double?
     let surfaces: [String]
-    var label: String { frequency.map { String(format: "%.2f Hz", $0) } ?? "Step \(id)" }
+    var label: String { frequency.map { "\(NumberText.decimal($0, .fractionLength(2))) Hz" } ?? "Step \(id)" }
 }
 
 struct PressureFrame: Decodable {

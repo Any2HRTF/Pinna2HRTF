@@ -138,7 +138,7 @@ private struct SettingMeasurementRow: View {
 
     var body: some View {
         LabeledContent(title) {
-            Text("\(value.formatted(.number.precision(.fractionLength(0...precision)))) \(unit)")
+            Text("\(NumberText.decimal(value, .fractionLength(0...precision))) \(unit)")
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
@@ -161,6 +161,51 @@ struct FieldWarning: View {
 
 extension Locale {
     static let posix = Locale(identifier: "en_US_POSIX")
+}
+
+enum NumberText {
+    private static let shownLength = 7
+
+    static func localized(_ text: String) -> String {
+        guard let separator = Locale.current.decimalSeparator, separator != ".", Double(text) != nil else { return text }
+        return text.replacingOccurrences(of: ".", with: separator)
+    }
+
+    static func shortened(_ text: String) -> String {
+        guard text.count > shownLength, text.contains("."), let value = Double(text) else { return localized(text) }
+        let precision: FloatingPointFormatStyle<Double>.Configuration.Precision = abs(value) < 1 ? .significantDigits(1...5) : .fractionLength(0...3)
+        return decimal(value, precision)
+    }
+
+    static func decimal(_ value: Double, _ precision: FloatingPointFormatStyle<Double>.Configuration.Precision) -> String {
+        localized(value.formatted(.number.precision(precision).grouping(.never).locale(.posix)))
+    }
+
+    static func count(_ value: Int) -> String {
+        NumberFormatter.localizedString(from: value as NSNumber, number: .decimal)
+    }
+
+    static func stored(_ text: String) -> String {
+        guard let separator = Locale.current.decimalSeparator, separator != "." else { return text }
+        return text.replacingOccurrences(of: separator, with: ".")
+    }
+}
+
+struct DecimalFieldFormat: ParseableFormatStyle {
+    var fractionDigits = 0...6
+
+    var parseStrategy: Strategy { Strategy() }
+
+    func format(_ value: Double) -> String { NumberText.decimal(value, .fractionLength(fractionDigits)) }
+
+    struct Strategy: ParseStrategy {
+        func parse(_ text: String) throws -> Double {
+            guard let value = Double(NumberText.stored(text.trimmingCharacters(in: .whitespaces))), value.isFinite else {
+                throw CocoaError(.formatting)
+            }
+            return value
+        }
+    }
 }
 
 struct FieldCheck {
@@ -204,8 +249,44 @@ private struct FieldValidation: ViewModifier {
 }
 
 enum FieldWidth {
-    static let number: CGFloat = 96
+    static let number: CGFloat = 74
     static let text: CGFloat = 220
+}
+
+struct SettingResetButton: View {
+    let title: String
+    let helpID: String
+    let value: String
+    let hasError: Bool
+    let action: () -> Void
+    @Environment(\.fieldCheck) private var fieldCheck
+
+    private static let meshDerivedFields: Set = ["mesh2hrtf.ear_distance", "head.radius_mm", "head.ear_offset"]
+
+    private var isDefault: Bool {
+        let resetText = SettingsCatalog.resetText(helpID)
+        let current = resetText.isEmpty ? fieldCheck.formValues()[helpID] ?? value : value
+        if current == resetText { return true }
+        guard let number = Double(current), let defaultNumber = Double(resetText) else { return false }
+        return number == defaultNumber
+    }
+
+    var body: some View {
+        Group {
+            if hasError || !isDefault {
+                Button(action: action) {
+                    Image(systemName: "arrow.counterclockwise").frame(width: 20, height: 20).contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help(Self.meshDerivedFields.contains(helpID) ? "Reset from Meshes" : "Reset to Default")
+                .accessibilityLabel("Reset \(title)")
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: 20, height: 20)
+    }
 }
 
 struct LabeledTextField: View {
@@ -222,12 +303,16 @@ struct LabeledTextField: View {
     @FocusState private var focused: Bool
 
     private var editedText: Binding<String> {
-        Binding(get: { draft ?? text }, set: { draft = $0 })
+        Binding(get: { draft ?? shownText }, set: { draft = $0 })
     }
+
+    private var shownText: String { isNumber ? NumberText.shortened(text) : text }
 
     private func commit() {
         guard let submitted = draft else { return }
-        let value = isNumber && submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? SettingsCatalog.resetText(helpID) : submitted
+        if submitted == shownText { revert(); return }
+        let value = !isNumber ? submitted
+            : submitted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? SettingsCatalog.resetText(helpID) : NumberText.stored(submitted)
         if isNumber {
             let original = fieldCheck.formValues()[helpID] ?? text
             if value.isEmpty && original.isEmpty { revert(); return }
@@ -267,15 +352,18 @@ struct LabeledTextField: View {
     var body: some View {
         LabeledContent {
             VStack(alignment: .trailing, spacing: 4) {
-                HStack(spacing: 8) {
+                HStack(spacing: 2) {
                     if let note {
                         Text(note).foregroundStyle(.secondary)
+                    }
+                    if isNumber {
+                        SettingResetButton(title: title, helpID: helpID, value: text, hasError: draftMessage != nil) { draft = ""; commit() }
+                            .disabled(!fieldEnabled || !inputsEnabled)
                     }
                     TextField(title, text: editedText)
                         .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(isNumber ? .trailing : .leading)
-                        .padding(.trailing, isNumber ? 22 : 0)
                         .frame(minWidth: isNumber ? FieldWidth.number : 80, maxWidth: isNumber ? FieldWidth.number : FieldWidth.text)
                         .padding(.vertical, 3)
                         .disabled(!fieldEnabled || !inputsEnabled)
@@ -288,16 +376,7 @@ struct LabeledTextField: View {
                         }
                         .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                         .onChange(of: text) { _, _ in revert() }
-                        .overlay(alignment: .trailing) {
-                            if isNumber {
-                                Button { draft = ""; commit() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                                    .buttonStyle(.borderless)
-                                    .padding(.trailing, 5)
-                                    .disabled(!fieldEnabled || !inputsEnabled)
-                                    .help(["mesh2hrtf.ear_distance", "head.radius_mm", "head.ear_offset"].contains(helpID) ? "Reset from Meshes" : "Reset to Default")
-                                    .accessibilityLabel("Reset \(title)")
-                            }
-                        }
+                        .help(isNumber && NumberText.localized(text) != shownText ? NumberText.localized(text) : "")
                 }
                 if fieldEnabled, let error = draftMessage ?? fieldMessages[helpID] {
                     FieldWarning(error)
@@ -369,7 +448,10 @@ struct NumberStepperField: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 4) {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
+                if let helpID {
+                    SettingResetButton(title: title, helpID: helpID, value: String(value), hasError: draftMessage != nil) { draft = ""; commit() }
+                }
                 TextField(title, text: Binding(get: { draft ?? String(value) }, set: { draft = $0 }))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
@@ -377,14 +459,6 @@ struct NumberStepperField: View {
                     .frame(width: FieldWidth.number)
                     .focused($focused)
                     .onSubmit(commit)
-                    .padding(.trailing, 22)
-                    .overlay(alignment: .trailing) {
-                        if helpID != nil {
-                            Button { draft = ""; commit() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
-                                .buttonStyle(.borderless).padding(.trailing, 5).help("Reset to Default")
-                                .accessibilityLabel("Reset \(title)")
-                        }
-                    }
                     .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
                 Stepper(title, value: steppedValue, in: range, step: step)
                     .labelsHidden()
@@ -404,6 +478,15 @@ struct NumberStepperField: View {
             let bounded = min(max(newValue, range.lowerBound), range.upperBound)
             if bounded != newValue { value = bounded }
         }
+    }
+}
+
+struct SettingGroupContent<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) { content }
+            .padding(EdgeInsets(top: 10, leading: 12, bottom: 0, trailing: 1))
     }
 }
 

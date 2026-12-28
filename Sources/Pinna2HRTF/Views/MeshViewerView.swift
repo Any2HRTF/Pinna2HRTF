@@ -194,7 +194,8 @@ struct MeshViewerView: View {
 
     var microphoneCoordinates: String {
         guard let position = store.viewer.pendingMicrophonePosition else { return "No position" }
-        return String(format: "X %.2f · Y %.2f · Z %.2f mm", position.x, position.y, position.z)
+        let coordinates = [position.x, position.y, position.z].map { NumberText.decimal(Double($0), .fractionLength(2)) }
+        return "X \(coordinates[0]) · Y \(coordinates[1]) · Z \(coordinates[2]) mm"
     }
 }
 

@@ -84,15 +84,17 @@ struct ProjectDefaultsSections: View {
                 .labelsHidden()
                 .fixedSize()
             }
-            DisclosureGroup("Ear Cropping & Remeshing", isExpanded: $scanExpanded) {
-                defaults.numberField("Target edge length (mm)", key: "target_edge_mm")
-                defaults.numberField("Left crop margin (mm)", key: "left_margin_mm")
-                defaults.numberField("Right crop margin (mm)", key: "right_margin_mm")
-                defaults.numberField("Inner crop limit (mm)", key: "side_min_mm")
-                defaults.numberField("Outer crop limit (mm)", key: "side_max_mm")
+            DisclosureGroup("Ear cropping & remeshing", isExpanded: $scanExpanded) {
+                SettingGroupContent {
+                    defaults.numberField("Target edge length (mm)", key: "target_edge_mm")
+                    defaults.numberField("Left crop margin (mm)", key: "left_margin_mm")
+                    defaults.numberField("Right crop margin (mm)", key: "right_margin_mm")
+                    defaults.numberField("Inner crop limit (mm)", key: "side_min_mm")
+                    defaults.numberField("Outer crop limit (mm)", key: "side_max_mm")
+                }
             }
         } header: {
-            Text("Ear Preparation")
+            Text("Ear preparation")
         }
         Section {
             SettingToggle(title: "Parametric ear model", helpID: "ear_model.enabled",
@@ -112,7 +114,7 @@ struct ProjectDefaultsSections: View {
                 }
             }
         } header: {
-            Text("Parametric Ear Model")
+            Text("Parametric ear model")
         }
         Section {
             HelpRow("Canal closure", helpID: "ear.canal_closure") {
@@ -124,7 +126,7 @@ struct ProjectDefaultsSections: View {
                 .fixedSize()
             }
         } header: {
-            Text("Ear Canal")
+            Text("Ear canal")
         }
     }
 }
@@ -160,29 +162,31 @@ struct HeadTorsoDefaultsSections: View {
     private var defaults: WorkflowDefaults { WorkflowDefaults(workflowJSON) }
 
     var body: some View {
-        Section("Head Model") {
+        Section("Head model") {
             defaults.numberField("Front-to-back factor", key: "head_width_factor")
             defaults.numberField("Height scaling factor", key: "head_height_factor")
             defaults.numberField("Head taper (%)", key: "head_taper_percent")
         }
         Section {
-            DisclosureGroup("Ear Attachment") {
-                HelpRow("Head opening", helpID: "attachment.cut_mode") {
-                    Picker("Head opening", selection: defaults.text("ear_cut_mode")) {
-                        Text("Ellipse").tag("ellipse")
-                        Text("Bounding box").tag("projected_footprint")
-                        Text("Ear outline").tag("exact")
+            DisclosureGroup("Ear attachment") {
+                SettingGroupContent {
+                    HelpRow("Head opening", helpID: "attachment.cut_mode") {
+                        Picker("Head opening", selection: defaults.text("ear_cut_mode")) {
+                            Text("Ellipse").tag("ellipse")
+                            Text("Bounding box").tag("projected_footprint")
+                            Text("Ear outline").tag("exact")
+                        }
+                        .labelsHidden()
+                        .fixedSize()
                     }
-                    .labelsHidden()
-                    .fixedSize()
+                    if defaults.text("ear_cut_mode").wrappedValue == "ellipse" { defaults.numberField("Opening clearance", key: "ear_cut_clearance_scale") }
+                    if defaults.text("ear_cut_mode").wrappedValue == "projected_footprint" { defaults.numberField("Opening margin (mm)", key: "projected_cut_margin") }
+                    defaults.numberField("Smoothing passes", key: "seam_smoothing_iterations")
+                    defaults.numberField("Smoothing strength", key: "seam_smoothing_factor")
                 }
-                if defaults.text("ear_cut_mode").wrappedValue == "ellipse" { defaults.numberField("Opening clearance", key: "ear_cut_clearance_scale") }
-                if defaults.text("ear_cut_mode").wrappedValue == "projected_footprint" { defaults.numberField("Opening margin (mm)", key: "projected_cut_margin") }
-                defaults.numberField("Smoothing passes", key: "seam_smoothing_iterations")
-                defaults.numberField("Smoothing strength", key: "seam_smoothing_factor")
             }
         }
-        Section("Torso Model") {
+        Section("Torso model") {
             LabeledContent {
                 Picker("Torso modelling", selection: defaults.text("torso_mode")) {
                     Text("Off").tag("off")
@@ -211,7 +215,7 @@ struct CalculationDefaultsRows: View {
     private var defaults: WorkflowDefaults { WorkflowDefaults(workflowJSON) }
 
     var body: some View {
-        HelpToggle("Choose instances automatically", helpID: "numcalc.automatic_instances", isOn: defaults.flag("automatic_instances"))
+        SettingToggle(title: "Choose instances automatically", helpID: "numcalc.automatic_instances", isOn: defaults.flag("automatic_instances"))
         if !defaults.flag("automatic_instances").wrappedValue {
             HelpRow("Parallel NumCalc instances", helpID: "numcalc.parallel_instances") {
                 NumberStepperField(title: "Parallel NumCalc instances", helpID: "numcalc.parallel_instances", value: $maxInstances, range: SettingsCatalog.range("numcalc.parallel_instances"))
@@ -220,8 +224,8 @@ struct CalculationDefaultsRows: View {
                 NumberStepperField(title: "CPU load limit (%)", helpID: "numcalc.cpu_limit", value: $maxCPULoad, range: SettingsCatalog.range("numcalc.cpu_limit"))
             }
         }
-        HelpToggle("Keep computer awake", helpID: "numcalc.keep_computer_awake", isOn: defaults.flag("keep_computer_awake"))
-        HelpToggle("Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: defaults.flag("adaptive_fmm_length"))
+        SettingToggle(title: "Keep computer awake", helpID: "numcalc.keep_computer_awake", isOn: defaults.flag("keep_computer_awake"))
+        SettingToggle(title: "Adaptive FMM expansion length", helpID: "numcalc.adaptive_fmm", isOn: defaults.flag("adaptive_fmm_length"))
     }
 }
 
@@ -244,7 +248,7 @@ struct ExportDefaultsSections: View {
                 } label: { SettingLabel(title: "Subdivision level (0–5)", helpID: "postprocessing.spatial_subdivisions") }
                 SettingToggle(title: "Normalize to frontal reference", helpID: "postprocessing.spatial_normalize", isOn: defaults.flag("spatial_normalize"))
             }
-        } header: { Text("SOFA Export") }
+        } header: { Text("SOFA export") }
     }
 }
 
@@ -264,7 +268,7 @@ struct ToggleDisclosureGroup<Content: View>: View {
     }
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) { content.environment(\.settingInputsEnabled, isOn) } label: {
+        DisclosureGroup(isExpanded: $expanded) { SettingGroupContent { content }.environment(\.settingInputsEnabled, isOn) } label: {
             SettingToggle(title: title, helpID: helpID, isOn: $isOn)
         }
         .onChange(of: isOn) { expanded = $1 }
