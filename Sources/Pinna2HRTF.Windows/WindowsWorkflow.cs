@@ -206,12 +206,12 @@ public partial class MainWindow
         AddSetting(simulation, "Microphone faces", "mesh2hrtf.microphone_faces", microphoneFacesBox);
         simulation.Children.Add(WorkflowGroupHeading("Frequencies"));
         simulation.Children.Add(PathSettingPanel("Evaluation grid", "mesh2hrtf.evaluation_grid", evaluationGridBox, BrowseEvaluationGridClicked, directory: true));
-        AddSetting(simulation, "Max frequency", "mesh2hrtf.max_frequency", maxFrequencyBox);
+        AddSetting(simulation, "Max frequency (Hz)", "mesh2hrtf.max_frequency", maxFrequencyBox);
         AddSetting(simulation, "Frequency steps (including 0 Hz)", "mesh2hrtf.frequency_steps", frequencyStepsBox);
         workflowFrequencySpacing = WorkflowText("");
         simulation.Children.Add(workflowFrequencySpacing);
-        foreach (var row in new[] { AddSettingPanel("Min edge length", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length", "mesh_grading.max_edge_length", meshMaxEdgeBox),
-            AddSettingPanel("Max error", "mesh_grading.max_error", meshMaxErrorBox), AddSettingPanel("Gamma", "mesh_grading.gamma", meshGammaBox), AddSettingPanel("Gamma opposite", "mesh_grading.gamma_opposite", meshGammaOppositeBox) })
+        foreach (var row in new[] { AddSettingPanel("Min edge length (mm)", "mesh_grading.min_edge_length", meshMinEdgeBox), AddSettingPanel("Max edge length (mm)", "mesh_grading.max_edge_length", meshMaxEdgeBox),
+            AddSettingPanel("Max error (mm)", "mesh_grading.max_error", meshMaxErrorBox), AddSettingPanel("Gamma", "mesh_grading.gamma", meshGammaBox), AddSettingPanel("Gamma opposite", "mesh_grading.gamma_opposite", meshGammaOppositeBox) })
             workflowMeshGrading.Children.Add(row);
         workflowMeshGradingExpander.Header = AddSettingPanel("Mesh grading", "mesh_grading.skip", meshGradingBox);
         workflowMeshGradingExpander.Content = workflowMeshGrading;
