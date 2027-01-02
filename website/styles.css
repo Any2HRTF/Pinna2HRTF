@@ -39,9 +39,9 @@ pre { overflow-x: auto; margin: 0; }
 .copy-button { position: absolute; top: 0; right: 0; min-height: 34px; padding: 4px 12px; border: 0; color: #1b1636; background: var(--yellow); font: 700 14px var(--sans); cursor: pointer; }
 
 .sticker {
-  --x: 0px; --y: 0px; --turn: 0deg; --lift: 0px; --size: 1;
+  --x: 0px; --y: 0px; --turn: 0deg; --peel: 0%;
   position: absolute; z-index: 5; padding: 0; border: 0; background: none; font: inherit; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
-  transform: translate(var(--x), calc(var(--y) - var(--lift))) rotate(var(--turn)) scale(var(--size));
+  transform: translate(var(--x), var(--y)) rotate(var(--turn));
   filter: drop-shadow(0 1px 1px rgba(20, 15, 50, .45)); -webkit-tap-highlight-color: transparent;
 }
 .sticker img { width: 100%; pointer-events: none; -webkit-user-drag: none; }
@@ -50,14 +50,40 @@ pre { overflow-x: auto; margin: 0; }
   background: linear-gradient(112deg, transparent 38%, rgba(255, 255, 255, .75) 50%, transparent 62%) 130% 0 / 260% 100% no-repeat;
   -webkit-mask: var(--art) center / 100% 100% no-repeat; mask: var(--art) center / 100% 100% no-repeat;
 }
-.sticker:hover { --size: 1.04; }
-.sticker.is-held { --lift: 10px; --size: 1.1; z-index: 40; cursor: grabbing; filter: drop-shadow(6px 18px 10px rgba(20, 15, 50, .35)); }
+@property --peel {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 0%;
+}
+.sticker.is-held { z-index: 40; cursor: grabbing; }
 @media (prefers-reduced-motion: no-preference) {
+  .sticker {
+    transform-origin: 50% 20%;
+    transition: --peel .32s ease-in-out, scale .36s cubic-bezier(.25, 1.65, .45, 1), filter .24s;
+  }
+  .sticker.has-art img, .sticker.has-art::after { clip-path: inset(0 0 var(--peel)); }
+  .sticker.has-art::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    -webkit-mask: var(--art) center / 100% 100% no-repeat; mask: var(--art) center / 100% 100% no-repeat;
+    clip-path: inset(calc(100% - var(--peel)) 0 0);
+    transform-origin: 50% calc(100% - var(--peel));
+    transform: scaleY(-.78);
+    background: linear-gradient(to top, #c0bbcc, #fffdf6 65%, #e0ddea 91%, #aaa5b7) bottom / 100% var(--peel) no-repeat;
+  }
   .sticker.has-art::after { transition: background-position .7s; }
   .sticker:hover::after { background-position: -30% 0; }
-  .sticker.is-stuck { animation: stick .45s cubic-bezier(.2, .9, .3, 1); }
+  .sticker.is-held {
+    --peel: 19%; scale: 1.07;
+    filter: drop-shadow(5px 15px 9px rgba(20, 15, 50, .33));
+    transition: --peel .19s ease-out, scale .19s, filter .19s;
+  }
+  .sticker.is-stuck { animation: stick .38s ease-out; }
 }
-@keyframes stick { 0% { scale: 1.1; } 35% { scale: .94; } 65% { scale: 1.03; } 100% { scale: 1; } }
+@keyframes stick {
+  0% { translate: 0 -3px; }
+  55% { translate: 0 1px; }
+  100% { translate: 0 0; }
+}
 @media (max-width: 480px) { .site-header { column-gap: 14px; font-size: 16px; } }
 @media (max-width: 359px) { .brand { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
