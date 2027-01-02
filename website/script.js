@@ -19,64 +19,102 @@
     const surface = document.createElement("canvas");
     surface.width = surface.height = size;
     surface.style.width = surface.style.height = size / resolution + "px";
-    const source = surface.cloneNode();
+    const source = surface.cloneNode(), lifted = surface.cloneNode();
     const paper = source.getContext("2d"), view = surface.getContext("2d");
-    if (!paper || !view) return;
+    const fold = lifted.getContext("2d");
+    if (!paper || !view || !fold) return;
 
     const edge = Math.min(1, Math.hypot(gripX / width, gripY / height) * 2);
     const reach = Math.min(width, height);
-    const initialAngle = Math.atan2(gripY / height, gripX / width);
-    let angle = initialAngle;
-    let pull = 0, distance = 0, lift = 0, frame;
-    let target = .34 * edge, releaseTime, releaseLift;
-    const draw = () => {
+    const center = size / 2;
+    let angle, grip, far, near, travel, bend;
+    let progress = 0, target = 0, frame, last;
+    let detached = false, released = false, free = 0;
+    let destinationX, destinationY;
+    const [originX, originY] = sticker.at || [0, 0];
+
+    const begin = (dx, dy) => {
+      const direction = Math.atan2(-dy, -dx) - turn;
+      const radial = Math.atan2(gripY / height, gripX / width);
+      const delta = Math.atan2(Math.sin(direction - radial), Math.cos(direction - radial));
+      angle = radial + delta * (1 - .88 * edge);
       const cos = Math.cos(angle), sin = Math.sin(angle);
-      const grip = (gripX * cos + gripY * sin) * resolution;
-      const end = (width * Math.abs(cos) + height * Math.abs(sin)) * resolution / 2;
-      const depth = Math.min(end * 1.16, end - grip + resolution * reach * (.08 + .1 * pull));
-      const crease = Math.round(size / 2 + end - depth * lift);
-      const radius = reach * resolution * .095;
-      const bend = lift * (1.14 + 1.32 * pull) * (.64 + .36 * edge);
-      const arc = radius * bend;
+      const extent = (width * Math.abs(cos) + height * Math.abs(sin)) * resolution / 2;
+      grip = center + (gripX * cos + gripY * sin) * resolution;
+      far = Math.round(center - extent);
+      near = Math.min(center + extent, grip + reach * resolution * .09);
+      bend = 1.24 + .94 * Math.max(0, Math.cos(direction - angle));
+      travel = Math.max(30, (grip - far) / resolution * (1 - Math.sin(bend) / bend), reach * .35);
+      surface.style.transform = "translate(-50%, -50%) rotate(" + angle + "rad)";
+      sticker.append(surface);
+    };
+
+    const draw = () => {
+      if (!progress) {
+        view.clearRect(0, 0, size, size);
+        sticker.classList.remove("is-curled");
+        return;
+      }
+      const crease = Math.round(near - progress * (near - far));
+      const span = Math.max(2, grip - crease, reach * resolution * .14);
+      const peak = (bend * (1 - free) + .55 * free) * Math.min(1, progress * 5);
+      const radius = peak ? span / (2 * peak) : 0;
+      const arc = span / 2;
       const project = (x) => {
-        const d = Math.max(0, x - crease);
-        return x - d + radius * Math.sin(Math.min(d / radius, bend)) + Math.max(0, d - arc) * Math.cos(bend);
+        const d = x - crease;
+        if (d <= 0 || !peak) return x;
+        if (d <= arc) return crease + radius * Math.sin(d / radius);
+        const end = crease + 2 * radius * Math.sin(peak);
+        if (d < span) return end - radius * Math.sin((span - d) / radius);
+        return end + d - span;
       };
 
       paper.clearRect(0, 0, size, size);
       paper.save();
-      paper.translate(size / 2, size / 2);
+      paper.translate(center, center);
       paper.rotate(-angle);
       paper.scale(resolution, resolution);
       paper.drawImage(art, -width / 2, -height / 2, width, height);
       paper.restore();
-      const shade = paper.createLinearGradient(crease, 0, crease + radius * Math.PI, 0);
-      shade.addColorStop(0, "rgba(25,20,45,0)");
-      shade.addColorStop(.21, "rgba(255,255,255,.36)");
-      shade.addColorStop(.49, "rgba(35,28,55,.48)");
-      shade.addColorStop(.5, "#a9a6b0");
-      shade.addColorStop(.68, "#fcfaf2");
-      shade.addColorStop(1, "#e1ded9");
+      const shade = paper.createLinearGradient(crease, 0, crease + span, 0);
+      for (let i = 0; i <= 64; i++) {
+        const t = i / 64;
+        const tilt = peak * (1 - Math.abs(2 * t - 1));
+        const light = Math.sin(tilt);
+        let colour = "rgba(255,255,255," + .46 * light + ")";
+        if (tilt > Math.PI / 2) colour = "rgb(240,237,228)";
+        else if (t > .5) colour = "rgba(25,18,44," + .29 * light + ")";
+        shade.addColorStop(t, colour);
+      }
       paper.globalCompositeOperation = "source-atop";
       paper.fillStyle = shade;
-      paper.fillRect(crease, 0, arc, size);
-      paper.fillStyle = bend > Math.PI / 2 ? "#f2efe7" : "rgba(255,255,255,.12)";
-      paper.globalAlpha = Math.min(1, bend * 2);
-      paper.fillRect(crease + arc, 0, size, size);
-      paper.globalAlpha = 1;
+      paper.fillRect(crease, 0, span, size);
       paper.globalCompositeOperation = "source-over";
 
       view.clearRect(0, 0, size, size);
-      view.drawImage(source, 0, 0, crease, size, 0, 0, crease, size);
+      if (crease > 0) view.drawImage(source, 0, 0, crease, size, 0, 0, crease, size);
+      fold.clearRect(0, 0, size, size);
       let previous = crease;
       for (let x = crease; x < size; x++) {
         const next = Math.round(project(x + 1));
-        if (next !== previous) view.drawImage(source, x, 0, 1, size, Math.min(next, previous), 0, 1, size);
+        if (next !== previous) fold.drawImage(source, x, 0, 1, size, Math.min(next, previous), 0, 1, size);
         previous = next;
       }
-      const pin = (size / 2 + grip - project(size / 2 + grip)) / resolution;
+      const shadow = resolution * progress * (1 - free);
+      view.save();
+      view.shadowColor = shadow ? "rgba(22,16,36,.36)" : "transparent";
+      view.shadowBlur = 7 * shadow;
+      view.shadowOffsetX = 9 * shadow;
+      view.shadowOffsetY = 3 * shadow;
+      view.drawImage(lifted, 0, 0);
+      view.restore();
+      const compression = (grip - far) * (1 - Math.sin(bend) / bend);
+      const ease = free * free * (3 - 2 * free);
+      const pin = detached ? progress * (grip - project(grip) - compression * (1 - ease)) / resolution : 0;
+      sticker.classList.add("is-curled");
       surface.style.transform = "translate(-50%, -50%) rotate(" + angle + "rad) translateX(" + pin + "px)";
-      surface.style.filter = "drop-shadow(0 " + (lift * 8) + "px " + (lift * 5) + "px rgba(20,15,50,.28))";
+      const elevation = free * progress;
+      surface.style.filter = elevation ? "drop-shadow(0 " + elevation * 9 + "px " + elevation * 6 + "px rgba(20,15,50,.28))" : "none";
     };
 
     const clear = () => {
@@ -85,20 +123,22 @@
       sticker.classList.remove("is-curled");
       sticker.curl = null;
     };
-    let last = performance.now();
     const animate = (now) => {
-      const elapsed = Math.max(0, now - last);
+      const elapsed = Math.min(34, Math.max(0, now - last));
       last = now;
-      if (releaseTime !== undefined) {
-        const progress = Math.max(0, now - releaseTime) / 300;
-        if (progress >= 1 || !releaseLift) return clear();
-        lift = releaseLift * (1 + Math.cos(Math.PI * progress)) / 2;
+      if (detached && free < 1) {
+        free = Math.min(1, free + elapsed / 165);
+        const ease = free * free * (3 - 2 * free);
+        place(sticker, originX + (destinationX - originX) * ease, originY + (destinationY - originY) * ease);
       } else {
-        lift += (target - lift) * (1 - Math.exp(-elapsed / 45));
-        if (Math.abs(target - lift) < .006) lift = target;
+        const step = elapsed / (released && !target ? 265 : 145);
+        progress += Math.max(-step, Math.min(step, target - progress));
+        if (progress === 1) detached = true;
+        if (!progress && released) return clear();
       }
       draw();
-      frame = releaseTime === undefined && lift === target ? null : requestAnimationFrame(animate);
+      if (released && free === 1) target = 0;
+      frame = progress !== target || (detached && free < 1) ? requestAnimationFrame(animate) : null;
     };
     const resume = () => {
       if (frame == null) {
@@ -106,27 +146,24 @@
         frame = requestAnimationFrame(animate);
       }
     };
-    draw();
-    sticker.append(surface);
-    sticker.classList.add("is-curled");
-    resume();
     return {
       clear,
-      move(dx, dy) {
-        const length = Math.hypot(dx, dy);
-        if (length < 1 || distance >= reach * .28) return;
-        distance = Math.max(length, distance);
-        const direction = Math.atan2(-dy, -dx) - turn;
-        const weight = 1 - Math.min(1, edge * 1.4) * .86;
-        const delta = Math.atan2(Math.sin(direction - initialAngle), Math.cos(direction - initialAngle));
-        angle = initialAngle + delta * weight;
-        pull = Math.max(0, Math.cos(direction - angle));
-        target = Math.min(1, .34 * edge + distance / (reach * .28));
-        resume();
+      move(dx, dy, x, y) {
+        const distance = Math.hypot(dx, dy);
+        if (angle === undefined) {
+          if (distance < 4) return;
+          begin(dx, dy);
+        }
+        destinationX = x;
+        destinationY = y;
+        if (free === 1) place(sticker, x, y);
+        else if (!detached) target = Math.min(1, distance / travel);
+        if (free < 1 && progress !== target) resume();
       },
       release() {
-        releaseTime = performance.now();
-        releaseLift = lift;
+        if (angle === undefined) return clear();
+        released = true;
+        if (target < 1 || free === 1) target = 0;
         resume();
       },
     };
@@ -152,6 +189,7 @@
         minX: x - left, maxX: x + document.documentElement.clientWidth - left - box.width,
         minY: y - top, maxY: y + document.documentElement.scrollHeight - top - box.height,
       };
+      grab.threshold = Math.max(30, Math.min(box.width, box.height) * .35);
       sticker.setPointerCapture(event.pointerId);
       sticker.curl?.clear();
       sticker.curl = peel(sticker, art, event);
@@ -159,10 +197,14 @@
     });
     sticker.addEventListener("pointermove", (event) => {
       if (event.pointerId !== grab?.id) return;
-      sticker.curl?.move(event.pageX - grab.startX, event.pageY - grab.startY);
-      place(sticker,
-        Math.min(Math.max(grab.x + event.pageX, grab.minX), grab.maxX),
-        Math.min(Math.max(grab.y + event.pageY, grab.minY), grab.maxY));
+      const x = Math.min(Math.max(grab.x + event.pageX, grab.minX), grab.maxX);
+      const y = Math.min(Math.max(grab.y + event.pageY, grab.minY), grab.maxY);
+      const dx = event.pageX - grab.startX, dy = event.pageY - grab.startY;
+      if (sticker.curl) sticker.curl.move(dx, dy, x, y);
+      else if (Math.hypot(dx, dy) >= grab.threshold) {
+        grab.threshold = 0;
+        place(sticker, x, y);
+      }
     });
     const drop = (event) => {
       if (event.pointerId !== grab?.id) return;
@@ -175,10 +217,12 @@
     sticker.addEventListener("pointercancel", drop);
 
     sticker.addEventListener("keydown", (event) => {
+      if (grab) return;
       const step = event.shiftKey ? 2 : 14;
       const move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
       if (!move) return;
       event.preventDefault();
+      sticker.curl?.clear();
       const [x, y] = sticker.at || [0, 0];
       place(sticker, x + move[0], y + move[1]);
     });
