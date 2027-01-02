@@ -31,6 +31,10 @@
     let progress = 0, target = 0, frame, last;
     let detached = false, released = false, free = 0;
     let destinationX, destinationY;
+    let swing = 0, speed = 0, landing = 0, releaseProgress = 0;
+    const leverX = gripX * Math.cos(turn) - gripY * Math.sin(turn);
+    const leverY = gripX * Math.sin(turn) + gripY * Math.cos(turn);
+    const smooth = (t) => t * t * (3 - 2 * t);
     const [originX, originY] = sticker.at || [0, 0];
 
     const begin = (dx, dy) => {
@@ -57,7 +61,9 @@
       }
       const crease = Math.round(near - progress * (near - far));
       const span = Math.max(2, grip - crease, reach * resolution * .14);
-      const peak = (bend * (1 - free) + .55 * free) * Math.min(1, progress * 5);
+      const snap = Math.sin(free * Math.PI) * (1 - free);
+      const flex = .48 + .32 * Math.sin(landing * Math.PI);
+      const peak = (bend + (flex - bend) * (1 - (1 - free) ** 3)) * Math.min(1, progress * 5);
       const radius = peak ? span / (2 * peak) : 0;
       const arc = span / 2;
       const project = (x) => {
@@ -89,17 +95,30 @@
       paper.globalCompositeOperation = "source-atop";
       paper.fillStyle = shade;
       paper.fillRect(crease, 0, span, size);
+      if (landing > 0) {
+        const band = reach * resolution * .105;
+        const shine = paper.createLinearGradient(crease - band, 0, crease + band, 0);
+        shine.addColorStop(0, "rgba(255,255,255,0)");
+        shine.addColorStop(.52, "rgba(255,255,255,.42)");
+        shine.addColorStop(1, "rgba(255,255,255,0)");
+        paper.globalAlpha = Math.sin(Math.PI * landing);
+        paper.fillStyle = shine;
+        paper.fillRect(crease - band, 0, 2 * band, size);
+        paper.globalAlpha = 1;
+      }
       paper.globalCompositeOperation = "source-over";
 
       view.clearRect(0, 0, size, size);
       if (crease > 0) view.drawImage(source, 0, 0, crease, size, 0, 0, crease, size);
       fold.clearRect(0, 0, size, size);
       let previous = crease;
-      for (let x = crease; x < size; x++) {
+      const flat = Math.min(size, Math.ceil(crease + span));
+      for (let x = crease; x < flat; x++) {
         const next = Math.round(project(x + 1));
         if (next !== previous) fold.drawImage(source, x, 0, 1, size, Math.min(next, previous), 0, 1, size);
         previous = next;
       }
+      if (flat < size) fold.drawImage(source, flat, 0, size - flat, size, previous, 0, size - flat, size);
       const shadow = resolution * progress * (1 - free);
       view.save();
       view.shadowColor = shadow ? "rgba(22,16,36,.36)" : "transparent";
@@ -109,11 +128,11 @@
       view.drawImage(lifted, 0, 0);
       view.restore();
       const compression = (grip - far) * (1 - Math.sin(bend) / bend);
-      const ease = free * free * (3 - 2 * free);
+      const ease = 1 - (1 - free) ** 3;
       const pin = detached ? progress * (grip - project(grip) - compression * (1 - ease)) / resolution : 0;
       sticker.classList.add("is-curled");
-      surface.style.transform = "translate(-50%, -50%) rotate(" + angle + "rad) translateX(" + pin + "px)";
-      const elevation = free * progress;
+      surface.style.transform = `translate(-50%, -50%) translate(${gripX}px, ${gripY}px) rotate(${swing * progress}rad) translate(${-gripX}px, ${-gripY}px) rotate(${angle}rad) translateX(${pin}px)`;
+      const elevation = (ease + .88 * snap) * progress ** 2;
       surface.style.filter = elevation ? "drop-shadow(0 " + elevation * 9 + "px " + elevation * 6 + "px rgba(20,15,50,.28))" : "none";
     };
 
@@ -126,19 +145,29 @@
     const animate = (now) => {
       const elapsed = Math.min(34, Math.max(0, now - last));
       last = now;
+      const seconds = elapsed / 1000;
+      speed -= 390 * swing * seconds;
+      speed *= Math.exp(-19 * seconds);
+      swing = Math.max(-.13, Math.min(.13, swing + speed * seconds));
+      if (Math.abs(swing) < .0005 && Math.abs(speed) < .012) swing = speed = 0;
+
       if (detached && free < 1) {
-        free = Math.min(1, free + elapsed / 165);
-        const ease = free * free * (3 - 2 * free);
+        free = Math.min(1, free + elapsed / 155);
+        const ease = 1 - (1 - free) ** 3;
         place(sticker, originX + (destinationX - originX) * ease, originY + (destinationY - originY) * ease);
+      } else if (released && (target < 1 || free === 1)) {
+        if (!landing) releaseProgress = progress;
+        landing = Math.min(1, landing + elapsed / (100 + 155 * releaseProgress));
+        if (landing === 1 || !releaseProgress) return clear();
+        progress = releaseProgress * (1 - smooth(landing));
       } else {
-        const step = elapsed / (released && !target ? 265 : 145);
+        const step = elapsed / (target === 1 ? 125 : 150);
         progress += Math.max(-step, Math.min(step, target - progress));
         if (progress === 1) detached = true;
-        if (!progress && released) return clear();
       }
       draw();
-      if (released && free === 1) target = 0;
-      frame = progress !== target || (detached && free < 1) ? requestAnimationFrame(animate) : null;
+      const moving = released || progress !== target || (detached && free < 1) || swing || speed;
+      frame = moving ? requestAnimationFrame(animate) : null;
     };
     const resume = () => {
       if (frame == null) {
@@ -154,16 +183,21 @@
           if (distance < 4) return;
           begin(dx, dy);
         }
+        if (detached) {
+          const torque = leverX * (y - destinationY) - leverY * (x - destinationX);
+          speed = Math.max(-4, Math.min(4, speed + 13 * torque / (width * height)));
+          if (free === 1) place(sticker, x, y);
+        } else {
+          const pull = distance / travel;
+          target = pull >= 1 ? 1 : pull * (1 - .13 * pull ** 3);
+        }
         destinationX = x;
         destinationY = y;
-        if (free === 1) place(sticker, x, y);
-        else if (!detached) target = Math.min(1, distance / travel);
-        if (free < 1 && progress !== target) resume();
+        if (progress !== target || speed) resume();
       },
       release() {
         if (angle === undefined) return clear();
         released = true;
-        if (target < 1 || free === 1) target = 0;
         resume();
       },
     };
